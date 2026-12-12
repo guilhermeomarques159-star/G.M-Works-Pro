@@ -30,11 +30,11 @@ function PresidenteHub() {
       : 'Painel do Presidente';
 
   return (
-    <div className="space-y-5 sm:space-y-6">
+    <div className="space-y-5 sm:space-y-6 min-w-0">
       {/* Navegação interna exclusiva da aba Presidente */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
         <div className="min-w-0">
-          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#18171C] dark:text-[#F4F4F6] truncate">
+          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight leading-tight text-[#18171C] dark:text-[#F4F4F6] break-words">
             {pageHeading}
           </h1>
         </div>
@@ -53,7 +53,7 @@ function PresidenteHub() {
                   }
                   setChairmanSubTab(tab.id);
                 }}
-                className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap ${
+                className={`min-h-[44px] px-3 sm:px-4 py-2 rounded-xl text-sm sm:text-base font-medium inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap ${
                   isActive
                     ? 'bg-[#2756CA] text-white shadow-xs'
                     : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:text-[#18171C] dark:hover:text-[#F4F4F6] hover:bg-[#F4F4F6] dark:hover:bg-white/[0.06]'
@@ -73,7 +73,7 @@ function PresidenteHub() {
         </div>
       </div>
 
-      <div key={chairmanSubTab} className="animate-in fade-in duration-150">
+      <div key={chairmanSubTab} className="min-w-0 animate-in fade-in duration-150">
         {chairmanSubTab === 'cronometro' && <ChairmanTimerView />}
         {chairmanSubTab === 'configuracoes' && <SettingsView />}
       </div>

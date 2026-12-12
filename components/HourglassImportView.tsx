@@ -2,7 +2,6 @@
 
 import React, { useMemo, useState } from 'react';
 import {
-  FileText,
   Upload,
   Trash2,
   Check,
@@ -116,14 +115,6 @@ export default function HourglassImportView() {
     await runLocalPdfExtraction(file);
   };
 
-  const handleExtractButtonClick = async () => {
-    if (!selectedFile) {
-      setErrorMsg('Envie um arquivo PDF antes de iniciar a extração.');
-      return;
-    }
-    await runLocalPdfExtraction(selectedFile);
-  };
-
   const handleApplySavedWeek = (block: ExtractedMeetingBlock) => {
     const key = getWeekBlockKey(block);
     selectSavedWeek(key);
@@ -161,15 +152,15 @@ export default function HourglassImportView() {
       </div>
 
       {/* Semana Atual (Segunda a Domingo) */}
-      <div className="p-3.5 sm:px-4 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
-        <div className="flex items-center gap-2 text-[#18171C] dark:text-[#F4F4F6]">
+      <div className="p-3.5 sm:px-4 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs sm:text-sm">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[#18171C] dark:text-[#F4F4F6] min-w-0">
           <CalendarRange className="w-4 h-4 text-[#2756CA] dark:text-[#7AA2FF] shrink-0" />
           <span className="font-medium">Semana Atual (Segunda a Domingo):</span>
           <span className="font-mono font-semibold text-[#2756CA] dark:text-[#7AA2FF] tabular-nums">
             {currentWeek ? currentWeek.formattedRange : '--/-- até --/--'}
           </span>
         </div>
-        <span className="text-xs text-[#18171C]/60 dark:text-[#F4F4F6]/60 tabular-nums font-mono">
+        <span className="text-xs text-[#18171C]/60 dark:text-[#F4F4F6]/60 tabular-nums font-mono shrink-0">
           Hoje:{' '}
           {hydrated && nowMs > 0
             ? new Date(nowMs).toLocaleDateString('pt-BR', {
@@ -183,24 +174,27 @@ export default function HourglassImportView() {
       </div>
 
       {/* Área única: Enviar PDF */}
-      <div className="rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none p-4 sm:p-6 space-y-4">
+      <div
+        id="hourglass-upload-window"
+        className="rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none p-4 sm:p-6 space-y-4"
+      >
         <div className="flex items-center gap-2 text-sm font-semibold text-[#18171C] dark:text-[#F4F4F6]">
           <Upload className="w-4 h-4 text-[#2756CA] dark:text-[#7AA2FF]" />
           <span>Enviar PDF</span>
         </div>
 
-        <label className="block rounded-xl border border-dashed border-[#2756CA]/35 dark:border-[#7AA2FF]/35 hover:border-[#2756CA] dark:hover:border-[#7AA2FF] bg-[#F4F4F6] dark:bg-[#111015] p-8 text-center cursor-pointer transition-colors">
+        <label className="block rounded-xl border border-dashed border-[#2756CA]/35 dark:border-[#7AA2FF]/35 hover:border-[#2756CA] dark:hover:border-[#7AA2FF] bg-[#F4F4F6] dark:bg-[#111015] p-5 sm:p-8 text-center cursor-pointer transition-colors">
           <Upload className="w-8 h-8 text-[#2756CA] dark:text-[#7AA2FF] mx-auto mb-3" />
-          <p className="text-sm font-medium text-[#18171C] dark:text-[#F4F4F6]">
+          <span className="block text-sm font-medium text-[#18171C] dark:text-[#F4F4F6] break-words">
             {isExtracting
               ? 'Lendo PDF localmente no dispositivo...'
               : selectedFile
                 ? `PDF selecionado: ${selectedFile.name}`
                 : 'Toque para enviar o PDF da programação do Hourglass'}
-          </p>
-          <p className="text-xs text-[#18171C]/60 dark:text-[#F4F4F6]/60 mt-1">
+          </span>
+          <span className="block text-xs text-[#18171C]/60 dark:text-[#F4F4F6]/60 mt-1">
             Processamento 100% offline via leitor local de PDF e Regex. Todas as semanas, partes, visitas do superintendente e assembleias/congressos são salvos automaticamente.
-          </p>
+          </span>
           <input
             type="file"
             accept=".pdf,application/pdf"
@@ -225,7 +219,7 @@ export default function HourglassImportView() {
             <button
               type="button"
               onClick={() => selectMeeting(lastAppliedMeetingType)}
-              className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[#244437] hover:bg-[#1D372C] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              className="w-full sm:w-auto min-h-[42px] px-3.5 py-2 rounded-lg bg-[#244437] hover:bg-[#1D372C] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <Timer className="w-3.5 h-3.5" />
               <span>Abrir Cronômetro</span>
@@ -233,28 +227,16 @@ export default function HourglassImportView() {
           </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-3 pt-1">
-          <button
-            type="button"
-            disabled={isExtracting}
-            onClick={handleExtractButtonClick}
-            className="min-h-[46px] px-5 py-2.5 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] disabled:opacity-50 text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors"
-          >
-            <FileText className="w-4 h-4" />
-            <span>
-              {isExtracting ? 'Extraindo PDF...' : 'Extração do PDF'}
-            </span>
-          </button>
-
-          {lastExtractedCount > 0 && !isExtracting && (
+        {lastExtractedCount > 0 && !isExtracting && (
+          <div className="pt-1">
             <span className="text-xs font-mono tabular-nums text-[#18171C]/65 dark:text-[#F4F4F6]/65">
               {lastExtractedCount}{' '}
               {lastExtractedCount === 1
                 ? 'semana processada'
                 : 'semanas processadas'}
             </span>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       {/* Semanas Extraídas e Salvas no Aparelho */}

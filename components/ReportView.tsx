@@ -33,10 +33,7 @@ export default function ReportView() {
   const [confirmClear, setConfirmClear] = useState(false);
 
   const formatReportText = (rep: CompletedMeetingReport): string => {
-    const typeLabel =
-      rep.type === 'midweek'
-        ? 'Reunião do Meio de Semana'
-        : 'Reunião do Fim de Semana';
+    const typeLabel = 'Reunião do Meio de Semana';
     const totalDiff = rep.totalActualSeconds - rep.totalPlannedSeconds;
     const diffPrefix = totalDiff > 0 ? '+' : '';
     const scheduleLine =
@@ -112,7 +109,6 @@ export default function ReportView() {
                 type="button"
                 onClick={() => {
                   clearMeetingForNextWeek('midweek');
-                  clearMeetingForNextWeek('weekend');
                   setConfirmClear(false);
                 }}
                 className="min-h-[44px] px-3.5 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold inline-flex items-center justify-center"
@@ -170,14 +166,10 @@ export default function ReportView() {
                 key={rep.id}
                 className="rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none overflow-hidden"
               >
-                <div className="p-5 border-b border-[#18171C]/10 dark:border-white/[0.07] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="space-y-1">
+                <div className="p-4 sm:p-5 border-b border-[#18171C]/10 dark:border-white/[0.07] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="space-y-1.5 min-w-0">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#18171C]/60 dark:text-[#F4F4F6]/60">
-                      <span>
-                        {rep.type === 'midweek'
-                          ? 'Reunião do Meio de Semana'
-                          : 'Reunião do Fim de Semana'}
-                      </span>
+                      <span>Reunião do Meio de Semana</span>
                       <span>·</span>
                       <span>{formatCleanMeetingHeader(rep.dateLabel).headerText}</span>
                       {(rep.meetingDay || rep.meetingStartTime) && (
@@ -200,8 +192,8 @@ export default function ReportView() {
                           : '--/--/----'}
                       </span>
                     </div>
-                    <div className="flex flex-wrap items-center gap-4 pt-1">
-                      <span className="text-sm text-[#18171C]/80 dark:text-[#F4F4F6]/80">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-1">
+                      <span className="text-xs sm:text-sm text-[#18171C]/80 dark:text-[#F4F4F6]/80">
                         Duração Total:{' '}
                         <strong className="font-mono tabular-nums text-[#18171C] dark:text-[#F4F4F6]">
                           {formatElapsedForward(
@@ -211,20 +203,20 @@ export default function ReportView() {
                           )}
                         </strong>
                       </span>
-                      <span className="text-sm text-[#18171C]/80 dark:text-[#F4F4F6]/80">
+                      <span className="text-xs sm:text-sm text-[#18171C]/80 dark:text-[#F4F4F6]/80">
                         Previsto:{' '}
                         <strong className="font-mono tabular-nums text-[#18171C] dark:text-[#F4F4F6]">
                           {formatCountdown(rep.totalPlannedSeconds)}
                         </strong>
                       </span>
-                      <span className="text-sm text-[#18171C]/80 dark:text-[#F4F4F6]/80">
+                      <span className="text-xs sm:text-sm text-[#18171C]/80 dark:text-[#F4F4F6]/80">
                         Real Partes:{' '}
                         <strong className="font-mono tabular-nums text-[#18171C] dark:text-[#F4F4F6]">
                           {formatCountdown(rep.totalActualSeconds)}
                         </strong>
                       </span>
                       <span
-                        className={`inline-flex items-center gap-1.5 text-sm font-semibold font-mono tabular-nums ${
+                        className={`inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold font-mono tabular-nums ${
                           isOvertime
                             ? 'text-rose-600 dark:text-rose-400'
                             : 'text-[#244437] dark:text-[#5EC498]'
@@ -241,29 +233,29 @@ export default function ReportView() {
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                  <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:justify-end shrink-0">
                     <button
                       type="button"
                       onClick={() => exportReportToPdf(rep)}
-                      className="min-h-[42px] px-4 py-2 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs font-semibold inline-flex items-center gap-2 transition-colors"
+                      className="flex-1 sm:flex-initial min-h-[42px] px-3.5 sm:px-4 py-2 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
                     >
-                      <FileDown className="w-4 h-4" />
+                      <FileDown className="w-4 h-4 shrink-0" />
                       <span>Exportar PDF</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => handleCopy(rep)}
-                      className="min-h-[42px] px-4 py-2 rounded-xl bg-[#244437]/15 hover:bg-[#244437]/25 dark:bg-[#244437]/50 dark:hover:bg-[#244437]/70 text-[#244437] dark:text-[#5EC498] text-xs font-semibold inline-flex items-center gap-2 transition-colors"
+                      className="flex-1 sm:flex-initial min-h-[42px] px-3.5 sm:px-4 py-2 rounded-xl bg-[#244437]/15 hover:bg-[#244437]/25 dark:bg-[#244437]/50 dark:hover:bg-[#244437]/70 text-[#244437] dark:text-[#5EC498] text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
                     >
                       {copiedId === rep.id ? (
                         <>
-                          <Check className="w-4 h-4" />
+                          <Check className="w-4 h-4 shrink-0" />
                           <span>Copiado</span>
                         </>
                       ) : (
                         <>
-                          <Copy className="w-4 h-4" />
+                          <Copy className="w-4 h-4 shrink-0" />
                           <span>Copiar Resumo</span>
                         </>
                       )}
@@ -273,14 +265,52 @@ export default function ReportView() {
                       type="button"
                       onClick={() => deleteReport(rep.id)}
                       aria-label="Excluir relatório"
-                      className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl bg-[#F4F4F6] dark:bg-[#23222A] hover:bg-rose-500/20 text-[#18171C]/60 dark:text-[#F4F4F6]/60 hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
+                      className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl bg-[#F4F4F6] dark:bg-[#23222A] hover:bg-rose-500/20 text-[#18171C]/60 dark:text-[#F4F4F6]/60 hover:text-rose-600 dark:hover:text-rose-400 transition-colors shrink-0"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
                   </div>
                 </div>
 
-                <div className="overflow-x-auto">
+                {/* Lista em cartões no celular para leitura sem rolagem horizontal */}
+                <div className="sm:hidden divide-y divide-[#18171C]/10 dark:divide-white/[0.06]">
+                  {rep.parts.map((part) => {
+                    const diff = part.actualSeconds - part.plannedSeconds;
+                    return (
+                      <div key={part.id} className="p-4 space-y-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium text-[#18171C] dark:text-[#F4F4F6] break-words">
+                              {part.title}
+                            </p>
+                            <p className="text-xs text-[#18171C]/65 dark:text-[#F4F4F6]/65 mt-0.5 break-words">
+                              {part.assignee}
+                              {part.assistant ? ` · ${part.assistant}` : ''}
+                            </p>
+                          </div>
+                          <span
+                            className={`text-xs font-display tabular-nums font-semibold shrink-0 ${
+                              diff > 15
+                                ? 'text-rose-600 dark:text-rose-400'
+                                : 'text-[#244437] dark:text-[#5EC498]'
+                            }`}
+                          >
+                            {diff > 0 ? '+' : ''}
+                            {formatCountdown(diff)}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-4 text-xs text-[#18171C]/70 dark:text-[#F4F4F6]/70 font-display tabular-nums">
+                          <span>Previsto: {formatCountdown(part.plannedSeconds)}</span>
+                          <span className="font-semibold text-[#18171C] dark:text-white">
+                            Real: {formatCountdown(part.actualSeconds)}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="hidden sm:block overflow-x-auto">
                   <table className="w-full text-left border-collapse">
                     <thead>
                       <tr className="border-b border-[#18171C]/10 dark:border-white/[0.06] text-xs text-[#18171C]/60 dark:text-[#F4F4F6]/60">

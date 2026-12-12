@@ -14,7 +14,7 @@ export const metadata: Metadata = {
   title: 'G.M Works Pro',
   applicationName: 'G.M Works Pro',
   description:
-    'Cronômetro profissional adaptável ao tema do sistema para o presidente das reuniões de Meio de Semana e Fim de Semana, com importação do Hourglass e relatórios em PDF.',
+    'Cronômetro profissional adaptável ao tema do sistema para o presidente da reunião do Meio de Semana, com importação do Hourglass e relatórios em PDF.',
   manifest: '/manifest.webmanifest',
   appleWebApp: {
     capable: true,
@@ -34,7 +34,7 @@ export const metadata: Metadata = {
     title: 'G.M Works Pro',
     siteName: 'G.M Works Pro',
     description:
-      'Cronômetro profissional para o presidente das reuniões de Meio de Semana e Fim de Semana.',
+      'Cronômetro profissional para o presidente da reunião do Meio de Semana.',
     type: 'website',
     images: [
       {
@@ -51,6 +51,9 @@ export const metadata: Metadata = {
     description:
       'Cronômetro profissional para o presidente de reuniões congregacionais.',
     images: ['/pwa-512x512.png'],
+  },
+  other: {
+    google: 'notranslate',
   },
 };
 
@@ -71,10 +74,15 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="pt-BR">
+    <html
+      lang="pt-BR"
+      translate="no"
+      className="notranslate"
+      suppressHydrationWarning
+    >
       <body
         suppressHydrationWarning
-        className="bg-[#F4F4F6] dark:bg-[#111015] text-[#18171C] dark:text-[#F4F4F6] font-sans antialiased selection:bg-[#2756CA]/20 selection:text-[#2756CA] dark:selection:text-blue-200 overflow-x-hidden"
+        className="notranslate bg-[#F4F4F6] dark:bg-[#111015] text-[#18171C] dark:text-[#F4F4F6] font-sans antialiased selection:bg-[#2756CA]/20 selection:text-[#2756CA] dark:selection:text-blue-200 overflow-x-hidden"
       >
         {children}
       </body>

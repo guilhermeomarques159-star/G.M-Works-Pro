@@ -59,6 +59,15 @@ export function formatShortClock(date: Date): string {
   });
 }
 
+export function formatCurrentDateLabel(date: Date): string {
+  const weekday = date.toLocaleDateString('pt-BR', { weekday: 'long' });
+  const day = date.toLocaleDateString('pt-BR', { day: 'numeric' });
+  const month = date.toLocaleDateString('pt-BR', { month: 'long' });
+  const capitalizedWeekday =
+    weekday.charAt(0).toUpperCase() + weekday.slice(1);
+  return `${capitalizedWeekday} ${day} de ${month}`;
+}
+
 export function getSemaphoreStatus(
   remainingSeconds: number,
   warningThresholdSeconds: number

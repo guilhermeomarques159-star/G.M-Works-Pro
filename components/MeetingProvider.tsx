@@ -33,7 +33,6 @@ import {
 import {
   createBlankMeetingParts,
   createDefaultMidweekParts,
-  createDefaultWeekendParts,
   createPart,
   DEFAULT_SETTINGS,
 } from '@/lib/meeting-templates';
@@ -180,17 +179,17 @@ function getInitialState(): PersistedState {
   return {
     meetings: {
       midweek: {
-        dateLabel: 'Semana Atual',
-        parts: createDefaultMidweekParts(),
+        dateLabel: '',
+        parts: [],
       },
       weekend: {
-        dateLabel: 'Fim de Semana Atual',
-        parts: createDefaultWeekendParts(),
+        dateLabel: '',
+        parts: [],
       },
     },
     settings: DEFAULT_SETTINGS,
     timer: {
-      selectedMeeting: null,
+      selectedMeeting: 'midweek',
       activePartIndex: 0,
       phase: 'idle',
       meetingElapsedSeconds: 0,
@@ -232,25 +231,25 @@ function applyWeekSync(
 
   // Nova semana (Segunda 00:00) ou primeira verificação: buscar primeiro nas semanas salvas ou na extração guardada
   let matchedMidweek: ExtractedMeetingBlock | undefined;
-  let matchedWeekend: ExtractedMeetingBlock | undefined;
   let sourceName = '';
 
   const savedCurrentMatches = prev.savedWeeks.filter(
     (b) =>
+      b.meetingType === 'midweek' &&
       (b.noTimedParts || (Array.isArray(b.parts) && b.parts.length > 0)) &&
       (isDateWithinWeek(b.meetingDateISO, currentWeek) ||
         doWeekRangesOverlap(b.weekStartISO, b.weekEndISO, currentWeek))
   );
   if (savedCurrentMatches.length > 0) {
-    matchedMidweek = savedCurrentMatches.find((b) => b.meetingType === 'midweek');
-    matchedWeekend = savedCurrentMatches.find((b) => b.meetingType === 'weekend');
+    matchedMidweek = savedCurrentMatches[0];
     sourceName = 'PDF Local';
   }
 
   for (const ext of prev.savedExtractions) {
-    if (matchedMidweek && matchedWeekend) break;
+    if (matchedMidweek) break;
     const weekBlocks = ext.meetings.filter(
       (b) =>
+        b.meetingType === 'midweek' &&
         (b.noTimedParts || (Array.isArray(b.parts) && b.parts.length > 0)) &&
         (isDateWithinWeek(b.meetingDateISO, currentWeek) ||
           doWeekRangesOverlap(b.weekStartISO, b.weekEndISO, currentWeek))
@@ -258,20 +257,13 @@ function applyWeekSync(
 
     if (weekBlocks.length === 0) continue;
 
-    if (!matchedMidweek) {
-      matchedMidweek = weekBlocks.find((b) => b.meetingType === 'midweek');
-    }
-    if (!matchedWeekend) {
-      matchedWeekend = weekBlocks.find((b) => b.meetingType === 'weekend');
-    }
-    if (!sourceName && (matchedMidweek || matchedWeekend)) {
+    matchedMidweek = weekBlocks[0];
+    if (!sourceName && matchedMidweek) {
       sourceName = ext.name;
     }
   }
 
-  const matchedBlocks = [matchedMidweek, matchedWeekend].filter(
-    (b): b is ExtractedMeetingBlock => Boolean(b)
-  );
+  const matchedBlocks = matchedMidweek ? [matchedMidweek] : [];
 
   if (matchedBlocks.length > 0) {
     const nextMeetings = { ...prev.meetings };
@@ -286,7 +278,7 @@ function applyWeekSync(
       };
     }
 
-    const primaryBlock = matchedMidweek ?? matchedWeekend ?? matchedBlocks[0];
+    const primaryBlock = matchedMidweek ?? matchedBlocks[0];
 
     return {
       ...prev,
@@ -416,7 +408,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     useState<ChairmanSubTab>('cronometro');
   const [settingsSubSection, setSettingsSubSection] =
     useState<SettingsSubSection>('preferencias');
-  const [showMeetingSelector, setShowMeetingSelector] = useState(true);
+  const [showMeetingSelector, setShowMeetingSelector] = useState(false);
   const [state, setState] = useState<PersistedState>(getInitialState);
   const [nowMs, setNowMs] = useState<number>(0);
   const [wakeLockActive, setWakeLockActive] = useState(false);
@@ -435,8 +427,27 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
           const parsed = JSON.parse(raw) as Partial<PersistedState>;
           setState((prev) => {
             const savedPhase = parsed.timer?.phase ?? 'idle';
+            const parsedWeeks = Array.isArray(parsed.savedWeeks)
+              ? parsed.savedWeeks.filter((w) => w.meetingType === 'midweek')
+              : [];
+            const parsedExtractions = Array.isArray(parsed.savedExtractions)
+              ? parsed.savedExtractions
+              : [];
+            const rawMeetings = parsed.meetings ?? prev.meetings;
+            const isLegacyDefaultSeed =
+              parsedWeeks.length === 0 &&
+              parsedExtractions.length === 0 &&
+              savedPhase === 'idle' &&
+              (rawMeetings.midweek?.dateLabel === 'Semana Atual' ||
+                rawMeetings.midweek?.dateLabel === 'Fim de Semana Atual');
+
             const merged: PersistedState = {
-              meetings: parsed.meetings ?? prev.meetings,
+              meetings: isLegacyDefaultSeed
+                ? {
+                    midweek: { dateLabel: '', parts: [] },
+                    weekend: { dateLabel: '', parts: [] },
+                  }
+                : rawMeetings,
               settings: {
                 ...DEFAULT_SETTINGS,
                 ...(parsed.settings ?? {}),
@@ -445,6 +456,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
               timer: {
                 ...prev.timer,
                 ...(parsed.timer ?? {}),
+                selectedMeeting: 'midweek',
                 phase: savedPhase,
                 lastMeetingTickAt:
                   savedPhase !== 'idle'
@@ -456,12 +468,8 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
                     : null,
               },
               reports: Array.isArray(parsed.reports) ? parsed.reports : [],
-              savedExtractions: Array.isArray(parsed.savedExtractions)
-                ? parsed.savedExtractions
-                : [],
-              savedWeeks: Array.isArray(parsed.savedWeeks)
-                ? parsed.savedWeeks
-                : [],
+              savedExtractions: parsedExtractions,
+              savedWeeks: parsedWeeks,
               selectedWeekKey: parsed.selectedWeekKey ?? null,
               lastAutoAppliedWeekMondayISO:
                 parsed.lastAutoAppliedWeekMondayISO ?? null,
@@ -1265,22 +1273,19 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const resetToDefaultTemplate = useCallback((type: MeetingType) => {
+    const targetType: MeetingType = type === 'midweek' ? 'midweek' : 'midweek';
     setState((prev) => ({
       ...prev,
       selectedWeekKey: null,
       meetings: {
         ...prev.meetings,
-        [type]: {
-          dateLabel:
-            type === 'midweek' ? 'Semana Atual' : 'Fim de Semana Atual',
-          parts:
-            type === 'midweek'
-              ? createDefaultMidweekParts()
-              : createDefaultWeekendParts(),
+        [targetType]: {
+          dateLabel: 'Semana Atual',
+          parts: createDefaultMidweekParts(),
         },
       },
       timer:
-        prev.timer.selectedMeeting === type
+        prev.timer.selectedMeeting === targetType
           ? {
               ...prev.timer,
               activePartIndex: 0,
@@ -1339,8 +1344,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
       meetings: {
         ...prev.meetings,
         [type]: {
-          dateLabel:
-            type === 'midweek' ? 'Próxima Semana' : 'Próximo Fim de Semana',
+          dateLabel: 'Próxima Semana',
           parts: prev.meetings[type].parts.map((p) => ({
             ...p,
             durationSeconds: p.originalDurationSeconds,

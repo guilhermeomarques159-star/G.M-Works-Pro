@@ -54,10 +54,7 @@ function drawReportSection(
 
   // Meeting Title & Date Label
   let y = 40;
-  const typeLabel =
-    report.type === 'midweek'
-      ? 'Reunião do Meio de Semana'
-      : 'Reunião do Fim de Semana';
+  const typeLabel = 'Reunião do Meio de Semana';
 
   doc.setTextColor(17, 24, 39);
   doc.setFont('helvetica', 'bold');

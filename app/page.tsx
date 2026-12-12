@@ -1,5 +1,5 @@
-import MainWorkspace from '@/components/MainWorkspace';
+import ClientWorkspace from '@/components/ClientWorkspace';
 
 export default function HomePage() {
-  return <MainWorkspace />;
+  return <ClientWorkspace />;
 }

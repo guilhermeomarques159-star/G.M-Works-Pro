@@ -135,7 +135,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                     }`}
                   >
                     <Lock className="w-3.5 h-3.5" />
-                    {wakeLockActive ? 'Protegida' : 'Padrão'}
+                    <span>{wakeLockActive ? 'Protegida' : 'Padrão'}</span>
                   </span>
                 </div>
               </div>
