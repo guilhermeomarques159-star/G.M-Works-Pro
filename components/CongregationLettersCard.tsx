@@ -20,13 +20,21 @@ import {
 function PdfOriginalCanvasViewer({
   pdfBytes,
   fileName,
+  onRendered,
 }: {
   pdfBytes: ArrayBuffer;
   fileName: string;
+  onRendered?: () => void;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const onRenderedRef = useRef(onRendered);
   const [rendering, setRendering] = useState(true);
+  const [hasPages, setHasPages] = useState(false);
   const [renderError, setRenderError] = useState<string | null>(null);
+
+  useEffect(() => {
+    onRenderedRef.current = onRendered;
+  }, [onRendered]);
 
   useEffect(() => {
     let cancelled = false;
@@ -36,7 +44,6 @@ function PdfOriginalCanvasViewer({
     const renderAllPages = async () => {
       setRendering(true);
       setRenderError(null);
-      container.innerHTML = '';
 
       try {
         const pdf = await loadPdfDocumentFromBytes(pdfBytes);
@@ -44,6 +51,7 @@ function PdfOriginalCanvasViewer({
 
         const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
         const containerWidth = Math.max(container.clientWidth - 4, 280);
+        const fragment = document.createDocumentFragment();
 
         for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
           const page = await pdf.getPage(pageNum);
@@ -89,8 +97,15 @@ function PdfOriginalCanvasViewer({
 
           if (cancelled) return;
           pageWrapper.appendChild(canvas);
-          container.appendChild(pageWrapper);
+          fragment.appendChild(pageWrapper);
         }
+
+        if (cancelled) return;
+        container.replaceChildren(fragment);
+        setHasPages(true);
+        requestAnimationFrame(() => {
+          onRenderedRef.current?.();
+        });
       } catch {
         if (!cancelled) {
           setRenderError('Não foi possível renderizar o PDF original.');
@@ -110,8 +125,8 @@ function PdfOriginalCanvasViewer({
   }, [pdfBytes, fileName]);
 
   return (
-    <div className="space-y-3">
-      {rendering && (
+    <div className="relative space-y-3">
+      {rendering && !hasPages && (
         <p className="text-xs text-[#18171C]/60 dark:text-[#F4F4F6]/60 py-2">
           Carregando PDF original...
         </p>
@@ -121,7 +136,12 @@ function PdfOriginalCanvasViewer({
           {renderError}
         </p>
       )}
-      <div ref={containerRef} className="space-y-3" />
+      <div
+        ref={containerRef}
+        className={`space-y-3 transition-opacity duration-150 ${
+          rendering && hasPages ? 'opacity-60' : 'opacity-100'
+        }`}
+      />
     </div>
   );
 }
@@ -132,6 +152,8 @@ export default function CongregationLettersCard() {
   const [isLoadingFiles, setIsLoadingFiles] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const preservedScrollRef = useRef<number | null>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -149,6 +171,7 @@ export default function CongregationLettersCard() {
   const safeIndex =
     letters.length > 0 ? Math.min(activeIndex, letters.length - 1) : 0;
   const activeLetter = letters[safeIndex] ?? null;
+  const hasNextPdf = letters.length > 1 && safeIndex < letters.length - 1;
 
   const handleFilesSelected = async (
     e: React.ChangeEvent<HTMLInputElement>
@@ -216,12 +239,27 @@ export default function CongregationLettersCard() {
     }
   };
 
-  const handleNextPdf = () => {
-    if (letters.length <= 1) return;
-    setActiveIndex((prev) => (prev + 1) % letters.length);
+  const handleNextPdf = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (!hasNextPdf) return;
+    e.currentTarget.blur();
+    const scrollParent = sectionRef.current?.closest('main');
+    if (scrollParent) {
+      preservedScrollRef.current = scrollParent.scrollTop;
+    }
+    setActiveIndex((prev) => Math.min(prev + 1, letters.length - 1));
+  };
+
+  const restoreScrollPosition = () => {
+    if (preservedScrollRef.current === null) return;
+    const scrollParent = sectionRef.current?.closest('main');
+    if (scrollParent) {
+      scrollParent.scrollTop = preservedScrollRef.current;
+    }
+    preservedScrollRef.current = null;
   };
 
   const handleClearAll = async () => {
+    preservedScrollRef.current = null;
     setLetters([]);
     setActiveIndex(0);
     setErrorMsg(null);
@@ -229,7 +267,10 @@ export default function CongregationLettersCard() {
   };
 
   return (
-    <section className="rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none p-3.5 sm:p-5 space-y-4">
+    <section
+      ref={sectionRef}
+      className="rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none p-3.5 sm:p-5 space-y-4"
+    >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#18171C]/10 dark:border-white/[0.07]">
         <div className="flex items-start gap-3 min-w-0">
           <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#2756CA]/12 dark:bg-[#2756CA]/25 text-[#2756CA] dark:text-[#7AA2FF] flex items-center justify-center shrink-0">
@@ -315,7 +356,7 @@ export default function CongregationLettersCard() {
               </p>
             </div>
 
-            {letters.length > 1 && (
+            {hasNextPdf && (
               <button
                 type="button"
                 onClick={handleNextPdf}
@@ -331,6 +372,7 @@ export default function CongregationLettersCard() {
             <PdfOriginalCanvasViewer
               pdfBytes={activeLetter.pdfBytes}
               fileName={activeLetter.fileName}
+              onRendered={restoreScrollPosition}
             />
           </div>
         </div>

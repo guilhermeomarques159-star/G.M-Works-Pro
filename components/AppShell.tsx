@@ -36,27 +36,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="h-[100dvh] w-full max-w-full overflow-hidden bg-[#F4F4F6] dark:bg-[#111015] text-[#18171C] dark:text-[#F4F4F6] flex flex-col">
-      {/* Unified Top Bar for all devices with 56-60px usable height + top safe area */}
-      <header className="shrink-0 z-30 w-full pt-safe-header bg-white/95 dark:bg-[#18171C]/95 backdrop-blur-md border-b border-[#18171C]/10 dark:border-white/[0.08]">
-        <div className="h-[56px] sm:h-[60px] px-3 sm:px-6 flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => setMenuOpen(true)}
-            aria-label="Abrir menu lateral"
-            className="min-h-[48px] min-w-[48px] -ml-1 flex items-center justify-center rounded-xl text-[#18171C] dark:text-[#F4F4F6] hover:bg-[#2756CA]/10 dark:hover:bg-white/[0.07] active:scale-[0.97] transition shrink-0"
-          >
-            <Menu className="w-6 h-6" />
-          </button>
-
-          <div className="min-w-0 flex items-center justify-center flex-1">
-            <span className="font-display text-base sm:text-lg font-bold tracking-tight text-[#18171C] dark:text-[#F4F4F6] truncate">
-              {pageTitle}
-            </span>
-          </div>
-
-          <div className="w-[48px] shrink-0" aria-hidden="true" />
-        </div>
-      </header>
 
       {/* Collapsible Slide-Over Sidebar Drawer styled with the #18171C + #2756CA + #765528 + #244437 palette and full-width Logotipo */}
       <AnimatePresence>
@@ -223,8 +202,29 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      {/* Independent Scrollable Main Content Area with bottom clearance for fixed bottom bar */}
+      {/* Independent Scrollable Main Content Area (header scrolls with page; only bottom bar stays fixed) */}
       <main className="flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden overscroll-contain pb-main-safe">
+        <header className="w-full pt-safe-header bg-white/95 dark:bg-[#18171C]/95 border-b border-[#18171C]/10 dark:border-white/[0.08]">
+          <div className="h-[56px] sm:h-[60px] px-3 sm:px-6 flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setMenuOpen(true)}
+              aria-label="Abrir menu lateral"
+              className="min-h-[48px] min-w-[48px] -ml-1 flex items-center justify-center rounded-xl text-[#18171C] dark:text-[#F4F4F6] hover:bg-[#2756CA]/10 dark:hover:bg-white/[0.07] active:scale-[0.97] transition shrink-0"
+            >
+              <Menu className="w-6 h-6" />
+            </button>
+
+            <div className="min-w-0 flex items-center justify-center flex-1">
+              <span className="font-display text-base sm:text-lg font-bold tracking-tight text-[#18171C] dark:text-[#F4F4F6] truncate">
+                {pageTitle}
+              </span>
+            </div>
+
+            <div className="w-[48px] shrink-0" aria-hidden="true" />
+          </div>
+        </header>
+
         <div className="mx-auto w-full max-w-6xl px-3 sm:px-6 lg:px-8 py-4 sm:py-6">
           {children}
         </div>
