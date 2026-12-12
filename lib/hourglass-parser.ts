@@ -47,14 +47,75 @@ const INLINE_CHAIRMAN_REGEX =
 const LINE_CHAIRMAN_REGEX =
   /^Presidente(?:\s+da\s+reuni[aã]o)?(?:\s*[:\-–]\s*|\s+)(.+)$/i;
 
+const PRAYER_KEYWORD_REGEX =
+  /(?:^|[\s|•·\-–:])(Ora[çc][ãa]o(?:\s+(?:inicial|final|de\s+abertura|de\s+encerramento))?)\b/i;
+
 export function cleanChairmanName(raw?: string): string | undefined {
   if (!raw) return undefined;
   const cleaned = raw
     .replace(/^\s*Presidente(?:\s+da\s+reuni[aã]o)?\s*[:\-–]?\s*/i, '')
-    .replace(/\s+(?:Canto|Cântico|Oração)\b.*$/i, '')
+    .replace(/\s+(?:Canto|Cântico|Oração|Ora[çc][ãa]o)\b.*$/i, '')
     .replace(/\s+/g, ' ')
     .trim();
   return cleaned || undefined;
+}
+
+function cleanPrayerAssignee(raw?: string): string | undefined {
+  if (!raw) return undefined;
+  let cleaned = raw
+    .replace(/^\s*(?:\(\d+\s*min\.?\))?\s*[:\-–|•·]*\s*/i, '')
+    .replace(
+      /\s*\b(?:Presidente(?:\s+da\s+reuni[aã]o)?|Canto|C[âa]ntico|Ora[çc][ãa]o|TESOUROS|FA[ÇC]A SEU MELHOR|NOSSA VIDA|DISCURSO P[ÚU]BLICO|ESTUDO DE A SENTINELA|Coment[áa]rios)\b.*$/i,
+      ''
+    )
+    .replace(/\s+\d{1,2}:\d{2}\s*$/, '')
+    .replace(/\s*(?:\(\d+\s*min\.?\)|[:\-–|•·]+)\s*$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  // Caso ainda comece com número de cântico isolado após separador
+  cleaned = cleaned.replace(/^\d+\s*[|•·\-–:]\s*/, '').trim();
+
+  if (!cleaned) return undefined;
+  if (/^[\d\s:;.,\-–|•·/()]+$/.test(cleaned)) return undefined;
+  if (/^\d{1,2}:\d{2}$/.test(cleaned)) return undefined;
+  if (
+    /^(?:Presidente|Canto|C[âa]ntico|Ora[çc][ãa]o|Coment[áa]rios|TESOUROS|FA[ÇC]A|NOSSA|DISCURSO|ESTUDO)\b/i.test(
+      cleaned
+    )
+  ) {
+    return undefined;
+  }
+
+  return cleaned;
+}
+
+function extractPrayerFromLine(line: string): {
+  matchedPrayerKeyword: boolean;
+  kind?: 'initial' | 'final';
+  assignee?: string;
+} {
+  const match = line.match(PRAYER_KEYWORD_REGEX);
+  if (!match || match.index === undefined) {
+    return { matchedPrayerKeyword: false };
+  }
+
+  const keyword = match[1].toLowerCase();
+  const kind: 'initial' | 'final' | undefined =
+    /final|encerramento/.test(keyword)
+      ? 'final'
+      : /inicial|abertura/.test(keyword)
+        ? 'initial'
+        : undefined;
+
+  const afterKeyword = line.slice(match.index + match[0].length);
+  const assignee = cleanPrayerAssignee(afterKeyword);
+
+  return {
+    matchedPrayerKeyword: true,
+    kind,
+    assignee,
+  };
 }
 
 export function splitWeekTextAndChairman(
@@ -239,14 +300,53 @@ export function parseHourglassPdfText(rawText: string): ExtractedMeetingBlock[] 
     .map((l) => l.replace(/\s+/g, ' ').trim())
     .filter(Boolean);
 
+  interface CollectedPrayer {
+    kind?: 'initial' | 'final';
+    assignee: string;
+    afterParts: boolean;
+  }
+
   const weeks: ExtractedMeetingBlock[] = [];
   let currentWeek: ExtractedMeetingBlock | null = null;
   let currentSection: MeetingSection = 'tesouros';
+  let currentWeekPrayers: CollectedPrayer[] = [];
+
+  const recordPrayer = (
+    assignee: string | undefined,
+    kind?: 'initial' | 'final',
+    afterParts = false
+  ) => {
+    if (!assignee) return;
+    currentWeekPrayers.push({ kind, assignee, afterParts });
+  };
 
   const flushCurrentWeek = () => {
     if (currentWeek) {
+      if (currentWeekPrayers.length >= 2) {
+        const explicitInitial = currentWeekPrayers.find(
+          (p) => p.kind === 'initial'
+        );
+        const explicitFinal = [...currentWeekPrayers]
+          .reverse()
+          .find((p) => p.kind === 'final');
+
+        currentWeek.openingPrayerAssignee =
+          explicitInitial?.assignee ?? currentWeekPrayers[0].assignee;
+        currentWeek.closingPrayerAssignee =
+          explicitFinal?.assignee ??
+          currentWeekPrayers[currentWeekPrayers.length - 1].assignee;
+      } else if (currentWeekPrayers.length === 1) {
+        const only = currentWeekPrayers[0];
+        if (only.kind === 'final' || only.afterParts) {
+          currentWeek.closingPrayerAssignee = only.assignee;
+        } else {
+          currentWeek.openingPrayerAssignee = only.assignee;
+        }
+      }
+
       weeks.push(currentWeek);
       currentWeek = null;
+      currentWeekPrayers = [];
     }
   };
 
@@ -361,6 +461,11 @@ export function parseHourglassPdfText(rawText: string): ExtractedMeetingBlock[] 
           noTimedParts: false,
           parts: [],
         };
+
+        const headerPrayer = extractPrayerFromLine(fullHeader);
+        if (headerPrayer.matchedPrayerKeyword && headerPrayer.assignee) {
+          recordPrayer(headerPrayer.assignee, headerPrayer.kind, false);
+        }
       }
       continue;
     }
@@ -370,10 +475,19 @@ export function parseHourglassPdfText(rawText: string): ExtractedMeetingBlock[] 
     }
 
     // Se houver linha separada do Presidente logo abaixo do cabeçalho, extrair apenas o nome
+    // (e também capturar eventual Oração na mesma linha em layouts de duas colunas)
     const lineChairmanMatch = line.match(LINE_CHAIRMAN_REGEX);
     if (lineChairmanMatch) {
       if (!currentWeek.chairmanName) {
         currentWeek.chairmanName = cleanChairmanName(lineChairmanMatch[1]);
+      }
+      const sameLinePrayer = extractPrayerFromLine(line);
+      if (sameLinePrayer.matchedPrayerKeyword && sameLinePrayer.assignee) {
+        recordPrayer(
+          sameLinePrayer.assignee,
+          sameLinePrayer.kind,
+          currentWeek.parts.length > 0
+        );
       }
       continue;
     }
@@ -446,6 +560,33 @@ export function parseHourglassPdfText(rawText: string): ExtractedMeetingBlock[] 
         durationSeconds: Math.max(1, minutes) * 60,
         isChairmanPart: false,
       });
+      continue;
+    }
+
+    // 4. Orações (de cima para baixo: primeira = Oração Inicial, última = Oração Final)
+    const prayerInfo = extractPrayerFromLine(line);
+    if (prayerInfo.matchedPrayerKeyword) {
+      let prayerAssignee = prayerInfo.assignee;
+      if (!prayerAssignee && i + 1 < lines.length) {
+        const nextLine = lines[i + 1];
+        if (
+          !isLineHeaderStopper(nextLine) &&
+          !/^(?:Coment[áa]rios|Canto|C[âa]ntico|Ora[çc][ãa]o)\b/i.test(nextLine)
+        ) {
+          const candidate = cleanPrayerAssignee(nextLine);
+          if (candidate) {
+            prayerAssignee = candidate;
+            i++;
+          }
+        }
+      }
+      if (prayerAssignee) {
+        recordPrayer(
+          prayerAssignee,
+          prayerInfo.kind,
+          currentWeek.parts.length > 0
+        );
+      }
     }
   }
 

@@ -658,6 +658,16 @@ export default function ChairmanTimerView() {
                     {parsed.chairmanName}
                   </p>
                 )}
+                {currentMeeting.openingPrayerAssignee && (
+                  <p className="font-display text-sm sm:text-base font-medium text-[#18171C]/75 dark:text-[#F4F4F6]/75 break-words">
+                    <span className="text-[#18171C]/55 dark:text-[#F4F4F6]/55">
+                      Oração Inicial:{' '}
+                    </span>
+                    <span className="font-semibold text-[#18171C]/85 dark:text-[#F4F4F6]/85">
+                      {currentMeeting.openingPrayerAssignee}
+                    </span>
+                  </p>
+                )}
               </div>
             );
           })()}
@@ -856,6 +866,20 @@ export default function ChairmanTimerView() {
           })}
         </div>
         )}
+
+        {!meetings[activeMeetingType].noTimedParts &&
+          meetings[activeMeetingType].closingPrayerAssignee && (
+            <div className="px-3.5 py-3 rounded-xl bg-[#F4F4F6] dark:bg-[#131217] border border-[#18171C]/10 dark:border-white/[0.07]">
+              <p className="font-display text-sm sm:text-base font-medium text-[#18171C]/75 dark:text-[#F4F4F6]/75 break-words">
+                <span className="text-[#18171C]/55 dark:text-[#F4F4F6]/55">
+                  Oração Final:{' '}
+                </span>
+                <span className="font-semibold text-[#18171C] dark:text-[#F4F4F6]">
+                  {meetings[activeMeetingType].closingPrayerAssignee}
+                </span>
+              </p>
+            </div>
+          )}
 
         {!meetings[activeMeetingType].noTimedParts && (addFormLocation === 'bottom' ? (
           renderAddPartForm()

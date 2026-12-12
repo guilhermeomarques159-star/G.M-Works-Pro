@@ -333,6 +333,21 @@ export default function HourglassImportView() {
                               {chairmanName}
                             </p>
                           )}
+                          {(week.openingPrayerAssignee ||
+                            week.closingPrayerAssignee) && (
+                            <p className="text-[11px] text-[#18171C]/65 dark:text-[#F4F4F6]/65 truncate">
+                              {[
+                                week.openingPrayerAssignee
+                                  ? `Oração Inicial: ${week.openingPrayerAssignee}`
+                                  : '',
+                                week.closingPrayerAssignee
+                                  ? `Oração Final: ${week.closingPrayerAssignee}`
+                                  : '',
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </p>
+                          )}
                         </div>
                       );
                     })()}

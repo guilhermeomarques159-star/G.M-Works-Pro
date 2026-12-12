@@ -52,6 +52,8 @@ export interface MeetingData {
     dateLabel: string;
     weekText?: string;
     chairmanName?: string;
+    openingPrayerAssignee?: string;
+    closingPrayerAssignee?: string;
     noTimedParts?: boolean;
     specialEventLabel?: string;
     parts: MeetingPart[];
@@ -60,6 +62,8 @@ export interface MeetingData {
     dateLabel: string;
     weekText?: string;
     chairmanName?: string;
+    openingPrayerAssignee?: string;
+    closingPrayerAssignee?: string;
     noTimedParts?: boolean;
     specialEventLabel?: string;
     parts: MeetingPart[];
@@ -116,6 +120,8 @@ export interface ExtractedMeetingBlock {
   datePart?: string;
   weekText?: string;
   chairmanName?: string;
+  openingPrayerAssignee?: string;
+  closingPrayerAssignee?: string;
   meetingDateISO?: string;
   weekStartISO?: string;
   weekEndISO?: string;
