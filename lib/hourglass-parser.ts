@@ -1,353 +1,401 @@
-import { MeetingSection, MeetingType, ParsedHourglassResult } from './types';
+import {
+  ExtractedMeetingBlock,
+  ExtractedMeetingPartInput,
+  MeetingSection,
+  MeetingType,
+  ParsedHourglassResult,
+} from './types';
+import { getWeekBoundsMondayToSunday, toLocalISODate } from './week-utils';
 
-function stripHtmlTags(input: string): string {
-  // Replace table cells / block elements with readable separators before stripping tags
-  return input
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/(tr|div|p|li|h[1-6])>/gi, '\n')
-    .replace(/<\/(td|th)>/gi, ' | ')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;/gi, "'")
-    .replace(/[ \t]+/g, ' ')
-    .replace(/\n{2,}/g, '\n')
-    .trim();
+const MONTH_MAP: Record<string, number> = {
+  janeiro: 0,
+  fevereiro: 1,
+  marco: 2,
+  março: 2,
+  abril: 3,
+  maio: 4,
+  junho: 5,
+  julho: 6,
+  agosto: 7,
+  setembro: 8,
+  outubro: 9,
+  novembro: 10,
+  dezembro: 11,
+};
+
+const WEEK_HEADER_REGEX =
+  /^(\d{1,2}\s+de\s+[a-zçãõéíóú]+\s+de\s+\d{4})\s*\|\s*(.+)$/i;
+
+const NUMBERED_PART_REGEX =
+  /^(\d+)\.\s+(.+?)\s*\((\d+)\s*min\.?\)\s*(.+)$/i;
+
+const NUMBERED_PART_NO_NAME_REGEX =
+  /^(\d+)\.\s+(.+?)\s*\((\d+)\s*min\.?\)\s*$/i;
+
+const CIRCUIT_OVERSEER_REGEX =
+  /Tema do discurso de serviço do superintendente de circuito(?:\s*\(meio de semana\))?/i;
+
+const ASSEMBLY_OR_CONGRESS_REGEX =
+  /(assembleia\s+de\s+circuito|congresso)/i;
+
+function parsePortugueseDateToISO(dateStr: string): {
+  iso: string;
+  weekStartISO: string;
+  weekEndISO: string;
+} | null {
+  const match = dateStr
+    .trim()
+    .match(/^(\d{1,2})\s+de\s+([a-zçãõéíóú]+)\s+de\s+(\d{4})$/i);
+  if (!match) return null;
+
+  const day = parseInt(match[1], 10);
+  const monthKey = match[2].toLowerCase();
+  const year = parseInt(match[3], 10);
+  const month = MONTH_MAP[monthKey];
+
+  if (month === undefined || Number.isNaN(day) || Number.isNaN(year)) {
+    return null;
+  }
+
+  const dt = new Date(year, month, day, 12, 0, 0, 0);
+  if (Number.isNaN(dt.getTime())) return null;
+
+  const bounds = getWeekBoundsMondayToSunday(dt);
+  return {
+    iso: toLocalISODate(dt),
+    weekStartISO: bounds.mondayISO,
+    weekEndISO: bounds.sundayISO,
+  };
 }
 
-function detectMeetingType(text: string): MeetingType {
-  const lower = text.toLowerCase();
+function isLineHeaderStopper(line: string): boolean {
+  const trimmed = line.trim();
+  if (!trimmed) return true;
+  if (WEEK_HEADER_REGEX.test(trimmed)) return true;
+  if (/^(?:Presidente|Canto|Cântico|Oração)\b/i.test(trimmed)) return true;
+  if (/^\d+\.\s+/.test(trimmed)) return true;
+  if (CIRCUIT_OVERSEER_REGEX.test(trimmed)) return true;
   if (
-    lower.includes('sentinela') ||
-    lower.includes('watchtower') ||
-    lower.includes('discurso público') ||
-    lower.includes('public talk') ||
-    lower.includes('fim de semana') ||
-    lower.includes('weekend')
+    /^(?:TESOUROS DA PALAVRA DE DEUS|FAÇA SEU MELHOR NO MINISTÉRIO|NOSSA VIDA CRISTÃ|DISCURSO PÚBLICO|ESTUDO DE A SENTINELA)/i.test(
+      trimmed
+    )
   ) {
-    if (
-      !lower.includes('tesouros da palavra') &&
-      !lower.includes('faça seu melhor')
-    ) {
-      return 'weekend';
-    }
+    return true;
   }
-  return 'midweek';
+  return false;
 }
 
-function detectDateLabel(text: string): string {
-  const datePatterns = [
-    /\b\d{1,2}\s+de\s+[a-zçãõéíóú]+(?:\s+de\s+\d{4})?/i,
-    /\b\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?/,
-  ];
-  let dateStr = '';
-  for (const pat of datePatterns) {
-    const match = text.match(pat);
-    if (match) {
-      dateStr = match[0];
-      break;
-    }
-  }
-  if (!dateStr) {
-    dateStr = new Date().toLocaleDateString('pt-BR', {
-      day: '2-digit',
-      month: 'long',
-    });
+function splitAssignees(rawNames: string): {
+  assignee: string;
+  assistant?: string;
+} {
+  const cleaned = rawNames.replace(/\s+/g, ' ').trim();
+  if (!cleaned) {
+    return { assignee: 'A designar' };
   }
 
-  // Tenta detectar leitura bíblica ou texto da semana no cabeçalho (ex: EZEQUIEL 3-4, SALMOS 1-5)
-  const headerSample = text.split(/\r?\n/).slice(0, 5).join(' ');
-  const bibleReadingMatch = headerSample.match(
-    /(?:\|\s*|Leitura(?:\s+da\s+semana)?:\s*|Texto\s+da\s+semana:\s*)?([A-ZÁÉÍÓÚÂÊÔÃÕÇ]{3,}(?:\s+\d+\s+[A-ZÁÉÍÓÚÂÊÔÃÕÇ]{3,})?\s+\d+(?:\s*[-–a]\s*\d+)?)/
-  );
-  if (bibleReadingMatch) {
-    const candidate = bibleReadingMatch[1].trim();
-    if (!dateStr.includes(candidate)) {
-      return `${dateStr} | ${candidate}`;
-    }
+  const slashParts = cleaned
+    .split(/\s*\/\s*/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  if (slashParts.length === 2) {
+    return {
+      assignee: slashParts[0],
+      assistant: slashParts[1],
+    };
   }
 
-  return dateStr;
+  return { assignee: cleaned };
 }
 
-function inferSection(
+function inferMidweekSection(
   line: string,
   currentSection: MeetingSection,
-  meetingType: MeetingType
+  partNumber?: number,
+  title?: string
 ): MeetingSection {
   const l = line.toLowerCase();
-  if (meetingType === 'weekend') {
-    if (l.includes('sentinela') || l.includes('watchtower')) return 'sentinela';
-    if (l.includes('discurso público') || l.includes('public talk'))
-      return 'discurso_publico';
-    if (l.includes('encerramento') || l.includes('finais') || l.includes('oração final'))
-      return 'encerramento';
-    if (l.includes('inicial') || l.includes('abertura')) return 'abertura';
-    return currentSection;
+  if (l.includes('tesouros da palavra')) return 'tesouros';
+  if (l.includes('faça seu melhor')) return 'ministerio';
+  if (l.includes('nossa vida cristã')) return 'vida_crista';
+
+  if (title) {
+    const t = title.toLowerCase();
+    if (
+      t.includes('joias espirituais') ||
+      t.includes('leitura da bíblia')
+    ) {
+      return 'tesouros';
+    }
+    if (
+      t.includes('estudo bíblico de congregação') ||
+      t.includes('superintendente de circuito') ||
+      t.includes('necessidades locais')
+    ) {
+      return 'vida_crista';
+    }
   }
 
-  if (l.includes('tesouros da palavra') || l.includes('treasures'))
-    return 'tesouros';
-  if (l.includes('faça seu melhor') || l.includes('apply yourself'))
-    return 'ministerio';
-  if (l.includes('nossa vida cristã') || l.includes('living as christians'))
+  if (partNumber !== undefined) {
+    if (partNumber <= 3) return 'tesouros';
+    if (partNumber <= 6) return 'ministerio';
     return 'vida_crista';
-  if (l.includes('comentários finais') || l.includes('concluding'))
-    return 'encerramento';
-  if (l.includes('comentários iniciais') || l.includes('abertura'))
-    return 'abertura';
+  }
 
   return currentSection;
 }
 
-function parseCsvRows(raw: string): ParsedHourglassResult | null {
-  const lines = raw
+/**
+ * Parser 100% local e determinístico via Regex para textos extraídos de PDFs do Hourglass
+ * (padrão Meio de Semana), separando semanas, partes numeradas e casos especiais.
+ */
+export function parseHourglassPdfText(rawText: string): ExtractedMeetingBlock[] {
+  const lines = rawText
     .split(/\r?\n/)
-    .map((l) => l.trim())
+    .map((l) => l.replace(/\s+/g, ' ').trim())
     .filter(Boolean);
-  if (lines.length < 2) return null;
 
-  const first = lines[0];
-  const delimiter = first.includes(';') ? ';' : ',';
-  const splitLine = (line: string) =>
-    line
-      .split(delimiter)
-      .map((cell) => cell.replace(/^["']|["']$/g, '').trim());
+  const weeks: ExtractedMeetingBlock[] = [];
+  let currentWeek: ExtractedMeetingBlock | null = null;
+  let currentSection: MeetingSection = 'tesouros';
 
-  const headers = splitLine(first).map((h) => h.toLowerCase());
-  const looksLikeCsv =
-    headers.length >= 2 &&
-    headers.some((h) =>
-      /(parte|part|tema|title|tempo|min|duration|designado|assignee|brother|nome)/.test(
-        h
-      )
-    );
-
-  if (!looksLikeCsv) return null;
-
-  const idxTitle = headers.findIndex((h) =>
-    /(parte|part|tema|title|assunto|designação)/.test(h)
-  );
-  const idxAssignee = headers.findIndex((h) =>
-    /(designado|assignee|estudante|orador|dirigente|nome|brother)/.test(h)
-  );
-  const idxAssistant = headers.findIndex((h) =>
-    /(ajudante|assistant|leitor|reader)/.test(h)
-  );
-  const idxTime = headers.findIndex((h) =>
-    /(tempo|min|duration|duração)/.test(h)
-  );
-  const idxSection = headers.findIndex((h) => /(seção|section|grupo)/.test(h));
-
-  const meetingType = detectMeetingType(raw);
-  let currentSection: MeetingSection =
-    meetingType === 'weekend' ? 'discurso_publico' : 'tesouros';
-
-  const parts: ParsedHourglassResult['parts'] = [];
-
-  for (let i = 1; i < lines.length; i++) {
-    const cols = splitLine(lines[i]);
-    if (cols.every((c) => !c)) continue;
-
-    const title = (idxTitle >= 0 ? cols[idxTitle] : cols[0]) || 'Parte';
-    const assignee =
-      (idxAssignee >= 0 ? cols[idxAssignee] : cols[1]) || 'A designar';
-    const assistant = idxAssistant >= 0 ? cols[idxAssistant] || undefined : undefined;
-    const rawTime = idxTime >= 0 ? cols[idxTime] : '';
-    const minMatch = rawTime.match(/(\d+)/);
-    const minutes = minMatch ? parseInt(minMatch[1], 10) : 5;
-
-    if (idxSection >= 0 && cols[idxSection]) {
-      currentSection = inferSection(cols[idxSection], currentSection, meetingType);
-    } else {
-      currentSection = inferSection(title, currentSection, meetingType);
+  const flushCurrentWeek = () => {
+    if (currentWeek) {
+      weeks.push(currentWeek);
+      currentWeek = null;
     }
-
-    const isChairmanPart = /presidente|comentários iniciais|comentários finais|transição|cântico/i.test(
-      title
-    );
-
-    parts.push({
-      section: currentSection,
-      title,
-      assignee,
-      assistant,
-      durationSeconds: Math.max(1, minutes) * 60,
-      isChairmanPart,
-    });
-  }
-
-  if (parts.length === 0) return null;
-
-  return {
-    meetingType,
-    dateLabel: detectDateLabel(raw),
-    parts,
-    source: 'regex',
   };
-}
 
-export function parseHourglassClient(rawInput: string): ParsedHourglassResult {
-  const trimmed = rawInput.trim();
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
 
-  // 1. Check JSON first
-  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
-    try {
-      const json = JSON.parse(trimmed);
-      const items = Array.isArray(json) ? json : json.parts || json.assignments || [];
-      if (Array.isArray(items) && items.length > 0) {
-        const meetingType: MeetingType =
-          json.meetingType === 'weekend' ||
-          detectMeetingType(JSON.stringify(json)) === 'weekend'
-            ? 'weekend'
-            : 'midweek';
-        let section: MeetingSection =
-          meetingType === 'weekend' ? 'discurso_publico' : 'tesouros';
+    // 1. Início de cada semana: DD de [mês] de AAAA | TEXTO BÍBLICO
+    const headerMatch = line.match(WEEK_HEADER_REGEX);
+    if (headerMatch) {
+      flushCurrentWeek();
+      currentSection = 'tesouros';
 
-        const parts = items.map((item: Record<string, unknown>) => {
-          const title = String(item.title || item.part || item.tema || 'Parte');
-          section = inferSection(
-            String(item.section || title),
-            section,
-            meetingType
-          );
-          const mins =
-            Number(item.durationMinutes) ||
-            (Number(item.durationSeconds)
-              ? Math.round(Number(item.durationSeconds) / 60)
-              : 0) ||
-            Number(item.minutes) ||
-            5;
+      let fullHeader = line;
 
-          return {
-            section,
-            title,
-            assignee: String(item.assignee || item.brother || item.name || 'A designar'),
-            assistant: item.assistant ? String(item.assistant) : undefined,
-            durationSeconds: Math.max(1, mins) * 60,
-            isChairmanPart: Boolean(item.isChairmanPart),
-          };
-        });
+      // Concatenar linha seguinte caso a numeração do capítulo ou texto da semana quebre para a linha de baixo
+      // (desde que não comece com Presidente ou Canto, nem outra parte/cabeçalho)
+      while (i + 1 < lines.length) {
+        const nextLine = lines[i + 1];
+        if (isLineHeaderStopper(nextLine)) {
+          break;
+        }
+        // Evitar concatenar caso já exista texto e a próxima linha pareça um evento separado ou texto longo não relacionado,
+        // mas concatenar quebras de capítulo (ex: 49-50, 1-2), segunda barra "|" ou continuação de texto bíblico
+        const looksLikeContinuation =
+          nextLine.startsWith('|') ||
+          /^\d+(?:\s*[-–,a]\s*\d+)?$/.test(nextLine) ||
+          /^[A-ZÁÉÍÓÚÂÊÔÃÕÇ0-9\s\-–,;:|()]+$/.test(nextLine) ||
+          ASSEMBLY_OR_CONGRESS_REGEX.test(nextLine);
 
-        return {
-          meetingType,
-          dateLabel: String(json.dateLabel || json.date || detectDateLabel(trimmed)),
-          parts,
-          source: 'regex',
-        };
+        if (!looksLikeContinuation) {
+          break;
+        }
+
+        fullHeader = `${fullHeader} ${nextLine}`.replace(/\s+/g, ' ').trim();
+        i++;
       }
-    } catch {
-      // Fallback to text/CSV parsing
-    }
-  }
 
-  // 2. Check CSV
-  const csvParsed = parseCsvRows(trimmed);
-  if (csvParsed) return csvParsed;
-
-  // 3. Clean HTML if pasted from Hourglass DOM
-  const cleanText = /<[a-z][\s\S]*>/i.test(trimmed)
-    ? stripHtmlTags(trimmed)
-    : trimmed;
-
-  const meetingType = detectMeetingType(cleanText);
-  const dateLabel = detectDateLabel(cleanText);
-
-  const lines = cleanText
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean);
-
-  let currentSection: MeetingSection =
-    meetingType === 'weekend' ? 'discurso_publico' : 'tesouros';
-
-  const parts: ParsedHourglassResult['parts'] = [];
-
-  for (const rawLine of lines) {
-    // Update section if line is a section header
-    const nextSection = inferSection(rawLine, currentSection, meetingType);
-    const isHeaderOnly =
-      /^(tesouros da palavra de deus|faça seu melhor no ministério|nossa vida cristã|discurso público|estudo de a sentinela)$/i.test(
-        rawLine.replace(/[:\-–]/g, '').trim()
-      );
-    if (isHeaderOnly) {
-      currentSection = nextSection;
-      continue;
-    }
-    currentSection = nextSection;
-
-    // Look for duration like "(10 min)", "10 min", "10m", "30 min."
-    const timeRegex = /\(?(\d{1,2})\s*(?:min(?:utos?)?|m)\b\)?/i;
-    const timeMatch = rawLine.match(timeRegex);
-
-    if (!timeMatch) {
-      // Skip metadata header lines like "Presidente: Carlos" or "Reunião..."
-      continue;
-    }
-
-    const minutes = parseInt(timeMatch[1], 10);
-    let working = rawLine.replace(timeRegex, '').replace(/\(\s*\)/g, '').trim();
-
-    // Remove leading numbering like "1. " or "4) "
-    working = working.replace(/^\d+[\.)\-]\s*/, '').trim();
-
-    // Extract assistant/reader if present
-    let assistant: string | undefined;
-    const assistantMatch = working.match(
-      /(?:\/|\||-|,)?\s*(?:ajudante|leitor|assistant|reader)\s*[:\-]\s*([^/|–\n]+)/i
-    );
-    if (assistantMatch) {
-      assistant = assistantMatch[1].trim();
-      working = working.replace(assistantMatch[0], '').trim();
-    }
-
-    // Separate title and assignee via "-", "–", "|" or "Orador:" / "Dirigente:"
-    let title = working;
-    let assignee = 'A designar';
-
-    const roleSplit = working.match(
-      /^(.*?)(?:\s*[-–|]\s*|\s+)(?:Orador|Dirigente|Estudante|Designado)\s*[:\-]\s*(.+)$/i
-    );
-    if (roleSplit) {
-      title = roleSplit[1].replace(/[-–|]\s*Tema\s*[:\-]\s*/i, '').trim();
-      assignee = roleSplit[2].trim();
-    } else {
-      const segments = working
-        .split(/\s*(?:\||—|–| - )\s*/)
+      // Usar o caractere '|' como divisor para separar Dados (Data), Texto da Semana e eventual 3º bloco
+      const pipeSegments = fullHeader
+        .split('|')
         .map((s) => s.trim())
         .filter(Boolean);
 
-      if (segments.length >= 2) {
-        assignee = segments[segments.length - 1];
-        title = segments
-          .slice(0, segments.length - 1)
-          .join(' — ')
-          .replace(/^Tema\s*[:\-]\s*/i, '')
-          .trim();
+      const datePart = pipeSegments[0] || headerMatch[1].trim();
+      const weekText = pipeSegments[1] || headerMatch[2].trim();
+      const afterSecondPipe = pipeSegments.slice(2).join(' | ').trim();
+
+      const parsedDate = parsePortugueseDateToISO(datePart);
+
+      // Caso Especial: Assembleia de Circuito ou Congresso após o segundo '|'
+      const specialAfterSecondPipe = ASSEMBLY_OR_CONGRESS_REGEX.test(
+        afterSecondPipe
+      );
+      const specialMatchText = specialAfterSecondPipe
+        ? afterSecondPipe
+        : ASSEMBLY_OR_CONGRESS_REGEX.test(weekText)
+          ? weekText
+          : '';
+
+      if (specialMatchText) {
+        const eventMatch = specialMatchText.match(ASSEMBLY_OR_CONGRESS_REGEX);
+        const eventLabel = eventMatch
+          ? /congresso/i.test(eventMatch[1])
+            ? 'Congresso'
+            : 'Assembleia de Circuito'
+          : 'Assembleia de Circuito';
+
+        currentWeek = {
+          meetingType: 'midweek',
+          dateLabel: afterSecondPipe
+            ? `${datePart} | ${weekText} | ${afterSecondPipe}`
+            : `${datePart} | ${weekText}`,
+          datePart,
+          weekText,
+          meetingDateISO: parsedDate?.iso,
+          weekStartISO: parsedDate?.weekStartISO,
+          weekEndISO: parsedDate?.weekEndISO,
+          noTimedParts: true,
+          specialEventLabel: eventLabel,
+          parts: [],
+        };
+      } else {
+        currentWeek = {
+          meetingType: 'midweek',
+          dateLabel: `${datePart} | ${weekText}`,
+          datePart,
+          weekText,
+          meetingDateISO: parsedDate?.iso,
+          weekStartISO: parsedDate?.weekStartISO,
+          weekEndISO: parsedDate?.weekEndISO,
+          noTimedParts: false,
+          parts: [],
+        };
       }
+      continue;
     }
 
-    title = title.replace(/[-–|:\s]+$/, '').trim() || 'Parte da Reunião';
-    assignee = assignee.replace(/[-–|:\s]+$/, '').trim() || 'A designar';
+    if (!currentWeek) {
+      continue;
+    }
 
-    const isChairmanPart =
-      /comentários iniciais|comentários finais|transição|presidente/i.test(title) &&
-      minutes <= 6;
+    // Se a semana é Assembleia ou Congresso (sem partes cronometradas), pular partes eventuais até o próximo cabeçalho
+    if (currentWeek.noTimedParts) {
+      continue;
+    }
 
-    parts.push({
-      section: currentSection,
-      title,
-      assignee,
-      assistant,
-      durationSeconds: Math.max(1, minutes) * 60,
-      isChairmanPart,
-    });
+    // Atualizar seção atual se for cabeçalho de seção
+    currentSection = inferMidweekSection(line, currentSection);
+
+    // 2. Caso Especial: Visita do Superintendente de Circuito (sem número, 30 min padrão)
+    const coMatch = line.match(CIRCUIT_OVERSEER_REGEX);
+    if (coMatch) {
+      let speakerName = line
+        .slice((coMatch.index ?? 0) + coMatch[0].length)
+        .replace(/^\s*(?:\(\d+\s*min\.?\))?\s*[:\-–|]*\s*/i, '')
+        .trim();
+
+      if (!speakerName && i + 1 < lines.length) {
+        const nextLine = lines[i + 1];
+        if (!isLineHeaderStopper(nextLine)) {
+          speakerName = nextLine
+            .replace(/^\s*[:\-–|]*\s*/, '')
+            .trim();
+          i++;
+        }
+      }
+
+      const specialPart: ExtractedMeetingPartInput = {
+        section: 'vida_crista',
+        title:
+          'Tema do discurso de serviço do superintendente de circuito (meio de semana)',
+        assignee: speakerName || 'Superintendente de Circuito',
+        durationSeconds: 30 * 60,
+        isChairmanPart: false,
+        isSpecialCircuitOverseer: true,
+      };
+      currentWeek.parts.push(specialPart);
+      continue;
+    }
+
+    // 3. Partes Numeradas: ^(\d+)\.\s+(.+?)\s*\((\d+)\s*min\)\s*(.+)$
+    const partMatch =
+      line.match(NUMBERED_PART_REGEX) ||
+      line.match(NUMBERED_PART_NO_NAME_REGEX);
+
+    if (partMatch) {
+      const partNumber = parseInt(partMatch[1], 10);
+      const title = partMatch[2].trim();
+      const minutes = parseInt(partMatch[3], 10);
+      const rawAssignees = (partMatch[4] ?? '').trim();
+      const { assignee, assistant } = splitAssignees(rawAssignees);
+
+      const section = inferMidweekSection(
+        line,
+        currentSection,
+        partNumber,
+        title
+      );
+      currentSection = section;
+
+      currentWeek.parts.push({
+        partNumber,
+        section,
+        title,
+        assignee,
+        assistant,
+        durationSeconds: Math.max(1, minutes) * 60,
+        isChairmanPart: false,
+      });
+    }
+  }
+
+  flushCurrentWeek();
+
+  // Filtrar apenas semanas válidas (que tenham partes OU sejam marcadas explicitamente como Assembleia/Congresso sem partes)
+  return weeks.filter((w) => w.noTimedParts || w.parts.length > 0);
+}
+
+/**
+ * Fallback simples por linha para textos avulsos (mantido 100% local via Regex).
+ */
+export function parseHourglassClient(rawInput: string): ParsedHourglassResult {
+  const blocks = parseHourglassPdfText(rawInput);
+  if (blocks.length > 0) {
+    return {
+      meetingType: blocks[0].meetingType,
+      dateLabel: blocks[0].dateLabel,
+      parts: blocks[0].parts,
+      meetings: blocks,
+      source: 'pdf-local',
+    };
+  }
+
+  const lines = rawInput
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  const parts: ExtractedMeetingPartInput[] = [];
+  let currentSection: MeetingSection = 'tesouros';
+
+  for (const line of lines) {
+    currentSection = inferMidweekSection(line, currentSection);
+    const match =
+      line.match(NUMBERED_PART_REGEX) ||
+      line.match(NUMBERED_PART_NO_NAME_REGEX);
+    if (match) {
+      const partNumber = parseInt(match[1], 10);
+      const title = match[2].trim();
+      const minutes = parseInt(match[3], 10);
+      const { assignee, assistant } = splitAssignees(match[4] ?? '');
+      const section = inferMidweekSection(
+        line,
+        currentSection,
+        partNumber,
+        title
+      );
+      parts.push({
+        partNumber,
+        section,
+        title,
+        assignee,
+        assistant,
+        durationSeconds: Math.max(1, minutes) * 60,
+        isChairmanPart: false,
+      });
+    }
   }
 
   return {
-    meetingType,
-    dateLabel,
+    meetingType: 'midweek',
+    dateLabel: 'Semana Atual',
     parts,
     source: 'regex',
   };

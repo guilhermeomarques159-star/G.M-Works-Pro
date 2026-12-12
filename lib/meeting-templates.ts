@@ -11,20 +11,22 @@ export const SECTION_LABELS: Record<MeetingSection, string> = {
 };
 
 export const SECTION_ACCENTS: Record<MeetingSection, string> = {
-  abertura: 'text-zinc-500 dark:text-zinc-400',
-  tesouros: 'text-sky-700 dark:text-sky-400',
-  ministerio: 'text-amber-700 dark:text-amber-400',
-  vida_crista: 'text-rose-700 dark:text-rose-400',
-  discurso_publico: 'text-sky-700 dark:text-sky-400',
-  sentinela: 'text-emerald-700 dark:text-emerald-400',
-  encerramento: 'text-zinc-500 dark:text-zinc-400',
+  abertura: 'text-[#18171C]/75 dark:text-[#F4F4F6]/75',
+  tesouros: 'text-[#007670] dark:text-[#4FD1C5]',
+  ministerio: 'text-[#A67000] dark:text-[#F0B43A]',
+  vida_crista: 'text-[#961526] dark:text-[#F87171]',
+  discurso_publico: 'text-[#2756CA] dark:text-[#7AA2FF]',
+  sentinela: 'text-[#244437] dark:text-[#5EC498]',
+  encerramento: 'text-[#18171C]/75 dark:text-[#F4F4F6]/75',
 };
 
 export const DEFAULT_SETTINGS: TimerSettings = {
-  warningThresholdSeconds: 60,
-  autoTimeChairmanParts: true,
+  warningThresholdSeconds: 10,
+  autoTimeChairmanParts: false,
+  midweekDay: 'Quinta-feira',
   midweekStartTime: '19:30',
-  weekendStartTime: '18:00',
+  weekendDay: 'Domingo',
+  weekendStartTime: '09:30',
   soundAlertOnExpire: false,
   keepScreenAwake: true,
 };
@@ -37,6 +39,7 @@ export function createPart(
 ): MeetingPart {
   return {
     id: partial.id || `part-${Math.random().toString(36).slice(2, 10)}`,
+    partNumber: partial.partNumber,
     section: partial.section,
     title: partial.title,
     assignee: partial.assignee,
@@ -46,6 +49,7 @@ export function createPart(
     actualSeconds: 0,
     completed: false,
     isChairmanPart: partial.isChairmanPart ?? false,
+    isSpecialCircuitOverseer: partial.isSpecialCircuitOverseer ?? false,
   };
 }
 

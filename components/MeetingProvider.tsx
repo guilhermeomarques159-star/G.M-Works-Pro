@@ -27,6 +27,7 @@ import {
   doWeekRangesOverlap,
   getWeekBoundsMondayToSunday,
   isDateWithinWeek,
+  parseLocalISODate,
   WeekBounds,
 } from '@/lib/week-utils';
 import {
@@ -39,12 +40,62 @@ import {
 
 const STORAGE_KEY = 'gm_works_pro_state_v2';
 
+export function getWeekBlockKey(block: ExtractedMeetingBlock): string {
+  return `${block.meetingType}::${block.meetingDateISO || block.weekStartISO || block.dateLabel}`;
+}
+
+function findClosestWeekBlock(
+  weeks: ExtractedMeetingBlock[],
+  referenceDate: Date
+): ExtractedMeetingBlock | null {
+  if (weeks.length === 0) return null;
+
+  const currentWeek = getWeekBoundsMondayToSunday(referenceDate);
+  const exactCurrent = weeks.find(
+    (b) =>
+      isDateWithinWeek(b.meetingDateISO, currentWeek) ||
+      doWeekRangesOverlap(b.weekStartISO, b.weekEndISO, currentWeek)
+  );
+  if (exactCurrent) return exactCurrent;
+
+  const refMidday = new Date(
+    referenceDate.getFullYear(),
+    referenceDate.getMonth(),
+    referenceDate.getDate(),
+    12,
+    0,
+    0,
+    0
+  ).getTime();
+
+  let best: ExtractedMeetingBlock | null = null;
+  let bestDiff = Number.POSITIVE_INFINITY;
+
+  for (const w of weeks) {
+    const iso = w.meetingDateISO || w.weekStartISO;
+    const dt = iso ? parseLocalISODate(iso) : null;
+    if (!dt) continue;
+    const diff = Math.abs(dt.getTime() - refMidday);
+    if (
+      diff < bestDiff ||
+      (diff === bestDiff && dt.getTime() >= refMidday)
+    ) {
+      bestDiff = diff;
+      best = w;
+    }
+  }
+
+  return best ?? weeks[0];
+}
+
 interface PersistedState {
   meetings: MeetingData;
   settings: TimerSettings;
   timer: ActiveTimerState;
   reports: CompletedMeetingReport[];
   savedExtractions: SavedExtraction[];
+  savedWeeks: ExtractedMeetingBlock[];
+  selectedWeekKey: string | null;
   lastAutoAppliedWeekMondayISO: string | null;
   lastCheckedWeekMondayISO: string | null;
   weekSyncNotice: WeekSyncNotice | null;
@@ -109,10 +160,16 @@ interface MeetingContextValue {
   clearMeetingForNextWeek: (type: MeetingType) => void;
   deleteReport: (reportId: string) => void;
   savedExtractions: SavedExtraction[];
+  savedWeeks: ExtractedMeetingBlock[];
+  selectedWeekKey: string | null;
+  saveExtractedWeeks: (weeks: ExtractedMeetingBlock[]) => ExtractedMeetingBlock | null;
+  selectSavedWeek: (weekKey: string) => void;
+  deleteSavedWeek: (weekKey: string) => void;
   saveExtraction: (name: string, meetings: ExtractedMeetingBlock[]) => string;
   deleteSavedExtraction: (extractionId: string) => void;
   weekSyncNotice: WeekSyncNotice | null;
   dismissWeekSyncNotice: () => void;
+  hydrated: boolean;
   nowMs: number;
 }
 
@@ -142,6 +199,8 @@ function getInitialState(): PersistedState {
     },
     reports: [],
     savedExtractions: [],
+    savedWeeks: [],
+    selectedWeekKey: null,
     lastAutoAppliedWeekMondayISO: null,
     lastCheckedWeekMondayISO: null,
     weekSyncNotice: null,
@@ -170,16 +229,28 @@ function applyWeekSync(
     };
   }
 
-  // Nova semana (Segunda 00:00) ou primeira verificação: buscar na extração guardada
+  // Nova semana (Segunda 00:00) ou primeira verificação: buscar primeiro nas semanas salvas ou na extração guardada
   let matchedMidweek: ExtractedMeetingBlock | undefined;
   let matchedWeekend: ExtractedMeetingBlock | undefined;
   let sourceName = '';
 
+  const savedCurrentMatches = prev.savedWeeks.filter(
+    (b) =>
+      (b.noTimedParts || (Array.isArray(b.parts) && b.parts.length > 0)) &&
+      (isDateWithinWeek(b.meetingDateISO, currentWeek) ||
+        doWeekRangesOverlap(b.weekStartISO, b.weekEndISO, currentWeek))
+  );
+  if (savedCurrentMatches.length > 0) {
+    matchedMidweek = savedCurrentMatches.find((b) => b.meetingType === 'midweek');
+    matchedWeekend = savedCurrentMatches.find((b) => b.meetingType === 'weekend');
+    sourceName = 'PDF Local';
+  }
+
   for (const ext of prev.savedExtractions) {
+    if (matchedMidweek && matchedWeekend) break;
     const weekBlocks = ext.meetings.filter(
       (b) =>
-        Array.isArray(b.parts) &&
-        b.parts.length > 0 &&
+        (b.noTimedParts || (Array.isArray(b.parts) && b.parts.length > 0)) &&
         (isDateWithinWeek(b.meetingDateISO, currentWeek) ||
           doWeekRangesOverlap(b.weekStartISO, b.weekEndISO, currentWeek))
     );
@@ -195,7 +266,6 @@ function applyWeekSync(
     if (!sourceName && (matchedMidweek || matchedWeekend)) {
       sourceName = ext.name;
     }
-    if (matchedMidweek && matchedWeekend) break;
   }
 
   const matchedBlocks = [matchedMidweek, matchedWeekend].filter(
@@ -207,13 +277,21 @@ function applyWeekSync(
     for (const block of matchedBlocks) {
       nextMeetings[block.meetingType] = {
         dateLabel: block.dateLabel || currentWeek.formattedRange,
+        weekText: block.weekText,
+        noTimedParts: block.noTimedParts,
+        specialEventLabel: block.specialEventLabel,
         parts: block.parts.map((p) => createPart(p)),
       };
     }
 
+    const primaryBlock = matchedMidweek ?? matchedWeekend ?? matchedBlocks[0];
+
     return {
       ...prev,
       meetings: nextMeetings,
+      selectedWeekKey: primaryBlock
+        ? getWeekBlockKey(primaryBlock)
+        : prev.selectedWeekKey,
       timer:
         prev.timer.phase === 'idle'
           ? {
@@ -232,16 +310,21 @@ function applyWeekSync(
         weekMondayISO: currentWeek.mondayISO,
         weekRange: currentWeek.formattedRange,
         extractionName: sourceName,
-        message: `Programação da semana (${currentWeek.formattedRange}) aplicada automaticamente da extração guardada "${sourceName}".`,
+        message: `Programação da semana (${currentWeek.formattedRange}) aplicada automaticamente (${sourceName}).`,
       },
     };
   }
 
   // Nada guardado ou resultado zero para a semana atual
-  const missingMessage =
-    prev.savedExtractions.length === 0
-      ? `Nenhuma extração guardada encontrada para a semana atual (${currentWeek.formattedRange}). Baixe a programação do Hourglass e faça a extração.`
-      : `O resultado para a semana atual (${currentWeek.formattedRange}) foi zero nas extrações guardadas. Baixe o arquivo atualizado do Hourglass e faça a extração.`;
+  if (prev.savedWeeks.length === 0 && prev.savedExtractions.length === 0) {
+    return {
+      ...prev,
+      lastCheckedWeekMondayISO: currentWeek.mondayISO,
+      weekSyncNotice: null,
+    };
+  }
+
+  const missingMessage = `Nenhuma programação para a semana atual (${currentWeek.formattedRange}) foi encontrada nas semanas salvas. Envie o PDF atualizado do Hourglass.`;
 
   return {
     ...prev,
@@ -255,28 +338,72 @@ function applyWeekSync(
   };
 }
 
-function playSubtleChime() {
-  try {
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext })
-        .webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(528, ctx.currentTime);
-    gain.gain.setValueAtTime(0.001, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.08, ctx.currentTime + 0.04);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.65);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.7);
-  } catch {
-    // Ignore audio context restriction errors
+function applyTimerCatchup(
+  baseState: PersistedState,
+  now: number
+): PersistedState {
+  const { timer } = baseState;
+  if (timer.phase === 'idle' || !timer.selectedMeeting) {
+    return baseState;
   }
+
+  const meetingDelta = timer.lastMeetingTickAt
+    ? Math.max(0, Math.floor((now - timer.lastMeetingTickAt) / 1000))
+    : 0;
+  const partDelta =
+    timer.phase === 'part_running' && timer.lastPartTickAt
+      ? Math.max(0, Math.floor((now - timer.lastPartTickAt) / 1000))
+      : 0;
+
+  if (meetingDelta < 1 && partDelta < 1) {
+    return baseState;
+  }
+
+  const mType = timer.selectedMeeting;
+  const allParts = baseState.meetings[mType].parts;
+  const filtered = baseState.settings.autoTimeChairmanParts
+    ? allParts
+    : allParts.filter((p) => !p.isChairmanPart);
+  const idx = Math.min(
+    timer.activePartIndex,
+    Math.max(0, filtered.length - 1)
+  );
+  const active = filtered[idx];
+
+  let updatedMeetings = baseState.meetings;
+  if (partDelta >= 1 && active) {
+    updatedMeetings = {
+      ...baseState.meetings,
+      [mType]: {
+        ...baseState.meetings[mType],
+        parts: allParts.map((p) =>
+          p.id === active.id
+            ? { ...p, actualSeconds: p.actualSeconds + partDelta }
+            : p
+        ),
+      },
+    };
+  }
+
+  return {
+    ...baseState,
+    meetings: updatedMeetings,
+    timer: {
+      ...timer,
+      meetingElapsedSeconds:
+        meetingDelta >= 1
+          ? timer.meetingElapsedSeconds + meetingDelta
+          : timer.meetingElapsedSeconds,
+      lastMeetingTickAt:
+        meetingDelta >= 1 && timer.lastMeetingTickAt
+          ? timer.lastMeetingTickAt + meetingDelta * 1000
+          : timer.lastMeetingTickAt,
+      lastPartTickAt:
+        partDelta >= 1 && timer.lastPartTickAt
+          ? timer.lastPartTickAt + partDelta * 1000
+          : timer.lastPartTickAt,
+    },
+  };
 }
 
 export function MeetingProvider({ children }: { children: React.ReactNode }) {
@@ -289,52 +416,86 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     useState<SettingsSubSection>('preferencias');
   const [showMeetingSelector, setShowMeetingSelector] = useState(true);
   const [state, setState] = useState<PersistedState>(getInitialState);
-  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [nowMs, setNowMs] = useState<number>(0);
   const [wakeLockActive, setWakeLockActive] = useState(false);
   const [wakeLockSupported, setWakeLockSupported] = useState(false);
 
   const wakeLockRef = useRef<WakeLockSentinel | null>(null);
   const expiredChimedPartRef = useRef<string | null>(null);
 
-  // Hydrate from localStorage on mount
+  // Hydrate from localStorage on mount without stopping any active timer
   useEffect(() => {
     const id = setTimeout(() => {
+      const now = Date.now();
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw) as Partial<PersistedState>;
           setState((prev) => {
+            const savedPhase = parsed.timer?.phase ?? 'idle';
             const merged: PersistedState = {
               meetings: parsed.meetings ?? prev.meetings,
-              settings: { ...DEFAULT_SETTINGS, ...(parsed.settings ?? {}) },
+              settings: {
+                ...DEFAULT_SETTINGS,
+                ...(parsed.settings ?? {}),
+                warningThresholdSeconds: 10,
+              },
               timer: {
                 ...prev.timer,
                 ...(parsed.timer ?? {}),
-                phase:
-                  parsed.timer?.phase === 'part_running'
-                    ? 'part_paused'
-                    : parsed.timer?.phase === 'meeting_started'
-                      ? 'meeting_started'
-                      : parsed.timer?.phase ?? 'idle',
+                phase: savedPhase,
                 lastMeetingTickAt:
-                  parsed.timer?.phase && parsed.timer.phase !== 'idle'
-                    ? Date.now()
+                  savedPhase !== 'idle'
+                    ? parsed.timer?.lastMeetingTickAt ?? now
                     : null,
-                lastPartTickAt: null,
+                lastPartTickAt:
+                  savedPhase === 'part_running'
+                    ? parsed.timer?.lastPartTickAt ?? now
+                    : null,
               },
               reports: Array.isArray(parsed.reports) ? parsed.reports : [],
               savedExtractions: Array.isArray(parsed.savedExtractions)
                 ? parsed.savedExtractions
                 : [],
+              savedWeeks: Array.isArray(parsed.savedWeeks)
+                ? parsed.savedWeeks
+                : [],
+              selectedWeekKey: parsed.selectedWeekKey ?? null,
               lastAutoAppliedWeekMondayISO:
                 parsed.lastAutoAppliedWeekMondayISO ?? null,
               lastCheckedWeekMondayISO: parsed.lastCheckedWeekMondayISO ?? null,
               weekSyncNotice: parsed.weekSyncNotice ?? null,
             };
-            return applyWeekSync(merged, new Date());
+
+            const caughtUp = applyTimerCatchup(merged, now);
+            const synced = applyWeekSync(caughtUp, new Date(now));
+
+            // Ao abrir o app, selecionar automaticamente a semana salva mais próxima da data atual (apenas se ocioso)
+            if (synced.savedWeeks.length > 0 && synced.timer.phase === 'idle') {
+              const closest = findClosestWeekBlock(synced.savedWeeks, new Date(now));
+              if (closest) {
+                const closestKey = getWeekBlockKey(closest);
+                return {
+                  ...synced,
+                  selectedWeekKey: closestKey,
+                  meetings: {
+                    ...synced.meetings,
+                    [closest.meetingType]: {
+                      dateLabel: closest.dateLabel,
+                      weekText: closest.weekText,
+                      noTimedParts: closest.noTimedParts,
+                      specialEventLabel: closest.specialEventLabel,
+                      parts: closest.parts.map((p) => createPart(p)),
+                    },
+                  },
+                };
+              }
+            }
+
+            return synced;
           });
         } else {
-          setState((prev) => applyWeekSync(prev, new Date()));
+          setState((prev) => applyWeekSync(prev, new Date(now)));
         }
       } catch {
         // ignore corrupted storage
@@ -342,6 +503,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
       setWakeLockSupported(
         typeof navigator !== 'undefined' && 'wakeLock' in navigator
       );
+      setNowMs(now);
       setHydrated(true);
     }, 0);
     return () => clearTimeout(id);
@@ -357,9 +519,9 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     }
   }, [state, hydrated]);
 
-  // Continuous total meeting stopwatch + active part stopwatch tick
+  // Continuous total meeting stopwatch + active part stopwatch tick (never stops unless Pausar, Próximo, or Fim)
   useEffect(() => {
-    const interval = setInterval(() => {
+    const syncTick = () => {
       const now = Date.now();
       setNowMs(now);
 
@@ -369,73 +531,24 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
         if (baseState.lastCheckedWeekMondayISO !== currentWeek.mondayISO) {
           baseState = applyWeekSync(baseState, new Date(now));
         }
-
-        const { timer } = baseState;
-        if (timer.phase === 'idle' || !timer.selectedMeeting) {
-          return baseState;
-        }
-
-        const meetingDelta = timer.lastMeetingTickAt
-          ? Math.floor((now - timer.lastMeetingTickAt) / 1000)
-          : 0;
-        const partDelta =
-          timer.phase === 'part_running' && timer.lastPartTickAt
-            ? Math.floor((now - timer.lastPartTickAt) / 1000)
-            : 0;
-
-        if (meetingDelta < 1 && partDelta < 1) {
-          return baseState;
-        }
-
-        const mType = timer.selectedMeeting;
-        const allParts = baseState.meetings[mType].parts;
-        const filtered = baseState.settings.autoTimeChairmanParts
-          ? allParts
-          : allParts.filter((p) => !p.isChairmanPart);
-        const idx = Math.min(
-          timer.activePartIndex,
-          Math.max(0, filtered.length - 1)
-        );
-        const active = filtered[idx];
-
-        let updatedMeetings = baseState.meetings;
-        if (partDelta >= 1 && active) {
-          updatedMeetings = {
-            ...baseState.meetings,
-            [mType]: {
-              ...baseState.meetings[mType],
-              parts: allParts.map((p) =>
-                p.id === active.id
-                  ? { ...p, actualSeconds: p.actualSeconds + partDelta }
-                  : p
-              ),
-            },
-          };
-        }
-
-        return {
-          ...baseState,
-          meetings: updatedMeetings,
-          timer: {
-            ...timer,
-            meetingElapsedSeconds:
-              meetingDelta >= 1
-                ? timer.meetingElapsedSeconds + meetingDelta
-                : timer.meetingElapsedSeconds,
-            lastMeetingTickAt:
-              meetingDelta >= 1 && timer.lastMeetingTickAt
-                ? timer.lastMeetingTickAt + meetingDelta * 1000
-                : timer.lastMeetingTickAt,
-            lastPartTickAt:
-              partDelta >= 1 && timer.lastPartTickAt
-                ? timer.lastPartTickAt + partDelta * 1000
-                : timer.lastPartTickAt,
-          },
-        };
+        return applyTimerCatchup(baseState, now);
       });
-    }, 250);
+    };
 
-    return () => clearInterval(interval);
+    const interval = setInterval(syncTick, 250);
+    const onResume = () => {
+      syncTick();
+    };
+    window.addEventListener('focus', onResume);
+    window.addEventListener('pageshow', onResume);
+    document.addEventListener('visibilitychange', onResume);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('focus', onResume);
+      window.removeEventListener('pageshow', onResume);
+      document.removeEventListener('visibilitychange', onResume);
+    };
   }, []);
 
   const visibleParts = useMemo(() => {
@@ -470,26 +583,6 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
 
   const nextPartToStartLabel =
     visibleParts[targetStartPartIndex]?.title ?? 'Parte';
-
-  // Optional subtle acoustic chime when active part expires
-  useEffect(() => {
-    if (
-      state.timer.phase !== 'part_running' ||
-      !state.settings.soundAlertOnExpire ||
-      !currentPart
-    ) {
-      return;
-    }
-    const remaining = currentPart.durationSeconds - currentPart.actualSeconds;
-    if (remaining <= 0 && expiredChimedPartRef.current !== currentPart.id) {
-      expiredChimedPartRef.current = currentPart.id;
-      playSubtleChime();
-    }
-  }, [
-    state.timer.phase,
-    state.settings.soundAlertOnExpire,
-    currentPart,
-  ]);
 
   // Wake Lock API management while meeting is active
   const acquireWakeLock = useCallback(async () => {
@@ -567,19 +660,10 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
         selectedMeeting: type,
         activePartIndex:
           prev.timer.selectedMeeting === type ? prev.timer.activePartIndex : 0,
-        phase: prev.timer.selectedMeeting === type ? prev.timer.phase : 'idle',
-        meetingElapsedSeconds:
-          prev.timer.selectedMeeting === type
-            ? prev.timer.meetingElapsedSeconds
-            : 0,
-        lastMeetingTickAt:
-          prev.timer.selectedMeeting === type
-            ? prev.timer.lastMeetingTickAt
-            : null,
-        lastPartTickAt:
-          prev.timer.selectedMeeting === type
-            ? prev.timer.lastPartTickAt
-            : null,
+        phase: prev.timer.phase,
+        meetingElapsedSeconds: prev.timer.meetingElapsedSeconds,
+        lastMeetingTickAt: prev.timer.lastMeetingTickAt,
+        lastPartTickAt: prev.timer.lastPartTickAt,
       },
     }));
     setShowMeetingSelector(false);
@@ -608,7 +692,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  // 2. Botão Play ("Começar parte: Discurso") -> inicia cronômetro da primeira parte de discurso (Tesouros / Discurso Público)
+  // 2. Botão Play ("Começar parte") -> inicia cronômetro da parte selecionada (ou primeira parte de discurso)
   const startTargetPart = useCallback(() => {
     expiredChimedPartRef.current = null;
     const now = Date.now();
@@ -621,11 +705,15 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
         : allParts.filter((p) => !p.isChairmanPart);
 
       const startIdx =
-        filtered[0]?.section === 'abertura' && filtered.length > 1 ? 1 : 0;
+        prev.timer.activePartIndex > 0 && prev.timer.activePartIndex < filtered.length
+          ? prev.timer.activePartIndex
+          : filtered[0]?.section === 'abertura' && filtered.length > 1
+            ? 1
+            : 0;
 
       // Mark abertura completed if skipped into Discurso
       const updatedAll =
-        startIdx === 1 && filtered[0]
+        startIdx === 1 && filtered[0]?.section === 'abertura'
           ? allParts.map((p) =>
               p.id === filtered[0].id ? { ...p, completed: true } : p
             )
@@ -765,6 +853,14 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
         id: `rep-${Date.now()}`,
         type: mType,
         dateLabel: prev.meetings[mType].dateLabel,
+        meetingDay:
+          mType === 'midweek'
+            ? prev.settings.midweekDay
+            : prev.settings.weekendDay,
+        meetingStartTime:
+          mType === 'midweek'
+            ? prev.settings.midweekStartTime
+            : prev.settings.weekendStartTime,
         completedAt: new Date().toISOString(),
         totalPlannedSeconds,
         totalActualSeconds,
@@ -915,6 +1011,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
 
   const selectPartById = useCallback((partId: string) => {
     expiredChimedPartRef.current = null;
+    const now = Date.now();
     setState((prev) => {
       const mType = prev.timer.selectedMeeting;
       if (!mType) return prev;
@@ -930,11 +1027,11 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
         timer: {
           ...prev.timer,
           activePartIndex: targetIdx,
-          phase:
+          phase: prev.timer.phase,
+          lastPartTickAt:
             prev.timer.phase === 'part_running'
-              ? 'part_paused'
-              : prev.timer.phase,
-          lastPartTickAt: null,
+              ? prev.timer.lastPartTickAt ?? now
+              : prev.timer.lastPartTickAt,
         },
       };
     });
@@ -1099,23 +1196,32 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
         for (const block of blocks) {
           nextMeetings[block.meetingType] = {
             dateLabel: block.dateLabel || 'Semana Atual',
+            weekText: block.weekText,
+            noTimedParts: block.noTimedParts,
+            specialEventLabel: block.specialEventLabel,
             parts: block.parts.map((p) => createPart(p)),
           };
         }
         return {
           ...prev,
           meetings: nextMeetings,
-          timer: {
-            ...prev.timer,
-            selectedMeeting:
-              prev.timer.selectedMeeting ?? blocks[0].meetingType,
-            activePartIndex: 0,
-            phase: 'idle',
-            meetingElapsedSeconds: 0,
-            lastMeetingTickAt: null,
-            lastPartTickAt: null,
-            meetingStartedAt: null,
-          },
+          selectedWeekKey: blocks[0]
+            ? getWeekBlockKey(blocks[0])
+            : prev.selectedWeekKey,
+          timer:
+            prev.timer.phase === 'idle'
+              ? {
+                  ...prev.timer,
+                  selectedMeeting:
+                    prev.timer.selectedMeeting ?? blocks[0].meetingType,
+                  activePartIndex: 0,
+                  phase: 'idle',
+                  meetingElapsedSeconds: 0,
+                  lastMeetingTickAt: null,
+                  lastPartTickAt: null,
+                  meetingStartedAt: null,
+                }
+              : prev.timer,
           lastAutoAppliedWeekMondayISO: matchesCurrentWeek
             ? currentWeek.mondayISO
             : prev.lastAutoAppliedWeekMondayISO,
@@ -1245,6 +1351,127 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
+  const saveExtractedWeeks = useCallback(
+    (weeks: ExtractedMeetingBlock[]): ExtractedMeetingBlock | null => {
+      if (weeks.length === 0) return null;
+      expiredChimedPartRef.current = null;
+      const nowDate = new Date();
+      const closest = findClosestWeekBlock(weeks, nowDate);
+      const currentWeek = getWeekBoundsMondayToSunday(nowDate);
+
+      setState((prev) => {
+        const weekMap = new Map<string, ExtractedMeetingBlock>();
+        for (const existing of prev.savedWeeks) {
+          weekMap.set(getWeekBlockKey(existing), existing);
+        }
+        for (const incoming of weeks) {
+          weekMap.set(getWeekBlockKey(incoming), incoming);
+        }
+
+        const mergedWeeks = Array.from(weekMap.values()).sort((a, b) => {
+          const da = a.meetingDateISO || a.weekStartISO || a.dateLabel;
+          const db = b.meetingDateISO || b.weekStartISO || b.dateLabel;
+          return da.localeCompare(db);
+        });
+
+        const nextMeetings = { ...prev.meetings };
+        if (closest) {
+          nextMeetings[closest.meetingType] = {
+            dateLabel: closest.dateLabel,
+            weekText: closest.weekText,
+            noTimedParts: closest.noTimedParts,
+            specialEventLabel: closest.specialEventLabel,
+            parts: closest.parts.map((p) => createPart(p)),
+          };
+        }
+
+        return {
+          ...prev,
+          savedWeeks: mergedWeeks,
+          selectedWeekKey: closest
+            ? getWeekBlockKey(closest)
+            : prev.selectedWeekKey,
+          meetings: nextMeetings,
+          timer:
+            prev.timer.phase === 'idle' && closest
+              ? {
+                  ...prev.timer,
+                  selectedMeeting: closest.meetingType,
+                  activePartIndex: 0,
+                  phase: 'idle',
+                  meetingElapsedSeconds: 0,
+                  lastMeetingTickAt: null,
+                  lastPartTickAt: null,
+                  meetingStartedAt: null,
+                }
+              : prev.timer,
+          lastAutoAppliedWeekMondayISO: currentWeek.mondayISO,
+          lastCheckedWeekMondayISO: currentWeek.mondayISO,
+          weekSyncNotice: null,
+        };
+      });
+
+      return closest;
+    },
+    []
+  );
+
+  const selectSavedWeek = useCallback((weekKey: string) => {
+    expiredChimedPartRef.current = null;
+    setState((prev) => {
+      const target = prev.savedWeeks.find(
+        (w) => getWeekBlockKey(w) === weekKey
+      );
+      if (!target) return prev;
+
+      return {
+        ...prev,
+        selectedWeekKey: weekKey,
+        meetings: {
+          ...prev.meetings,
+          [target.meetingType]: {
+            dateLabel: target.dateLabel,
+            weekText: target.weekText,
+            noTimedParts: target.noTimedParts,
+            specialEventLabel: target.specialEventLabel,
+            parts: target.parts.map((p) => createPart(p)),
+          },
+        },
+        timer:
+          prev.timer.phase === 'idle'
+            ? {
+                ...prev.timer,
+                selectedMeeting: target.meetingType,
+                activePartIndex: 0,
+                phase: 'idle',
+                meetingElapsedSeconds: 0,
+                lastMeetingTickAt: null,
+                lastPartTickAt: null,
+                meetingStartedAt: null,
+              }
+            : prev.timer,
+      };
+    });
+  }, []);
+
+  const deleteSavedWeek = useCallback((weekKey: string) => {
+    setState((prev) => {
+      const remaining = prev.savedWeeks.filter(
+        (w) => getWeekBlockKey(w) !== weekKey
+      );
+      return {
+        ...prev,
+        savedWeeks: remaining,
+        selectedWeekKey:
+          prev.selectedWeekKey === weekKey
+            ? remaining[0]
+              ? getWeekBlockKey(remaining[0])
+              : null
+            : prev.selectedWeekKey,
+      };
+    });
+  }, []);
+
   const saveExtraction = useCallback(
     (name: string, meetingsToSave: ExtractedMeetingBlock[]): string => {
       const id = `ext-${Date.now()}`;
@@ -1299,6 +1526,11 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     timer: state.timer,
     reports: state.reports,
     savedExtractions: state.savedExtractions,
+    savedWeeks: state.savedWeeks,
+    selectedWeekKey: state.selectedWeekKey,
+    saveExtractedWeeks,
+    selectSavedWeek,
+    deleteSavedWeek,
     visibleParts,
     currentPart,
     nextPartToStartLabel,
@@ -1331,6 +1563,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     deleteSavedExtraction,
     weekSyncNotice: state.weekSyncNotice,
     dismissWeekSyncNotice,
+    hydrated,
     nowMs,
   };
 

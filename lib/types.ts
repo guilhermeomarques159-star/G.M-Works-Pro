@@ -23,6 +23,7 @@ export type MeetingRunPhase =
 
 export interface MeetingPart {
   id: string;
+  partNumber?: number;
   section: MeetingSection;
   title: string;
   assignee: string;
@@ -32,12 +33,15 @@ export interface MeetingPart {
   actualSeconds: number;
   completed: boolean;
   isChairmanPart?: boolean;
+  isSpecialCircuitOverseer?: boolean;
 }
 
 export interface TimerSettings {
-  warningThresholdSeconds: 60 | 30;
+  warningThresholdSeconds: number;
   autoTimeChairmanParts: boolean;
+  midweekDay: string;
   midweekStartTime: string;
+  weekendDay: string;
   weekendStartTime: string;
   soundAlertOnExpire: boolean;
   keepScreenAwake: boolean;
@@ -46,10 +50,16 @@ export interface TimerSettings {
 export interface MeetingData {
   midweek: {
     dateLabel: string;
+    weekText?: string;
+    noTimedParts?: boolean;
+    specialEventLabel?: string;
     parts: MeetingPart[];
   };
   weekend: {
     dateLabel: string;
+    weekText?: string;
+    noTimedParts?: boolean;
+    specialEventLabel?: string;
     parts: MeetingPart[];
   };
 }
@@ -68,12 +78,15 @@ export interface CompletedMeetingReport {
   id: string;
   type: MeetingType;
   dateLabel: string;
+  meetingDay?: string;
+  meetingStartTime?: string;
   completedAt: string;
   totalPlannedSeconds: number;
   totalActualSeconds: number;
   totalMeetingClockSeconds: number;
   parts: {
     id: string;
+    partNumber?: number;
     section: MeetingSection;
     title: string;
     assignee: string;
@@ -85,20 +98,26 @@ export interface CompletedMeetingReport {
 }
 
 export interface ExtractedMeetingPartInput {
+  partNumber?: number;
   section: MeetingSection;
   title: string;
   assignee: string;
   assistant?: string;
   durationSeconds: number;
   isChairmanPart?: boolean;
+  isSpecialCircuitOverseer?: boolean;
 }
 
 export interface ExtractedMeetingBlock {
   meetingType: MeetingType;
   dateLabel: string;
+  datePart?: string;
+  weekText?: string;
   meetingDateISO?: string;
   weekStartISO?: string;
   weekEndISO?: string;
+  noTimedParts?: boolean;
+  specialEventLabel?: string;
   parts: ExtractedMeetingPartInput[];
 }
 
@@ -107,7 +126,7 @@ export interface ParsedHourglassResult {
   dateLabel: string;
   parts: ExtractedMeetingPartInput[];
   meetings?: ExtractedMeetingBlock[];
-  source: 'ai' | 'regex';
+  source: 'pdf-local' | 'regex';
 }
 
 export interface SavedExtraction {

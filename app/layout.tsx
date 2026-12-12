@@ -1,43 +1,56 @@
 import type { Metadata, Viewport } from 'next';
-import { Outfit, Plus_Jakarta_Sans, JetBrains_Mono } from 'next/font/google';
+import '@fontsource/outfit/400.css';
+import '@fontsource/outfit/500.css';
+import '@fontsource/outfit/600.css';
+import '@fontsource/outfit/700.css';
+import '@fontsource/outfit/800.css';
+import '@fontsource/poppins/400.css';
+import '@fontsource/poppins/500.css';
+import '@fontsource/poppins/600.css';
+import '@fontsource/poppins/700.css';
 import './globals.css';
 
-const outfit = Outfit({
-  subsets: ['latin'],
-  weight: ['500', '600', '700'],
-  variable: '--font-next-display',
-  display: 'swap',
-});
-
-const plusJakarta = Plus_Jakarta_Sans({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  variable: '--font-next-sans',
-  display: 'swap',
-});
-
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ['latin'],
-  weight: ['500', '600', '700'],
-  variable: '--font-next-mono',
-  display: 'swap',
-});
-
 export const metadata: Metadata = {
-  title: 'G.M Works Pro — Cronômetro de Reuniões Congregacionais',
+  title: 'G.M Works Pro',
+  applicationName: 'G.M Works Pro',
   description:
     'Cronômetro profissional adaptável ao tema do sistema para o presidente das reuniões de Meio de Semana e Fim de Semana, com importação do Hourglass e relatórios em PDF.',
+  manifest: '/manifest.webmanifest',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'black-translucent',
+    title: 'G.M Works Pro',
+  },
+  icons: {
+    icon: [
+      { url: '/favicon.png', sizes: '64x64', type: 'image/png' },
+      { url: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' },
+      { url: '/pwa-512x512.png', sizes: '512x512', type: 'image/png' },
+    ],
+    shortcut: '/favicon.png',
+    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+  },
   openGraph: {
-    title: 'G.M Works Pro — Cronômetro de Reuniões Congregacionais',
+    title: 'G.M Works Pro',
+    siteName: 'G.M Works Pro',
     description:
       'Cronômetro profissional para o presidente das reuniões de Meio de Semana e Fim de Semana.',
     type: 'website',
+    images: [
+      {
+        url: '/pwa-512x512.png',
+        width: 512,
+        height: 512,
+        alt: 'G.M Works Pro',
+      },
+    ],
   },
   twitter: {
-    card: 'summary_large_image',
+    card: 'summary',
     title: 'G.M Works Pro',
     description:
       'Cronômetro profissional para o presidente de reuniões congregacionais.',
+    images: ['/pwa-512x512.png'],
   },
 };
 
@@ -45,9 +58,10 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   maximumScale: 1,
+  viewportFit: 'cover',
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#f4f4f6' },
-    { media: '(prefers-color-scheme: dark)', color: '#121212' },
+    { media: '(prefers-color-scheme: light)', color: '#2756CA' },
+    { media: '(prefers-color-scheme: dark)', color: '#18171C' },
   ],
 };
 
@@ -57,13 +71,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html
-      lang="pt-BR"
-      className={`${outfit.variable} ${plusJakarta.variable} ${jetbrainsMono.variable}`}
-    >
+    <html lang="pt-BR">
       <body
         suppressHydrationWarning
-        className="bg-[#F4F4F6] dark:bg-[#121212] text-zinc-900 dark:text-[#F3F4F6] font-sans antialiased selection:bg-emerald-500/25 selection:text-emerald-900 dark:selection:text-emerald-200 overflow-x-hidden"
+        className="bg-[#F4F4F6] dark:bg-[#111015] text-[#18171C] dark:text-[#F4F4F6] font-sans antialiased selection:bg-[#2756CA]/20 selection:text-[#2756CA] dark:selection:text-blue-200 overflow-x-hidden"
       >
         {children}
       </body>

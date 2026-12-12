@@ -37,9 +37,14 @@ export default function ReportView() {
         : 'Reunião do Fim de Semana';
     const totalDiff = rep.totalActualSeconds - rep.totalPlannedSeconds;
     const diffPrefix = totalDiff > 0 ? '+' : '';
+    const scheduleLine =
+      rep.meetingDay || rep.meetingStartTime
+        ? `Dia e Horário: ${[rep.meetingDay, rep.meetingStartTime ? `às ${rep.meetingStartTime}` : ''].filter(Boolean).join(' ')}`
+        : null;
     const lines = [
       `*G.M Works Pro — Resumo da Reunião*`,
       `${typeLabel} (${rep.dateLabel})`,
+      ...(scheduleLine ? [scheduleLine] : []),
       `Duração Total da Reunião (Cronômetro Geral): ${formatElapsedForward(rep.totalMeetingClockSeconds ?? rep.totalActualSeconds, true)}`,
       `Soma das Partes — Previsto: ${formatCountdown(rep.totalPlannedSeconds)} | Real: ${formatCountdown(rep.totalActualSeconds)} (${diffPrefix}${formatCountdown(totalDiff)})`,
       '',
@@ -66,24 +71,24 @@ export default function ReportView() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h2 className="font-display text-xl sm:text-2xl font-bold text-zinc-900 dark:text-white">
+          <h2 className="font-display text-lg sm:text-xl font-bold text-[#18171C] dark:text-[#F4F4F6]">
             Histórico e Relatório Final
           </h2>
-          <p className="text-sm text-zinc-600 dark:text-zinc-400 mt-1">
+          <p className="text-xs sm:text-sm text-[#18171C]/65 dark:text-[#F4F4F6]/65 mt-1">
             Compare o tempo previsto com o tempo real de cada parte, copie o resumo ou exporte em PDF.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 sm:justify-end">
+        <div className="w-full lg:w-auto grid grid-cols-1 sm:flex sm:flex-wrap items-stretch sm:items-center gap-2 lg:justify-end shrink-0">
           {reports.length > 0 && (
             <button
               type="button"
               onClick={() => exportAllReportsToPdf(reports)}
-              className="min-h-[42px] px-4 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-sky-700 dark:text-sky-300 text-xs font-semibold inline-flex items-center gap-2 transition-colors"
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-[#2756CA]/15 hover:bg-[#2756CA]/25 border border-[#2756CA]/35 text-[#2756CA] dark:text-[#7AA2FF] text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
             >
-              <FileDown className="w-4 h-4" />
+              <FileDown className="w-4 h-4 shrink-0" />
               <span>Exportar Todos (PDF)</span>
             </button>
           )}
@@ -92,15 +97,15 @@ export default function ReportView() {
             <button
               type="button"
               onClick={endWholeMeeting}
-              className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs font-semibold inline-flex items-center gap-2"
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-[#244437] hover:bg-[#1D372C] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
             >
-              <Clock className="w-4 h-4" />
+              <Clock className="w-4 h-4 shrink-0" />
               <span>Gerar Relatório da Reunião Atual</span>
             </button>
           )}
 
           {confirmClear ? (
-            <div className="flex items-center gap-2">
+            <div className="grid grid-cols-2 sm:flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => {
@@ -108,14 +113,14 @@ export default function ReportView() {
                   clearMeetingForNextWeek('weekend');
                   setConfirmClear(false);
                 }}
-                className="min-h-[42px] px-3.5 py-2 rounded-xl bg-rose-500 text-white text-xs font-semibold"
+                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold inline-flex items-center justify-center"
               >
                 Confirmar Limpeza
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmClear(false)}
-                className="min-h-[42px] px-3 py-2 rounded-xl bg-zinc-200 dark:bg-[#24242A] text-zinc-800 dark:text-zinc-300 text-xs font-medium"
+                className="min-h-[44px] px-3 py-2 rounded-xl bg-white dark:bg-[#23222A] border border-[#18171C]/10 dark:border-transparent text-[#18171C] dark:text-[#F4F4F6] text-xs font-medium inline-flex items-center justify-center"
               >
                 Cancelar
               </button>
@@ -124,9 +129,9 @@ export default function ReportView() {
             <button
               type="button"
               onClick={() => setConfirmClear(true)}
-              className="min-h-[42px] px-4 py-2 rounded-xl bg-zinc-200 hover:bg-zinc-300 dark:bg-[#202026] dark:hover:bg-[#2A2A32] text-zinc-800 dark:text-zinc-200 text-xs font-medium inline-flex items-center gap-2"
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-white hover:bg-[#E7E9F0] dark:bg-[#18171C] dark:hover:bg-[#24232B] border border-[#18171C]/10 dark:border-white/[0.08] text-[#18171C] dark:text-[#F4F4F6] text-xs font-medium inline-flex items-center justify-center gap-2 whitespace-nowrap"
             >
-              <RotateCcw className="w-4 h-4 text-zinc-600 dark:text-zinc-400" />
+              <RotateCcw className="w-4 h-4 text-[#765528] dark:text-[#D4A359] shrink-0" />
               <span>Limpar Dados para Próxima Semana</span>
             </button>
           )}
@@ -134,22 +139,22 @@ export default function ReportView() {
       </div>
 
       {activeMeetingType && visibleParts.length > 0 && reports.length === 0 && (
-        <div className="p-5 rounded-2xl bg-white dark:bg-[#17171A] border border-zinc-200 dark:border-white/[0.08] shadow-xs dark:shadow-none space-y-2">
-          <p className="text-sm font-medium text-zinc-900 dark:text-white">
+        <div className="p-5 rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none space-y-2">
+          <p className="text-sm font-medium text-[#18171C] dark:text-[#F4F4F6]">
             Reunião atual ({meetings[activeMeetingType].dateLabel}) em andamento
           </p>
-          <p className="text-xs text-zinc-600 dark:text-zinc-400">
+          <p className="text-xs text-[#18171C]/65 dark:text-[#F4F4F6]/65">
             Ao acionar &ldquo;Fim&rdquo; na barra inferior ou clicar em &ldquo;Gerar Relatório da Reunião Atual&rdquo;, o resumo completo aparecerá aqui.
           </p>
         </div>
       )}
 
       {reports.length === 0 ? (
-        <div className="p-8 rounded-2xl bg-white dark:bg-[#17171A] border border-zinc-200 dark:border-white/[0.08] shadow-xs dark:shadow-none text-center space-y-2">
-          <p className="text-base font-medium text-zinc-800 dark:text-zinc-200">
+        <div className="p-8 rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none text-center space-y-2">
+          <p className="font-display text-base font-semibold text-[#18171C] dark:text-[#F4F4F6]">
             Nenhum relatório finalizado ainda
           </p>
-          <p className="text-sm text-zinc-500 max-w-md mx-auto">
+          <p className="text-sm text-[#18171C]/60 dark:text-[#F4F4F6]/60 max-w-md mx-auto">
             Quando finalizar uma reunião pelo botão Fim, o comparativo completo de tempos previstos e reais ficará salvo aqui.
           </p>
         </div>
@@ -161,11 +166,11 @@ export default function ReportView() {
             return (
               <section
                 key={rep.id}
-                className="rounded-2xl bg-white dark:bg-[#17171A] border border-zinc-200 dark:border-white/[0.08] shadow-xs dark:shadow-none overflow-hidden"
+                className="rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none overflow-hidden"
               >
-                <div className="p-5 border-b border-zinc-200 dark:border-white/[0.07] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="p-5 border-b border-[#18171C]/10 dark:border-white/[0.07] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="space-y-1">
-                    <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#18171C]/60 dark:text-[#F4F4F6]/60">
                       <span>
                         {rep.type === 'midweek'
                           ? 'Reunião do Meio de Semana'
@@ -173,15 +178,28 @@ export default function ReportView() {
                       </span>
                       <span>·</span>
                       <span>{rep.dateLabel}</span>
+                      {(rep.meetingDay || rep.meetingStartTime) && (
+                        <>
+                          <span>·</span>
+                          <span className="font-medium text-[#2756CA] dark:text-[#7AA2FF]">
+                            {[
+                              rep.meetingDay,
+                              rep.meetingStartTime ? `às ${rep.meetingStartTime}` : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' ')}
+                          </span>
+                        </>
+                      )}
                       <span>·</span>
-                      <span>
+                      <span className="font-mono tabular-nums">
                         {new Date(rep.completedAt).toLocaleDateString('pt-BR')}
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-4 pt-1">
-                      <span className="text-sm text-zinc-700 dark:text-zinc-300">
+                      <span className="text-sm text-[#18171C]/80 dark:text-[#F4F4F6]/80">
                         Duração Total:{' '}
-                        <strong className="font-mono tabular-nums text-zinc-950 dark:text-white">
+                        <strong className="font-mono tabular-nums text-[#18171C] dark:text-[#F4F4F6]">
                           {formatElapsedForward(
                             rep.totalMeetingClockSeconds ??
                               rep.totalActualSeconds,
@@ -189,15 +207,15 @@ export default function ReportView() {
                           )}
                         </strong>
                       </span>
-                      <span className="text-sm text-zinc-700 dark:text-zinc-300">
+                      <span className="text-sm text-[#18171C]/80 dark:text-[#F4F4F6]/80">
                         Previsto:{' '}
-                        <strong className="font-mono tabular-nums text-zinc-950 dark:text-white">
+                        <strong className="font-mono tabular-nums text-[#18171C] dark:text-[#F4F4F6]">
                           {formatCountdown(rep.totalPlannedSeconds)}
                         </strong>
                       </span>
-                      <span className="text-sm text-zinc-700 dark:text-zinc-300">
+                      <span className="text-sm text-[#18171C]/80 dark:text-[#F4F4F6]/80">
                         Real Partes:{' '}
-                        <strong className="font-mono tabular-nums text-zinc-950 dark:text-white">
+                        <strong className="font-mono tabular-nums text-[#18171C] dark:text-[#F4F4F6]">
                           {formatCountdown(rep.totalActualSeconds)}
                         </strong>
                       </span>
@@ -205,7 +223,7 @@ export default function ReportView() {
                         className={`inline-flex items-center gap-1.5 text-sm font-semibold font-mono tabular-nums ${
                           isOvertime
                             ? 'text-rose-600 dark:text-rose-400'
-                            : 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-[#244437] dark:text-[#5EC498]'
                         }`}
                       >
                         {isOvertime ? (
@@ -223,7 +241,7 @@ export default function ReportView() {
                     <button
                       type="button"
                       onClick={() => exportReportToPdf(rep)}
-                      className="min-h-[42px] px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-zinc-950 text-xs font-semibold inline-flex items-center gap-2 transition-colors"
+                      className="min-h-[42px] px-4 py-2 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs font-semibold inline-flex items-center gap-2 transition-colors"
                     >
                       <FileDown className="w-4 h-4" />
                       <span>Exportar PDF</span>
@@ -232,7 +250,7 @@ export default function ReportView() {
                     <button
                       type="button"
                       onClick={() => handleCopy(rep)}
-                      className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-xs font-semibold inline-flex items-center gap-2 transition-colors"
+                      className="min-h-[42px] px-4 py-2 rounded-xl bg-[#244437]/15 hover:bg-[#244437]/25 dark:bg-[#244437]/50 dark:hover:bg-[#244437]/70 text-[#244437] dark:text-[#5EC498] text-xs font-semibold inline-flex items-center gap-2 transition-colors"
                     >
                       {copiedId === rep.id ? (
                         <>
@@ -251,7 +269,7 @@ export default function ReportView() {
                       type="button"
                       onClick={() => deleteReport(rep.id)}
                       aria-label="Excluir relatório"
-                      className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl bg-zinc-100 dark:bg-[#222228] hover:bg-rose-500/20 text-zinc-500 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
+                      className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl bg-[#F4F4F6] dark:bg-[#23222A] hover:bg-rose-500/20 text-[#18171C]/60 dark:text-[#F4F4F6]/60 hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -261,7 +279,7 @@ export default function ReportView() {
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse">
                     <thead>
-                      <tr className="border-b border-zinc-200 dark:border-white/[0.06] text-xs text-zinc-500 dark:text-zinc-400">
+                      <tr className="border-b border-[#18171C]/10 dark:border-white/[0.06] text-xs text-[#18171C]/60 dark:text-[#F4F4F6]/60">
                         <th className="py-3 px-4 font-medium">Parte</th>
                         <th className="py-3 px-4 font-medium">Designado</th>
                         <th className="py-3 px-4 font-medium text-right">
@@ -275,32 +293,32 @@ export default function ReportView() {
                         </th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-zinc-200/80 dark:divide-white/[0.05] text-sm">
+                    <tbody className="divide-y divide-[#18171C]/10 dark:divide-white/[0.05] text-sm">
                       {rep.parts.map((part) => {
                         const diff = part.actualSeconds - part.plannedSeconds;
                         return (
                           <tr
                             key={part.id}
-                            className="hover:bg-zinc-50 dark:hover:bg-white/[0.02] transition-colors"
+                            className="hover:bg-[#F4F4F6]/60 dark:hover:bg-white/[0.03] transition-colors"
                           >
-                            <td className="py-3 px-4 text-zinc-900 dark:text-zinc-100 font-medium">
+                            <td className="py-3 px-4 text-[#18171C] dark:text-[#F4F4F6] font-medium">
                               {part.title}
                             </td>
-                            <td className="py-3 px-4 text-zinc-600 dark:text-zinc-400">
+                            <td className="py-3 px-4 text-[#18171C]/65 dark:text-[#F4F4F6]/65">
                               {part.assignee}
                               {part.assistant ? ` · ${part.assistant}` : ''}
                             </td>
-                            <td className="py-3 px-4 text-right font-mono tabular-nums text-zinc-700 dark:text-zinc-300">
+                            <td className="py-3 px-4 text-right font-display tabular-nums text-[#18171C]/80 dark:text-[#F4F4F6]/80">
                               {formatCountdown(part.plannedSeconds)}
                             </td>
-                            <td className="py-3 px-4 text-right font-mono tabular-nums text-zinc-950 dark:text-white font-medium">
+                            <td className="py-3 px-4 text-right font-display tabular-nums text-[#18171C] dark:text-white font-semibold">
                               {formatCountdown(part.actualSeconds)}
                             </td>
                             <td
-                              className={`py-3 px-4 text-right font-mono tabular-nums font-medium ${
+                              className={`py-3 px-4 text-right font-display tabular-nums font-semibold ${
                                 diff > 15
                                   ? 'text-rose-600 dark:text-rose-400'
-                                  : 'text-emerald-600 dark:text-emerald-400'
+                                  : 'text-[#244437] dark:text-[#5EC498]'
                               }`}
                             >
                               {diff > 0 ? '+' : ''}

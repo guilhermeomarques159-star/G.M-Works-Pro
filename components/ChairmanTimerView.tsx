@@ -7,26 +7,25 @@ import {
   SkipForward,
   RotateCcw,
   Plus,
-  Minus,
   Clock,
   CheckCircle2,
   AlertTriangle,
   Square,
   Pencil,
   Trash2,
-  ArrowUp,
-  ArrowDown,
   BookOpen,
   CalendarDays,
   ChevronLeft,
   FileInput,
   Check,
   X,
+  CalendarOff,
 } from 'lucide-react';
-import { useMeeting } from './MeetingProvider';
+import { getWeekBlockKey, useMeeting } from './MeetingProvider';
 import { SECTION_ACCENTS, SECTION_LABELS } from '@/lib/meeting-templates';
+import SectionIcon from './SectionIcon';
+import CongregationLettersCard from './CongregationLettersCard';
 import {
-  calculateMeetingForecast,
   formatClockTime,
   formatCountdown,
   formatDurationLabel,
@@ -44,6 +43,7 @@ interface SwipeablePartRowProps {
   onOpenSwipe: (id: string) => void;
   onCloseSwipe: () => void;
   onEdit: (part: MeetingPart) => void;
+  onSelect: (part: MeetingPart) => void;
 }
 
 const SWIPE_ACTION_WIDTH = 92;
@@ -57,6 +57,7 @@ function SwipeablePartRow({
   onOpenSwipe,
   onCloseSwipe,
   onEdit,
+  onSelect,
 }: SwipeablePartRowProps) {
   const [dragOffset, setDragOffset] = useState<number | null>(null);
   const startPointRef = React.useRef<{
@@ -75,10 +76,10 @@ function SwipeablePartRow({
 
   const reverseColor =
     partSemaphore === 'red'
-      ? 'text-rose-600 dark:text-rose-500 animate-overtime-subtle'
+      ? 'text-rose-600 dark:text-rose-400 animate-overtime-subtle'
       : partSemaphore === 'amber'
         ? 'text-amber-600 dark:text-amber-400'
-        : 'text-emerald-600 dark:text-emerald-400';
+        : 'text-[#244437] dark:text-[#5EC498]';
 
   const currentTranslateX =
     dragOffset !== null
@@ -156,6 +157,8 @@ function SwipeablePartRow({
       }
     } else if (isSwipedOpen) {
       onCloseSwipe();
+    } else {
+      onSelect(part);
     }
 
     startPointRef.current = null;
@@ -186,7 +189,7 @@ function SwipeablePartRow({
             onCloseSwipe();
             onEdit(part);
           }}
-          className="w-full h-full bg-emerald-500 hover:bg-emerald-400 active:bg-emerald-600 text-zinc-950 font-semibold text-xs flex flex-col items-center justify-center gap-1 transition-colors"
+          className="w-full h-full bg-[#2756CA] hover:bg-[#1E46AD] active:bg-[#193B94] text-white font-semibold text-xs flex flex-col items-center justify-center gap-1 transition-colors"
         >
           <Pencil className="w-4 h-4" />
           <span>Editar</span>
@@ -202,23 +205,23 @@ function SwipeablePartRow({
         style={{
           transform: `translate3d(${currentTranslateX}px, 0, 0)`,
         }}
-        className={`relative z-10 touch-pan-y cursor-grab active:cursor-grabbing p-3.5 sm:px-4 flex items-center justify-between gap-3 sm:gap-4 ${
+        className={`relative z-10 touch-pan-y cursor-pointer active:cursor-grabbing p-3.5 sm:px-4 flex items-center justify-between gap-3 sm:gap-4 ${
           dragOffset === null
             ? 'transition-transform duration-200 ease-out'
             : ''
         } ${
           isActive
-            ? 'bg-emerald-50 dark:bg-[#172821]'
-            : 'bg-white hover:bg-zinc-50 dark:bg-[#131316] dark:hover:bg-[#17171B]'
+            ? 'bg-[#2756CA]/[0.08] dark:bg-[#2756CA]/20'
+            : 'bg-white hover:bg-[#F4F4F6]/80 dark:bg-[#131217] dark:hover:bg-[#18171C]'
         }`}
       >
-        {/* Esquerda: Tempo alocado + Tema completo + Designado */}
+        {/* Esquerda: Tempo alocado + Número + Tema completo + Designado */}
         <div className="min-w-0 flex-1 flex items-start gap-2.5 sm:gap-3.5">
           <span
-            className={`font-mono text-xs font-semibold tabular-nums px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-white/[0.04] shrink-0 mt-0.5 ${
+            className={`font-display text-xs font-semibold tabular-nums px-2 py-0.5 rounded-md bg-[#F4F4F6] dark:bg-white/[0.06] shrink-0 mt-0.5 ${
               isActive
-                ? 'text-emerald-700 dark:text-emerald-400'
-                : 'text-zinc-600 dark:text-zinc-400'
+                ? 'text-[#2756CA] dark:text-[#7AA2FF]'
+                : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70'
             }`}
           >
             {formatDurationLabel(part.durationSeconds)}
@@ -228,17 +231,27 @@ function SwipeablePartRow({
             <p
               className={`text-sm sm:text-[15px] font-medium leading-snug break-words ${
                 isActive
-                  ? 'text-zinc-950 dark:text-white'
+                  ? 'text-[#18171C] dark:text-white'
                   : part.completed
-                    ? 'text-zinc-500 dark:text-zinc-400'
-                    : 'text-zinc-900 dark:text-zinc-100'
+                    ? 'text-[#18171C]/50 dark:text-[#F4F4F6]/50'
+                    : 'text-[#18171C] dark:text-[#F4F4F6]'
               }`}
             >
+              {part.partNumber !== undefined && (
+                <span className="font-display font-bold tabular-nums text-[#2756CA] dark:text-[#7AA2FF] mr-1.5">
+                  {part.partNumber}.
+                </span>
+              )}
+              {part.isSpecialCircuitOverseer && (
+                <span className="inline-block mr-1.5 px-1.5 py-0.5 rounded bg-[#765528]/15 dark:bg-[#765528]/40 text-[#765528] dark:text-[#D4A359] text-[11px] font-semibold align-middle">
+                  Superintendente
+                </span>
+              )}
               {part.title}
             </p>
-            <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-snug break-words">
+            <p className="text-xs text-[#18171C]/65 dark:text-[#F4F4F6]/65 leading-snug break-words">
               {part.assignee}
-              {part.assistant ? ` · ${part.assistant}` : ''}
+              {part.assistant ? ` / ${part.assistant}` : ''}
             </p>
           </div>
         </div>
@@ -247,12 +260,12 @@ function SwipeablePartRow({
         <div className="shrink-0 flex flex-col items-end justify-center text-right ml-auto">
           <span
             title="Tempo decorrido da parte"
-            className={`font-mono font-bold tabular-nums text-base sm:text-xl leading-none ${
+            className={`font-display font-bold tabular-nums text-base sm:text-xl leading-none ${
               isRunningThis
-                ? 'text-zinc-950 dark:text-white'
+                ? 'text-[#18171C] dark:text-white'
                 : part.actualSeconds > 0
-                  ? 'text-zinc-800 dark:text-zinc-100'
-                  : 'text-zinc-500 dark:text-zinc-400'
+                  ? 'text-[#18171C]/85 dark:text-[#F4F4F6]/90'
+                  : 'text-[#18171C]/45 dark:text-[#F4F4F6]/45'
             }`}
           >
             {formatElapsedForward(part.actualSeconds)}
@@ -260,7 +273,7 @@ function SwipeablePartRow({
 
           <span
             title="Tempo restante (reverso)"
-            className={`font-mono font-semibold tabular-nums text-xs sm:text-sm leading-none mt-1.5 ${reverseColor}`}
+            className={`font-display font-semibold tabular-nums text-xs sm:text-sm leading-none mt-1.5 ${reverseColor}`}
           >
             {formatCountdown(partRemaining)}
           </span>
@@ -289,13 +302,13 @@ export default function ChairmanTimerView() {
     nextPartAndStart,
     endWholeMeeting,
     resetMeetingTimers,
-    resetPartTimer,
-    adjustPartMinutes,
-    togglePartPlayPause,
+    selectPartById,
     updatePart,
     addPart,
     removePart,
-    movePart,
+    savedWeeks,
+    selectedWeekKey,
+    selectSavedWeek,
     weekSyncNotice,
     dismissWeekSyncNotice,
     nowMs,
@@ -307,7 +320,7 @@ export default function ChairmanTimerView() {
     title: string;
     assignee: string;
     assistant: string;
-    minutes: number;
+    minutes: string;
     section: MeetingSection;
     isChairmanPart: boolean;
   } | null>(null);
@@ -319,14 +332,14 @@ export default function ChairmanTimerView() {
     title: string;
     assignee: string;
     assistant: string;
-    minutes: number;
+    minutes: string;
     section: MeetingSection;
     isChairmanPart: boolean;
   }>({
     title: '',
     assignee: '',
     assistant: '',
-    minutes: 5,
+    minutes: '5',
     section: 'vida_crista',
     isChairmanPart: false,
   });
@@ -347,27 +360,6 @@ export default function ChairmanTimerView() {
     return groups;
   }, [visibleParts, activeMeetingType]);
 
-  const scheduledStartHHMM =
-    activeMeetingType === 'weekend'
-      ? settings.weekendStartTime
-      : settings.midweekStartTime;
-
-  const forecast = useMemo(() => {
-    return calculateMeetingForecast(
-      visibleParts,
-      timer.activePartIndex,
-      currentPart?.actualSeconds ?? 0,
-      scheduledStartHHMM,
-      nowMs
-    );
-  }, [
-    visibleParts,
-    timer.activePartIndex,
-    currentPart?.actualSeconds,
-    scheduledStartHHMM,
-    nowMs,
-  ]);
-
   // Lista para escolher qual reunião cronometrar: Meio de Semana ou Fim de Semana
   if (showMeetingSelector || !activeMeetingType) {
     const midweekTotalMin = Math.round(
@@ -381,14 +373,14 @@ export default function ChairmanTimerView() {
       if (!weekSyncNotice) return null;
       if (weekSyncNotice.status === 'missing') {
         return (
-          <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="p-4 rounded-2xl bg-[#765528]/10 dark:bg-[#765528]/25 border border-[#765528]/35 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-start gap-3 min-w-0">
-              <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+              <AlertTriangle className="w-5 h-5 text-[#765528] dark:text-[#D4A359] shrink-0 mt-0.5" />
               <div className="min-w-0 space-y-0.5">
-                <p className="text-sm font-semibold text-amber-900 dark:text-amber-200">
+                <p className="text-sm font-semibold text-[#18171C] dark:text-[#F4F4F6]">
                   Designações da semana pendentes
                 </p>
-                <p className="text-xs text-amber-800 dark:text-amber-100/80 leading-relaxed">
+                <p className="text-xs text-[#18171C]/75 dark:text-[#F4F4F6]/75 leading-relaxed">
                   {weekSyncNotice.message}
                 </p>
               </div>
@@ -399,20 +391,20 @@ export default function ChairmanTimerView() {
                 setSettingsSubSection('importar');
                 setChairmanSubTab('configuracoes');
               }}
-              className="min-h-[42px] px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 sm:ml-auto transition-colors"
+              className="min-h-[42px] px-4 py-2 rounded-xl bg-[#765528] hover:bg-[#614520] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 sm:ml-auto transition-colors"
             >
               <FileInput className="w-4 h-4" />
-              <span>Baixar e Extrair</span>
+              <span>Enviar PDF</span>
             </button>
           </div>
         );
       }
 
       return (
-        <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-300 dark:border-emerald-500/25 flex items-center justify-between gap-3">
+        <div className="p-3.5 rounded-2xl bg-[#244437]/10 dark:bg-[#244437]/35 border border-[#244437]/30 dark:border-[#5EC498]/30 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-            <p className="text-xs text-emerald-900 dark:text-emerald-200 leading-snug">
+            <CheckCircle2 className="w-4 h-4 text-[#244437] dark:text-[#5EC498] shrink-0" />
+            <p className="text-xs text-[#18171C] dark:text-[#F4F4F6] leading-snug">
               {weekSyncNotice.message}
             </p>
           </div>
@@ -420,7 +412,7 @@ export default function ChairmanTimerView() {
             type="button"
             onClick={dismissWeekSyncNotice}
             aria-label="Fechar aviso"
-            className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg text-emerald-700 dark:text-emerald-300/80 hover:text-zinc-900 dark:hover:text-white hover:bg-emerald-500/10 dark:hover:bg-white/[0.06] shrink-0"
+            className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg text-[#244437] dark:text-[#5EC498] hover:bg-[#244437]/10 dark:hover:bg-white/[0.06] shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -431,10 +423,10 @@ export default function ChairmanTimerView() {
     return (
       <div className="space-y-6">
         <div className="space-y-1.5">
-          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-zinc-900 dark:text-white">
+          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#18171C] dark:text-[#F4F4F6]">
             Modo Presidente
           </h1>
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">
+          <p className="text-sm text-[#18171C]/65 dark:text-[#F4F4F6]/65">
             Escolha qual reunião deseja cronometrar agora.
           </p>
         </div>
@@ -445,34 +437,36 @@ export default function ChairmanTimerView() {
           <button
             type="button"
             onClick={() => selectMeeting('midweek')}
-            className="text-left p-5 sm:p-6 rounded-2xl bg-white dark:bg-[#1A1A1D] border border-zinc-200 dark:border-white/[0.08] hover:border-emerald-500/50 dark:hover:border-emerald-500/40 hover:bg-zinc-50 dark:hover:bg-[#1F1F23] shadow-xs dark:shadow-none transition-all active:scale-[0.99] flex flex-col justify-between gap-5"
+            className="text-left p-5 sm:p-6 rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] hover:border-[#2756CA]/60 dark:hover:border-[#7AA2FF]/50 hover:bg-[#F4F4F6]/50 dark:hover:bg-[#1F1E25] shadow-xs dark:shadow-none transition-all active:scale-[0.99] flex flex-col justify-between gap-5"
           >
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <div className="w-10 h-10 rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-[#2756CA]/15 text-[#2756CA] dark:text-[#7AA2FF] flex items-center justify-center shrink-0">
                   <BookOpen className="w-5 h-5" />
                 </div>
-                <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 tabular-nums">
+                <span className="font-display text-xs font-medium text-[#18171C]/60 dark:text-[#F4F4F6]/60 tabular-nums">
                   Início previsto · {settings.midweekStartTime}
                 </span>
               </div>
 
               <div>
-                <h2 className="font-display text-xl font-semibold text-zinc-900 dark:text-white">
+                <h2 className="font-display text-xl font-semibold text-[#18171C] dark:text-[#F4F4F6]">
                   Reunião do Meio de Semana
                 </h2>
-                <p className="text-sm text-zinc-600 dark:text-zinc-400 mt-1">
+                <p className="text-sm text-[#18171C]/65 dark:text-[#F4F4F6]/65 mt-1">
                   Nossa Vida e Ministério Cristão
                 </p>
               </div>
             </div>
 
-            <div className="pt-4 border-t border-zinc-200/80 dark:border-white/[0.06] flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
-              <span>
-                {meetings.midweek.dateLabel} · {meetings.midweek.parts.length}{' '}
-                partes · {midweekTotalMin} min
+            <div className="pt-4 border-t border-[#18171C]/10 dark:border-white/[0.07] flex items-center justify-between text-xs text-[#18171C]/65 dark:text-[#F4F4F6]/65 gap-2">
+              <span className="truncate font-display tabular-nums">
+                {meetings.midweek.dateLabel}
+                {meetings.midweek.noTimedParts
+                  ? ` · ${meetings.midweek.specialEventLabel || 'Sem partes cronometradas'}`
+                  : ` · ${meetings.midweek.parts.length} partes · ${midweekTotalMin} min`}
               </span>
-              <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+              <span className="text-[#2756CA] dark:text-[#7AA2FF] font-semibold whitespace-nowrap shrink-0">
                 {timer.selectedMeeting === 'midweek' && timer.phase !== 'idle'
                   ? 'Em andamento'
                   : 'Selecionar →'}
@@ -483,34 +477,34 @@ export default function ChairmanTimerView() {
           <button
             type="button"
             onClick={() => selectMeeting('weekend')}
-            className="text-left p-5 sm:p-6 rounded-2xl bg-white dark:bg-[#1A1A1D] border border-zinc-200 dark:border-white/[0.08] hover:border-emerald-500/50 dark:hover:border-emerald-500/40 hover:bg-zinc-50 dark:hover:bg-[#1F1F23] shadow-xs dark:shadow-none transition-all active:scale-[0.99] flex flex-col justify-between gap-5"
+            className="text-left p-5 sm:p-6 rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] hover:border-[#244437]/70 dark:hover:border-[#5EC498]/50 hover:bg-[#F4F4F6]/50 dark:hover:bg-[#1F1E25] shadow-xs dark:shadow-none transition-all active:scale-[0.99] flex flex-col justify-between gap-5"
           >
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <div className="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-[#244437]/15 dark:bg-[#244437]/50 text-[#244437] dark:text-[#5EC498] flex items-center justify-center shrink-0">
                   <CalendarDays className="w-5 h-5" />
                 </div>
-                <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 tabular-nums">
+                <span className="font-display text-xs font-medium text-[#18171C]/60 dark:text-[#F4F4F6]/60 tabular-nums">
                   Início previsto · {settings.weekendStartTime}
                 </span>
               </div>
 
               <div>
-                <h2 className="font-display text-xl font-semibold text-zinc-900 dark:text-white">
+                <h2 className="font-display text-xl font-semibold text-[#18171C] dark:text-[#F4F4F6]">
                   Reunião do Fim de Semana
                 </h2>
-                <p className="text-sm text-zinc-600 dark:text-zinc-400 mt-1">
+                <p className="text-sm text-[#18171C]/65 dark:text-[#F4F4F6]/65 mt-1">
                   Discurso Público e Estudo de A Sentinela
                 </p>
               </div>
             </div>
 
-            <div className="pt-4 border-t border-zinc-200/80 dark:border-white/[0.06] flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
-              <span>
+            <div className="pt-4 border-t border-[#18171C]/10 dark:border-white/[0.07] flex items-center justify-between text-xs text-[#18171C]/65 dark:text-[#F4F4F6]/65 gap-2">
+              <span className="truncate font-display tabular-nums">
                 {meetings.weekend.dateLabel} · {meetings.weekend.parts.length}{' '}
                 partes · {weekendTotalMin} min
               </span>
-              <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+              <span className="text-[#244437] dark:text-[#5EC498] font-semibold whitespace-nowrap shrink-0">
                 {timer.selectedMeeting === 'weekend' && timer.phase !== 'idle'
                   ? 'Em andamento'
                   : 'Selecionar →'}
@@ -519,13 +513,13 @@ export default function ChairmanTimerView() {
           </button>
         </div>
 
-        <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#18181B] border border-zinc-200 dark:border-white/[0.07] shadow-xs dark:shadow-none flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-0.5">
-            <p className="text-sm font-medium text-zinc-900 dark:text-white">
+            <p className="text-sm font-medium text-[#18171C] dark:text-[#F4F4F6]">
               Deseja carregar a programação da semana direto do Hourglass?
             </p>
-            <p className="text-xs text-zinc-600 dark:text-zinc-400">
-              Cole o texto/HTML ou envie CSV, PDF ou JSON para preencher nomes e tempos automaticamente.
+            <p className="text-xs text-[#18171C]/65 dark:text-[#F4F4F6]/65">
+              Envie o PDF do Hourglass para preencher semanas, nomes e tempos automaticamente no aparelho.
             </p>
           </div>
           <button
@@ -534,10 +528,10 @@ export default function ChairmanTimerView() {
               setSettingsSubSection('importar');
               setChairmanSubTab('configuracoes');
             }}
-            className="min-h-[44px] px-4 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-[#26262B] dark:hover:bg-[#303036] text-zinc-900 dark:text-white text-sm font-medium inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 transition-colors sm:ml-auto"
+            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-sm font-medium inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 transition-colors sm:ml-auto"
           >
-            <FileInput className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-            <span>Importar Designações</span>
+            <FileInput className="w-4 h-4 text-white" />
+            <span>Enviar PDF</span>
           </button>
         </div>
       </div>
@@ -551,7 +545,7 @@ export default function ChairmanTimerView() {
       title: part.title,
       assignee: part.assignee,
       assistant: part.assistant || '',
-      minutes: Math.max(1, Math.round(part.durationSeconds / 60)),
+      minutes: String(Math.max(1, Math.round(part.durationSeconds / 60))),
       section: part.section,
       isChairmanPart: Boolean(part.isChairmanPart),
     });
@@ -559,12 +553,13 @@ export default function ChairmanTimerView() {
 
   const saveEditingPart = (partId: string) => {
     if (!editDraft || !activeMeetingType) return;
+    const mins = Math.max(1, Math.min(180, parseInt(editDraft.minutes, 10) || 1));
     updatePart(activeMeetingType, partId, {
       title: editDraft.title.trim() || 'Parte',
       assignee: editDraft.assignee.trim() || 'A designar',
       assistant: editDraft.assistant.trim() || undefined,
-      durationSeconds: Math.max(1, editDraft.minutes) * 60,
-      originalDurationSeconds: Math.max(1, editDraft.minutes) * 60,
+      durationSeconds: mins * 60,
+      originalDurationSeconds: mins * 60,
       section: editDraft.section,
       isChairmanPart: editDraft.isChairmanPart,
     });
@@ -575,34 +570,30 @@ export default function ChairmanTimerView() {
   const handleAddNewPart = (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeMeetingType) return;
+    const mins = Math.max(1, Math.min(180, parseInt(newPartDraft.minutes, 10) || 5));
     addPart(activeMeetingType, {
       section: newPartDraft.section,
       title: newPartDraft.title.trim() || 'Nova Parte',
       assignee: newPartDraft.assignee.trim() || 'A designar',
       assistant: newPartDraft.assistant.trim() || undefined,
-      durationSeconds: Math.max(1, newPartDraft.minutes) * 60,
+      durationSeconds: mins * 60,
       isChairmanPart: newPartDraft.isChairmanPart,
     });
     setNewPartDraft({
       title: '',
       assignee: '',
       assistant: '',
-      minutes: 5,
+      minutes: '5',
       section: activeMeetingType === 'midweek' ? 'vida_crista' : 'sentinela',
       isChairmanPart: false,
     });
     setAddFormLocation(null);
   };
 
-  const sectionOptionsForType: MeetingSection[] =
-    activeMeetingType === 'midweek'
-      ? ['abertura', 'tesouros', 'ministerio', 'vida_crista', 'encerramento']
-      : ['abertura', 'discurso_publico', 'sentinela', 'encerramento'];
-
   const renderAddPartForm = () => (
     <form
       onSubmit={handleAddNewPart}
-      className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#131316] border border-zinc-200 dark:border-white/[0.08] space-y-3"
+      className="p-3.5 rounded-xl bg-[#F4F4F6] dark:bg-[#131217] border border-[#18171C]/10 dark:border-white/[0.08] space-y-3"
     >
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         <input
@@ -613,7 +604,7 @@ export default function ChairmanTimerView() {
             setNewPartDraft({ ...newPartDraft, title: e.target.value })
           }
           placeholder="Tema da nova parte"
-          className="sm:col-span-2 min-h-[40px] px-3 rounded-lg bg-white dark:bg-[#1A1A1E] border border-zinc-300 dark:border-white/10 text-sm text-zinc-900 dark:text-white"
+          className="sm:col-span-2 min-h-[40px] px-3 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
         />
         <input
           type="text"
@@ -624,8 +615,8 @@ export default function ChairmanTimerView() {
               assignee: e.target.value,
             })
           }
-          placeholder="Nome do designado"
-          className="min-h-[40px] px-3 rounded-lg bg-white dark:bg-[#1A1A1E] border border-zinc-300 dark:border-white/10 text-sm text-zinc-900 dark:text-white"
+          placeholder="Estudante"
+          className="min-h-[40px] px-3 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
         />
         <input
           type="text"
@@ -636,55 +627,41 @@ export default function ChairmanTimerView() {
               assistant: e.target.value,
             })
           }
-          placeholder="Ajudante / Leitor (opcional)"
-          className="min-h-[40px] px-3 rounded-lg bg-white dark:bg-[#1A1A1E] border border-zinc-300 dark:border-white/10 text-sm text-zinc-900 dark:text-white"
+          placeholder="Ajudante"
+          className="min-h-[40px] px-3 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
         />
-        <div className="flex items-center gap-2">
-          <label className="text-xs text-zinc-600 dark:text-zinc-400">
+        <div className="flex items-center gap-2 sm:col-span-2">
+          <label className="text-xs text-[#18171C]/65 dark:text-[#F4F4F6]/65 whitespace-nowrap">
             Minutos:
           </label>
           <input
             type="number"
+            inputMode="numeric"
+            pattern="[0-9]*"
             min={1}
-            max={120}
+            max={180}
             value={newPartDraft.minutes}
             onChange={(e) =>
               setNewPartDraft({
                 ...newPartDraft,
-                minutes: Number(e.target.value) || 5,
+                minutes: e.target.value.replace(/\D/g, ''),
               })
             }
-            className="w-20 min-h-[40px] px-3 rounded-lg bg-white dark:bg-[#1A1A1E] border border-zinc-300 dark:border-white/10 text-sm text-zinc-900 dark:text-white font-mono tabular-nums"
+            className="w-24 min-h-[40px] px-3 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6] font-display tabular-nums"
           />
         </div>
-        <select
-          value={newPartDraft.section}
-          onChange={(e) =>
-            setNewPartDraft({
-              ...newPartDraft,
-              section: e.target.value as MeetingSection,
-            })
-          }
-          className="min-h-[40px] px-3 rounded-lg bg-white dark:bg-[#1A1A1E] border border-zinc-300 dark:border-white/10 text-sm text-zinc-900 dark:text-white"
-        >
-          {sectionOptionsForType.map((sec) => (
-            <option key={sec} value={sec}>
-              {SECTION_LABELS[sec]}
-            </option>
-          ))}
-        </select>
       </div>
       <div className="flex items-center justify-end gap-2">
         <button
           type="button"
           onClick={() => setAddFormLocation(null)}
-          className="min-h-[40px] px-3.5 rounded-lg bg-zinc-200 hover:bg-zinc-300 dark:bg-[#242429] dark:hover:bg-[#2F2F36] text-zinc-800 dark:text-zinc-300 text-xs font-medium"
+          className="min-h-[40px] px-3.5 rounded-lg bg-white hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] border border-[#18171C]/10 dark:border-transparent text-[#18171C] dark:text-[#F4F4F6] text-xs font-medium"
         >
           Cancelar
         </button>
         <button
           type="submit"
-          className="min-h-[40px] px-4 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs font-semibold"
+          className="min-h-[40px] px-4 rounded-lg bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs font-semibold"
         >
           Adicionar Parte
         </button>
@@ -694,63 +671,58 @@ export default function ChairmanTimerView() {
 
   return (
     <div className="space-y-5">
-      {/* Top Meeting Bar: Informações à esquerda, todos os botões alinhados ao canto direito */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-zinc-200 dark:border-white/[0.08]">
-        {/* Esquerda: Hora atual + Previsão de Término */}
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs sm:text-sm min-w-0">
-          <div className="flex items-center gap-1.5 text-zinc-700 dark:text-zinc-300">
-            <Clock className="w-4 h-4 text-zinc-500 dark:text-zinc-400 shrink-0" />
-            <span className="text-zinc-500 dark:text-zinc-400">Agora:</span>
-            <span className="font-mono font-semibold tabular-nums text-zinc-900 dark:text-white">
-              {formatClockTime(new Date(nowMs))}
+      {/* Top Meeting Bar: organizado em todas as larguras */}
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 pb-3 border-b border-[#18171C]/10 dark:border-white/[0.08]">
+        {/* Linha superior no mobile / Esquerda no desktop: Hora atual (+ Reuniões & Reset no mobile) */}
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <div className="flex items-center gap-1.5 text-xs sm:text-sm text-[#18171C]/80 dark:text-[#F4F4F6]/80 shrink-0">
+            <Clock className="w-4 h-4 text-[#2756CA] dark:text-[#7AA2FF] shrink-0" />
+            <span className="text-[#18171C]/60 dark:text-[#F4F4F6]/60">Agora:</span>
+            <span className="font-display font-semibold tabular-nums text-[#18171C] dark:text-[#F4F4F6]">
+              {nowMs > 0 ? formatClockTime(new Date(nowMs)) : '--:--:--'}
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
-            {forecast.status === 'late' ? (
-              <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
-            ) : (
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-            )}
-            <span className="text-zinc-500 dark:text-zinc-400">Previsão:</span>
-            <span className="font-mono font-semibold tabular-nums text-zinc-900 dark:text-white">
-              {forecast.estimatedEndTime}
-            </span>
-            <span
-              className={`font-medium tabular-nums ${
-                forecast.status === 'late'
-                  ? 'text-rose-600 dark:text-rose-400'
-                  : 'text-emerald-600 dark:text-emerald-400'
-              }`}
+          <div className="flex lg:hidden items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowMeetingSelector(true)}
+              className="min-h-[42px] px-3 py-1.5 rounded-xl bg-white hover:bg-[#E7E9F0] dark:bg-[#18171C] dark:hover:bg-[#23222A] border border-[#18171C]/10 dark:border-white/[0.08] text-[#18171C] dark:text-[#F4F4F6] text-xs font-medium inline-flex items-center gap-1 transition-colors whitespace-nowrap"
             >
-              {forecast.status === 'late'
-                ? `(+${forecast.deltaMinutes} min atrasada)`
-                : forecast.status === 'ahead'
-                  ? `(${Math.abs(forecast.deltaMinutes)} min adiantada)`
-                  : '(No horário)'}
-            </span>
+              <ChevronLeft className="w-4 h-4 text-[#2756CA] dark:text-[#7AA2FF]" />
+              <span>Reuniões</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => resetMeetingTimers(activeMeetingType)}
+              title="Zerar todos os cronômetros mantendo os nomes dos designados"
+              className="min-h-[42px] px-3 py-1.5 rounded-xl bg-white hover:bg-[#E7E9F0] dark:bg-[#18171C] dark:hover:bg-[#23222A] border border-[#18171C]/10 dark:border-white/[0.08] text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+            >
+              <RotateCcw className="w-3.5 h-3.5 text-[#765528] dark:text-[#D4A359]" />
+              <span>Reset</span>
+            </button>
           </div>
         </div>
 
-        {/* Direita: Todos os botões da barra no canto direito */}
-        <div className="flex items-center justify-end gap-2 flex-wrap ml-auto">
+        {/* Seletor de Reunião + botões desktop */}
+        <div className="flex items-center justify-end gap-2 w-full lg:w-auto">
           <button
             type="button"
             onClick={() => setShowMeetingSelector(true)}
-            className="min-h-[40px] px-3 py-1.5 rounded-xl bg-white hover:bg-zinc-100 dark:bg-[#1E1E22] dark:hover:bg-[#27272C] border border-zinc-200 dark:border-transparent text-zinc-800 dark:text-zinc-200 text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+            className="hidden lg:inline-flex min-h-[40px] px-3 py-1.5 rounded-xl bg-white hover:bg-[#E7E9F0] dark:bg-[#18171C] dark:hover:bg-[#23222A] border border-[#18171C]/10 dark:border-white/[0.08] text-[#18171C] dark:text-[#F4F4F6] text-xs font-medium items-center gap-1.5 transition-colors whitespace-nowrap"
           >
-            <ChevronLeft className="w-4 h-4" />
+            <ChevronLeft className="w-4 h-4 text-[#2756CA] dark:text-[#7AA2FF]" />
             <span>Reuniões</span>
           </button>
 
-          <div className="inline-flex items-center p-1 rounded-xl bg-white dark:bg-[#1A1A1D] border border-zinc-200 dark:border-white/[0.06]">
+          <div className="w-full lg:w-auto grid grid-cols-2 lg:inline-flex items-center gap-1 p-1 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08]">
             <button
               type="button"
               onClick={() => selectMeeting('midweek')}
-              className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+              className={`min-h-[38px] lg:min-h-[34px] px-3 py-1 rounded-lg text-xs font-medium transition-colors whitespace-nowrap flex items-center justify-center ${
                 activeMeetingType === 'midweek'
-                  ? 'bg-zinc-900 text-white dark:bg-[#2C2C32] dark:text-white'
-                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                  ? 'bg-[#2756CA] text-white'
+                  : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:text-[#18171C] dark:hover:text-[#F4F4F6]'
               }`}
             >
               Meio de Semana
@@ -758,10 +730,10 @@ export default function ChairmanTimerView() {
             <button
               type="button"
               onClick={() => selectMeeting('weekend')}
-              className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+              className={`min-h-[38px] lg:min-h-[34px] px-3 py-1 rounded-lg text-xs font-medium transition-colors whitespace-nowrap flex items-center justify-center ${
                 activeMeetingType === 'weekend'
-                  ? 'bg-zinc-900 text-white dark:bg-[#2C2C32] dark:text-white'
-                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                  ? 'bg-[#2756CA] text-white'
+                  : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:text-[#18171C] dark:hover:text-[#F4F4F6]'
               }`}
             >
               Fim de Semana
@@ -772,23 +744,23 @@ export default function ChairmanTimerView() {
             type="button"
             onClick={() => resetMeetingTimers(activeMeetingType)}
             title="Zerar todos os cronômetros mantendo os nomes dos designados"
-            className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-white hover:bg-zinc-100 dark:bg-[#202026] dark:hover:bg-[#2B2B33] border border-zinc-200 dark:border-white/[0.08] text-zinc-800 dark:text-zinc-200 hover:text-zinc-950 dark:hover:text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+            className="hidden lg:inline-flex min-h-[40px] px-3.5 py-1.5 rounded-xl bg-white hover:bg-[#E7E9F0] dark:bg-[#18171C] dark:hover:bg-[#23222A] border border-[#18171C]/10 dark:border-white/[0.08] text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold items-center gap-1.5 transition-colors whitespace-nowrap"
           >
-            <RotateCcw className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+            <RotateCcw className="w-3.5 h-3.5 text-[#765528] dark:text-[#D4A359]" />
             <span>Reset</span>
           </button>
         </div>
       </div>
 
       {weekSyncNotice && weekSyncNotice.status === 'missing' && (
-        <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="p-4 rounded-2xl bg-[#765528]/10 dark:bg-[#765528]/25 border border-[#765528]/35 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-3 min-w-0">
-            <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+            <AlertTriangle className="w-5 h-5 text-[#765528] dark:text-[#D4A359] shrink-0 mt-0.5" />
             <div className="min-w-0 space-y-0.5">
-              <p className="text-sm font-semibold text-amber-900 dark:text-amber-200">
+              <p className="text-sm font-semibold text-[#18171C] dark:text-[#F4F4F6]">
                 Designações da semana pendentes
               </p>
-              <p className="text-xs text-amber-800 dark:text-amber-100/80 leading-relaxed">
+              <p className="text-xs text-[#18171C]/75 dark:text-[#F4F4F6]/75 leading-relaxed">
                 {weekSyncNotice.message}
               </p>
             </div>
@@ -799,7 +771,7 @@ export default function ChairmanTimerView() {
               setSettingsSubSection('importar');
               setChairmanSubTab('configuracoes');
             }}
-            className="min-h-[42px] px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 sm:ml-auto transition-colors"
+            className="min-h-[42px] px-4 py-2 rounded-xl bg-[#765528] hover:bg-[#614520] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 sm:ml-auto transition-colors"
           >
             <FileInput className="w-4 h-4" />
             <span>Baixar e Extrair</span>
@@ -808,10 +780,10 @@ export default function ChairmanTimerView() {
       )}
 
       {weekSyncNotice && weekSyncNotice.status === 'auto_applied' && (
-        <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-300 dark:border-emerald-500/25 flex items-center justify-between gap-3">
+        <div className="p-3.5 rounded-2xl bg-[#244437]/10 dark:bg-[#244437]/35 border border-[#244437]/30 dark:border-[#5EC498]/30 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-            <p className="text-xs text-emerald-900 dark:text-emerald-200 leading-snug">
+            <CheckCircle2 className="w-4 h-4 text-[#244437] dark:text-[#5EC498] shrink-0" />
+            <p className="text-xs text-[#18171C] dark:text-[#F4F4F6] leading-snug">
               {weekSyncNotice.message}
             </p>
           </div>
@@ -819,19 +791,56 @@ export default function ChairmanTimerView() {
             type="button"
             onClick={dismissWeekSyncNotice}
             aria-label="Fechar aviso"
-            className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg text-emerald-700 dark:text-emerald-300/80 hover:text-zinc-900 dark:hover:text-white hover:bg-emerald-500/10 dark:hover:bg-white/[0.06] shrink-0"
+            className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg text-[#244437] dark:text-[#5EC498] hover:bg-[#244437]/10 dark:hover:bg-white/[0.06] shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
       )}
 
-      {/* Lista de Partes: Cabeçalho amplo com data da reunião e texto/tema da semana */}
-      <section className="rounded-2xl bg-white dark:bg-[#17171A] border border-zinc-200 dark:border-white/[0.08] shadow-xs dark:shadow-none p-3.5 sm:p-5 space-y-4">
-        <div className="pb-3.5 border-b border-zinc-200/80 dark:border-white/[0.07] space-y-1.5">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-            Partes da Reunião
-          </h3>
+      {/* Lista de Partes: Cabeçalho amplo com data da reunião, texto da semana e seletor de semanas salvas */}
+      <section className="rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none p-3.5 sm:p-5 space-y-4">
+        <div className="pb-3.5 border-b border-[#18171C]/10 dark:border-white/[0.07] space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[#18171C]/55 dark:text-[#F4F4F6]/55">
+              Partes da Reunião
+            </h3>
+
+            {savedWeeks.length > 0 && (
+              <div className="flex items-center gap-2 min-w-0">
+                <label
+                  htmlFor="saved-week-select"
+                  className="text-xs font-medium text-[#18171C]/60 dark:text-[#F4F4F6]/60 whitespace-nowrap"
+                >
+                  Semana:
+                </label>
+                <select
+                  id="saved-week-select"
+                  value={selectedWeekKey ?? ''}
+                  onChange={(e) => {
+                    if (e.target.value) {
+                      selectSavedWeek(e.target.value);
+                    }
+                  }}
+                  className="min-h-[38px] min-w-0 w-full sm:w-auto flex-1 sm:flex-initial max-w-full sm:max-w-xs px-3 py-1.5 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-xs sm:text-sm font-medium text-[#18171C] dark:text-[#F4F4F6] truncate"
+                >
+                  {!selectedWeekKey && (
+                    <option value="">Selecionar semana salva...</option>
+                  )}
+                  {savedWeeks.map((w) => {
+                    const key = getWeekBlockKey(w);
+                    return (
+                      <option key={key} value={key}>
+                        {w.dateLabel}
+                        {w.noTimedParts ? ' (Sem partes cronometradas)' : ''}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+            )}
+          </div>
+
           {(() => {
             const rawLabel = meetings[activeMeetingType].dateLabel;
             const splitParts = rawLabel.split(/\s*\|\s*/);
@@ -840,38 +849,62 @@ export default function ChairmanTimerView() {
               const weekText = splitParts.slice(1).join(' | ');
               return (
                 <p className="font-display text-lg sm:text-2xl font-bold tracking-tight leading-snug break-words">
-                  <span className="text-zinc-900 dark:text-white">
+                  <span className="text-[#18171C] dark:text-[#F4F4F6]">
                     {meetingDate}
                   </span>
-                  <span className="text-zinc-400 dark:text-zinc-500 mx-2 font-normal">
+                  <span className="text-[#18171C]/35 dark:text-[#F4F4F6]/35 mx-2 font-normal">
                     |
                   </span>
-                  <span className="text-emerald-600 dark:text-emerald-400">
+                  <span className="text-[#2756CA] dark:text-[#7AA2FF]">
                     {weekText}
                   </span>
                 </p>
               );
             }
             return (
-              <p className="font-display text-lg sm:text-2xl font-bold tracking-tight text-zinc-900 dark:text-white leading-snug break-words">
+              <p className="font-display text-lg sm:text-2xl font-bold tracking-tight text-[#18171C] dark:text-[#F4F4F6] leading-snug break-words">
                 {rawLabel}
               </p>
             );
           })()}
         </div>
 
-        <div className="space-y-5">
-          {groupedParts.map((group) => (
-            <div key={group.section} className="space-y-2">
-              <div className="px-1">
-                <span
-                  className={`text-xs font-semibold ${SECTION_ACCENTS[group.section]}`}
+        {meetings[activeMeetingType].noTimedParts ? (
+          <div className="p-6 rounded-xl bg-[#765528]/10 dark:bg-[#765528]/20 border border-[#765528]/35 text-center space-y-2">
+            <CalendarOff className="w-8 h-8 text-[#765528] dark:text-[#D4A359] mx-auto" />
+            <p className="font-display text-base font-bold text-[#18171C] dark:text-[#F4F4F6]">
+              {meetings[activeMeetingType].specialEventLabel || 'Assembleia / Congresso'}
+            </p>
+            <p className="text-xs sm:text-sm text-[#18171C]/70 dark:text-[#F4F4F6]/70 max-w-md mx-auto">
+              Semana registrada sem partes cronometradas. Selecione outra semana acima quando desejar cronometrar uma reunião regular.
+            </p>
+          </div>
+        ) : (
+        <div className="space-y-6">
+          {groupedParts.map((group) => {
+            const hasSectionIcon =
+              group.section !== 'abertura' && group.section !== 'encerramento';
+            return (
+            <div key={group.section} className="space-y-2.5">
+              <div className="px-1 flex items-center gap-3">
+                {hasSectionIcon && (
+                  <SectionIcon
+                    section={group.section}
+                    className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl"
+                  />
+                )}
+                <h4
+                  className={`font-display tracking-tight leading-tight ${
+                    hasSectionIcon
+                      ? 'text-lg sm:text-xl font-bold'
+                      : 'text-sm sm:text-base font-semibold'
+                  } ${SECTION_ACCENTS[group.section]}`}
                 >
                   {SECTION_LABELS[group.section]}
-                </span>
+                </h4>
               </div>
 
-              <div className="divide-y divide-zinc-200/80 dark:divide-white/[0.06] rounded-xl bg-white dark:bg-[#131316] border border-zinc-200 dark:border-white/[0.06] overflow-hidden">
+              <div className="divide-y divide-[#18171C]/10 dark:divide-white/[0.06] rounded-xl bg-white dark:bg-[#131217] border border-[#18171C]/10 dark:border-white/[0.07] overflow-hidden">
                 {group.items.map((part) => {
                   const isActive = currentPart?.id === part.id;
                   const isRunningThis =
@@ -882,89 +915,8 @@ export default function ChairmanTimerView() {
                     return (
                       <div
                         key={part.id}
-                        className="p-3.5 sm:p-4 space-y-3.5 bg-zinc-50 dark:bg-[#1B1B20]"
+                        className="p-3.5 sm:p-4 space-y-3.5 bg-[#F4F4F6] dark:bg-[#1B1A22]"
                       >
-                        {/* Controles individuais do cronômetro movidos para dentro da edição */}
-                        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-zinc-200 dark:border-white/[0.07]">
-                          <div className="text-xs text-zinc-600 dark:text-zinc-400">
-                            Tempo decorrido:{' '}
-                            <span className="font-mono font-semibold text-zinc-900 dark:text-white tabular-nums">
-                              {formatElapsedForward(part.actualSeconds)}
-                            </span>
-                          </div>
-
-                          <div className="flex flex-wrap items-center justify-end gap-1.5 ml-auto">
-                            <button
-                              type="button"
-                              onClick={() => togglePartPlayPause(part.id)}
-                              className={`min-h-[38px] px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
-                                isRunningThis
-                                  ? 'bg-amber-500 text-zinc-950 hover:bg-amber-400'
-                                  : 'bg-zinc-200 text-emerald-700 hover:bg-zinc-300 dark:bg-[#26262E] dark:text-emerald-400 dark:hover:bg-[#30303A]'
-                              }`}
-                            >
-                              {isRunningThis ? (
-                                <>
-                                  <Pause className="w-3.5 h-3.5 fill-current" />
-                                  <span>Pausar parte</span>
-                                </>
-                              ) : (
-                                <>
-                                  <Play className="w-3.5 h-3.5 fill-current" />
-                                  <span>Iniciar parte</span>
-                                </>
-                              )}
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                adjustPartMinutes(part.id, -1);
-                                setEditDraft((prev) =>
-                                  prev
-                                    ? {
-                                        ...prev,
-                                        minutes: Math.max(1, prev.minutes - 1),
-                                      }
-                                    : prev
-                                );
-                              }}
-                              aria-label="Subtrair 1 minuto"
-                              className="min-h-[38px] px-2.5 rounded-lg bg-zinc-200 hover:bg-zinc-300 dark:bg-[#242429] dark:hover:bg-[#2F2F36] text-zinc-800 dark:text-zinc-200 text-xs font-medium inline-flex items-center gap-1"
-                            >
-                              <Minus className="w-3.5 h-3.5" />
-                              <span>1 min</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                adjustPartMinutes(part.id, 1);
-                                setEditDraft((prev) =>
-                                  prev
-                                    ? { ...prev, minutes: prev.minutes + 1 }
-                                    : prev
-                                );
-                              }}
-                              aria-label="Adicionar 1 minuto"
-                              className="min-h-[38px] px-2.5 rounded-lg bg-zinc-200 hover:bg-zinc-300 dark:bg-[#242429] dark:hover:bg-[#2F2F36] text-zinc-800 dark:text-zinc-200 text-xs font-medium inline-flex items-center gap-1"
-                            >
-                              <Plus className="w-3.5 h-3.5" />
-                              <span>1 min</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => resetPartTimer(part.id)}
-                              aria-label={`Reiniciar cronômetro de ${part.title}`}
-                              className="min-h-[38px] px-2.5 rounded-lg bg-zinc-200 hover:bg-zinc-300 dark:bg-[#242429] dark:hover:bg-[#2F2F36] text-amber-700 dark:text-amber-400 text-xs font-medium inline-flex items-center gap-1"
-                            >
-                              <RotateCcw className="w-3.5 h-3.5" />
-                              <span>Zerar</span>
-                            </button>
-                          </div>
-                        </div>
-
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                           <input
                             type="text"
@@ -976,7 +928,7 @@ export default function ChairmanTimerView() {
                               })
                             }
                             placeholder="Tema da parte"
-                            className="sm:col-span-2 min-h-[40px] px-3 rounded-lg bg-white dark:bg-[#121214] border border-zinc-300 dark:border-white/10 text-sm text-zinc-900 dark:text-white"
+                            className="sm:col-span-2 min-h-[40px] px-3 rounded-lg bg-white dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
                           />
                           <input
                             type="text"
@@ -987,8 +939,8 @@ export default function ChairmanTimerView() {
                                 assignee: e.target.value,
                               })
                             }
-                            placeholder="Designado"
-                            className="min-h-[40px] px-3 rounded-lg bg-white dark:bg-[#121214] border border-zinc-300 dark:border-white/10 text-sm text-zinc-900 dark:text-white"
+                            placeholder="Estudante"
+                            className="min-h-[40px] px-3 rounded-lg bg-white dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
                           />
                           <input
                             type="text"
@@ -999,67 +951,33 @@ export default function ChairmanTimerView() {
                                 assistant: e.target.value,
                               })
                             }
-                            placeholder="Ajudante / Leitor (opcional)"
-                            className="min-h-[40px] px-3 rounded-lg bg-white dark:bg-[#121214] border border-zinc-300 dark:border-white/10 text-sm text-zinc-900 dark:text-white"
+                            placeholder="Ajudante"
+                            className="min-h-[40px] px-3 rounded-lg bg-white dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
                           />
-                          <div className="flex items-center gap-2">
-                            <label className="text-xs text-zinc-600 dark:text-zinc-400 whitespace-nowrap">
+                          <div className="flex items-center gap-2 sm:col-span-2">
+                            <label className="text-xs text-[#18171C]/65 dark:text-[#F4F4F6]/65 whitespace-nowrap">
                               Minutos:
                             </label>
                             <input
                               type="number"
+                              inputMode="numeric"
+                              pattern="[0-9]*"
                               min={1}
-                              max={120}
+                              max={180}
                               value={editDraft.minutes}
                               onChange={(e) =>
                                 setEditDraft({
                                   ...editDraft,
-                                  minutes: Number(e.target.value) || 1,
+                                  minutes: e.target.value.replace(/\D/g, ''),
                                 })
                               }
-                              className="w-20 min-h-[40px] px-3 rounded-lg bg-white dark:bg-[#121214] border border-zinc-300 dark:border-white/10 text-sm text-zinc-900 dark:text-white font-mono tabular-nums"
+                              className="w-24 min-h-[40px] px-3 rounded-lg bg-white dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6] font-display tabular-nums"
                             />
                           </div>
-                          <select
-                            value={editDraft.section}
-                            onChange={(e) =>
-                              setEditDraft({
-                                ...editDraft,
-                                section: e.target.value as MeetingSection,
-                              })
-                            }
-                            className="min-h-[40px] px-3 rounded-lg bg-white dark:bg-[#121214] border border-zinc-300 dark:border-white/10 text-sm text-zinc-900 dark:text-white"
-                          >
-                            {sectionOptionsForType.map((sec) => (
-                              <option key={sec} value={sec}>
-                                {SECTION_LABELS[sec]}
-                              </option>
-                            ))}
-                          </select>
                         </div>
 
                         <div className="flex items-center justify-between gap-2 flex-wrap pt-1">
                           <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                movePart(activeMeetingType, part.id, 'up')
-                              }
-                              aria-label="Mover para cima"
-                              className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg bg-zinc-200 dark:bg-[#242429] text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white"
-                            >
-                              <ArrowUp className="w-4 h-4" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                movePart(activeMeetingType, part.id, 'down')
-                              }
-                              aria-label="Mover para baixo"
-                              className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg bg-zinc-200 dark:bg-[#242429] text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white"
-                            >
-                              <ArrowDown className="w-4 h-4" />
-                            </button>
                             <button
                               type="button"
                               onClick={() => {
@@ -1080,7 +998,7 @@ export default function ChairmanTimerView() {
                                 setEditingPartId(null);
                                 setEditDraft(null);
                               }}
-                              className="min-h-[38px] px-3 rounded-lg bg-zinc-200 dark:bg-[#242429] text-zinc-800 dark:text-zinc-300 text-xs font-medium inline-flex items-center gap-1"
+                              className="min-h-[38px] px-3 rounded-lg bg-white dark:bg-[#23222A] border border-[#18171C]/10 dark:border-transparent text-[#18171C] dark:text-[#F4F4F6] text-xs font-medium inline-flex items-center gap-1"
                             >
                               <X className="w-3.5 h-3.5" />
                               <span>Cancelar</span>
@@ -1088,7 +1006,7 @@ export default function ChairmanTimerView() {
                             <button
                               type="button"
                               onClick={() => saveEditingPart(part.id)}
-                              className="min-h-[38px] px-3 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs font-semibold inline-flex items-center gap-1"
+                              className="min-h-[38px] px-3 rounded-lg bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs font-semibold inline-flex items-center gap-1"
                             >
                               <Check className="w-3.5 h-3.5" />
                               <span>Salvar</span>
@@ -1110,6 +1028,7 @@ export default function ChairmanTimerView() {
                       onOpenSwipe={(id) => setSwipedPartId(id)}
                       onCloseSwipe={() => setSwipedPartId(null)}
                       onEdit={startEditingPart}
+                      onSelect={(selected) => selectPartById(selected.id)}
                     />
                   );
                 })}
@@ -1127,7 +1046,7 @@ export default function ChairmanTimerView() {
                         title: '',
                         assignee: '',
                         assistant: '',
-                        minutes: 5,
+                        minutes: '5',
                         section: 'ministerio',
                         isChairmanPart: false,
                       });
@@ -1140,10 +1059,12 @@ export default function ChairmanTimerView() {
                   </button>
                 ))}
             </div>
-          ))}
+            );
+          })}
         </div>
+        )}
 
-        {addFormLocation === 'bottom' ? (
+        {!meetings[activeMeetingType].noTimedParts && (addFormLocation === 'bottom' ? (
           renderAddPartForm()
         ) : (
           <button
@@ -1153,7 +1074,7 @@ export default function ChairmanTimerView() {
                 title: '',
                 assignee: '',
                 assistant: '',
-                minutes: 5,
+                minutes: '5',
                 section:
                   activeMeetingType === 'midweek'
                     ? 'vida_crista'
@@ -1167,38 +1088,44 @@ export default function ChairmanTimerView() {
             <Plus className="w-4 h-4" />
             <span>Adicionar Parte Manualmente</span>
           </button>
-        )}
+        ))}
       </section>
 
-      {/* Barra Fixa no Final da Página: Cronômetro Total da Reunião (indo para frente) + Botões de Fluxo à Direita */}
-      <div className="fixed bottom-0 left-0 right-0 z-30 bg-white/95 dark:bg-[#17171B]/95 backdrop-blur-md border-t border-zinc-200 dark:border-white/[0.1] px-4 sm:px-6 py-3 pb-safe">
-        <div className="mx-auto max-w-6xl flex items-center justify-between gap-3">
+      {/* Janela no final da página de cronômetro para múltiplos PDFs de leitura de cartas */}
+      <CongregationLettersCard />
+
+      {/* Barra Fixa no Final da Página: altura útil 64px + safe-area-inset-bottom (mín. 16px) */}
+      {!meetings[activeMeetingType].noTimedParts && (
+      <div className="fixed bottom-0 left-0 right-0 w-full z-30 bg-white/95 dark:bg-[#18171C]/95 backdrop-blur-md border-t border-[#18171C]/10 dark:border-white/[0.1] pb-safe">
+        <div className="mx-auto w-full max-w-6xl h-[64px] px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
           {/* Esquerda: Duração Total da Reunião (só pausa quando acionar Fim) */}
-          <div className="flex flex-col min-w-0">
-            <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 leading-none mb-1">
+          <div className="flex flex-col min-w-0 shrink-0">
+            <span className="text-[11px] font-medium text-[#18171C]/60 dark:text-[#F4F4F6]/60 leading-none mb-1 whitespace-nowrap">
               Duração Total
             </span>
             <span
-              className={`font-mono font-bold tabular-nums text-xl sm:text-2xl leading-none ${
+              className={`font-display font-bold tabular-nums text-base sm:text-2xl leading-none ${
                 timer.phase === 'idle'
-                  ? 'text-zinc-500 dark:text-zinc-400'
-                  : 'text-emerald-600 dark:text-emerald-400'
+                  ? 'text-[#18171C]/55 dark:text-[#F4F4F6]/55'
+                  : 'text-[#244437] dark:text-[#5EC498]'
               }`}
             >
               {formatElapsedForward(timer.meetingElapsedSeconds, true)}
             </span>
           </div>
 
-          {/* Direita: Botões conforme o estado da reunião */}
-          <div className="flex items-center gap-2 flex-wrap justify-end">
+          {/* Direita: Botões com área mínima 48x48px, espaçamento mínimo 8px, ícones 24x24px e rótulos 11-12px */}
+          <div className="flex items-center justify-end gap-2 flex-1 sm:flex-initial min-w-0">
             {timer.phase === 'idle' && (
               <button
                 type="button"
                 onClick={startWholeMeeting}
-                className="min-h-[46px] px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-sm font-semibold inline-flex items-center gap-2 transition-all active:scale-[0.98] whitespace-nowrap"
+                className="flex-1 sm:flex-none min-w-[48px] max-w-[152px] sm:max-w-none sm:min-w-[116px] min-h-[48px] h-[52px] px-3 sm:px-4 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white inline-flex flex-col items-center justify-center gap-0.5 transition-all active:scale-[0.98]"
               >
-                <Play className="w-4 h-4 fill-current" />
-                <span>Começar Reunião</span>
+                <Play className="w-6 h-6 fill-current shrink-0" />
+                <span className="text-[11px] sm:text-xs font-semibold leading-none whitespace-nowrap">
+                  Começar
+                </span>
               </button>
             )}
 
@@ -1207,19 +1134,23 @@ export default function ChairmanTimerView() {
                 <button
                   type="button"
                   onClick={startTargetPart}
-                  className="min-h-[46px] px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-all active:scale-[0.98] whitespace-nowrap"
+                  className="flex-1 sm:flex-none min-w-[48px] max-w-[132px] sm:max-w-none sm:min-w-[100px] min-h-[48px] h-[52px] px-2.5 sm:px-4 rounded-xl bg-[#244437] hover:bg-[#1D372C] text-white inline-flex flex-col items-center justify-center gap-0.5 transition-all active:scale-[0.98]"
                 >
-                  <Play className="w-4 h-4 fill-current shrink-0" />
-                  <span>Começar parte: Discurso</span>
+                  <Play className="w-6 h-6 fill-current shrink-0" />
+                  <span className="text-[11px] sm:text-xs font-semibold leading-none whitespace-nowrap">
+                    Iniciar
+                  </span>
                 </button>
 
                 <button
                   type="button"
                   onClick={endWholeMeeting}
-                  className="min-h-[46px] px-4 py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-700 dark:text-rose-300 text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-all active:scale-[0.98] whitespace-nowrap"
+                  className="flex-1 sm:flex-none min-w-[48px] max-w-[132px] sm:max-w-none sm:min-w-[100px] min-h-[48px] h-[52px] px-2.5 sm:px-4 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-700 dark:text-rose-300 inline-flex flex-col items-center justify-center gap-0.5 transition-all active:scale-[0.98]"
                 >
-                  <Square className="w-3.5 h-3.5 fill-current" />
-                  <span>Parar (Fim)</span>
+                  <Square className="w-6 h-6 fill-current shrink-0" />
+                  <span className="text-[11px] sm:text-xs font-semibold leading-none whitespace-nowrap">
+                    Fim
+                  </span>
                 </button>
               </>
             )}
@@ -1231,19 +1162,23 @@ export default function ChairmanTimerView() {
                   <button
                     type="button"
                     onClick={pauseCurrentPart}
-                    className="min-h-[46px] px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-all active:scale-[0.98] whitespace-nowrap"
+                    className="flex-1 sm:flex-none min-w-[48px] sm:min-w-[88px] min-h-[48px] h-[52px] px-2 sm:px-3.5 rounded-xl bg-[#765528] hover:bg-[#614520] text-white inline-flex flex-col items-center justify-center gap-0.5 transition-all active:scale-[0.98]"
                   >
-                    <Pause className="w-4 h-4 fill-current" />
-                    <span>Pausar</span>
+                    <Pause className="w-6 h-6 fill-current shrink-0" />
+                    <span className="text-[11px] sm:text-xs font-semibold leading-none whitespace-nowrap">
+                      Pausar
+                    </span>
                   </button>
                 ) : (
                   <button
                     type="button"
                     onClick={resumeCurrentPart}
-                    className="min-h-[46px] px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-all active:scale-[0.98] whitespace-nowrap"
+                    className="flex-1 sm:flex-none min-w-[48px] sm:min-w-[88px] min-h-[48px] h-[52px] px-2 sm:px-3.5 rounded-xl bg-[#244437] hover:bg-[#1D372C] text-white inline-flex flex-col items-center justify-center gap-0.5 transition-all active:scale-[0.98]"
                   >
-                    <Play className="w-4 h-4 fill-current" />
-                    <span>Retomar</span>
+                    <Play className="w-6 h-6 fill-current shrink-0" />
+                    <span className="text-[11px] sm:text-xs font-semibold leading-none whitespace-nowrap">
+                      Retomar
+                    </span>
                   </button>
                 )}
 
@@ -1251,25 +1186,30 @@ export default function ChairmanTimerView() {
                   type="button"
                   onClick={nextPartAndStart}
                   disabled={timer.activePartIndex >= visibleParts.length - 1}
-                  className="min-h-[46px] px-4 py-2.5 rounded-xl bg-zinc-200 hover:bg-zinc-300 dark:bg-[#27272F] dark:hover:bg-[#32323C] disabled:opacity-40 text-zinc-900 dark:text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-all active:scale-[0.98] whitespace-nowrap"
+                  className="flex-1 sm:flex-none min-w-[48px] sm:min-w-[88px] min-h-[48px] h-[52px] px-2 sm:px-3.5 rounded-xl bg-[#2756CA]/12 hover:bg-[#2756CA]/20 dark:bg-[#2756CA]/25 dark:hover:bg-[#2756CA]/35 disabled:opacity-40 text-[#2756CA] dark:text-[#7AA2FF] inline-flex flex-col items-center justify-center gap-0.5 transition-all active:scale-[0.98]"
                 >
-                  <SkipForward className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                  <span>Próximo</span>
+                  <SkipForward className="w-6 h-6 shrink-0" />
+                  <span className="text-[11px] sm:text-xs font-semibold leading-none whitespace-nowrap">
+                    Próximo
+                  </span>
                 </button>
 
                 <button
                   type="button"
                   onClick={endWholeMeeting}
-                  className="min-h-[46px] px-4 py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-700 dark:text-rose-300 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-all active:scale-[0.98] whitespace-nowrap"
+                  className="flex-1 sm:flex-none min-w-[48px] sm:min-w-[88px] min-h-[48px] h-[52px] px-2 sm:px-3.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-700 dark:text-rose-300 inline-flex flex-col items-center justify-center gap-0.5 transition-all active:scale-[0.98]"
                 >
-                  <Square className="w-3.5 h-3.5 fill-current" />
-                  <span>Fim</span>
+                  <Square className="w-6 h-6 fill-current shrink-0" />
+                  <span className="text-[11px] sm:text-xs font-semibold leading-none whitespace-nowrap">
+                    Fim
+                  </span>
                 </button>
               </>
             )}
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 }

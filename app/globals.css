@@ -2,15 +2,20 @@
 @import "tw-animate-css";
 
 @theme inline {
-  --font-display: var(--font-next-display), system-ui, sans-serif;
-  --font-sans: var(--font-next-sans), system-ui, sans-serif;
-  --font-mono: var(--font-next-mono), ui-monospace, SFMono-Regular, monospace;
+  --font-display: 'Outfit', system-ui, sans-serif;
+  --font-sans: 'Poppins', system-ui, sans-serif;
+  --font-mono: 'Outfit', system-ui, sans-serif;
 }
 
 :root {
   color-scheme: light dark;
+  --brand-cobalt: #2756ca;
+  --brand-bronze: #765528;
+  --brand-light: #f4f4f6;
+  --brand-charcoal: #18171c;
+  --brand-forest: #244437;
   --bg-app: #f4f4f6;
-  --fg-app: #18181b;
+  --fg-app: #18171c;
   --scroll-track: #f4f4f6;
   --scroll-thumb: #cbd5e1;
   --scroll-thumb-hover: #94a3b8;
@@ -18,20 +23,33 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg-app: #121212;
-    --fg-app: #f3f4f6;
-    --scroll-track: #121212;
-    --scroll-thumb: #2b2b30;
-    --scroll-thumb-hover: #3f3f46;
+    --bg-app: #111015;
+    --fg-app: #f4f4f6;
+    --scroll-track: #111015;
+    --scroll-thumb: #2c2b33;
+    --scroll-thumb-hover: #42404d;
   }
 }
 
 @layer base {
   html,
   body {
+    height: 100%;
+    width: 100%;
+    overflow-x: hidden;
     background-color: var(--bg-app);
     color: var(--fg-app);
+    font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-display);
   }
 }
 
@@ -39,8 +57,16 @@
   font-variant-numeric: tabular-nums;
 }
 
+.pt-safe-header {
+  padding-top: max(16px, env(safe-area-inset-top, 16px));
+}
+
 .pb-safe {
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-bottom: max(16px, env(safe-area-inset-bottom, 16px));
+}
+
+.pb-main-safe {
+  padding-bottom: calc(96px + max(16px, env(safe-area-inset-bottom, 16px)));
 }
 
 @keyframes subtle-overtime-pulse {

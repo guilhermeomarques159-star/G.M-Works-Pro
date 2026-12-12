@@ -70,7 +70,21 @@ function drawReportSection(
   doc.setTextColor(75, 85, 99);
   const dateLines = doc.splitTextToSize(report.dateLabel, contentWidth);
   doc.text(dateLines, margin, y);
-  y += dateLines.length * 5 + 4;
+  y += dateLines.length * 5;
+
+  if (report.meetingDay || report.meetingStartTime) {
+    const scheduleParts = [
+      report.meetingDay,
+      report.meetingStartTime ? `às ${report.meetingStartTime}` : '',
+    ].filter(Boolean);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(39, 86, 202);
+    doc.text(`Dia e Horário da Reunião: ${scheduleParts.join(' ')}`, margin, y + 1);
+    y += 5;
+  }
+
+  y += 4;
 
   // Summary Cards Row
   const totalDiff = report.totalActualSeconds - report.totalPlannedSeconds;

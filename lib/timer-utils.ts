@@ -76,9 +76,7 @@ export function getSemaphoreLabel(
     case 'green':
       return 'No Prazo';
     case 'amber':
-      return warningThresholdSeconds === 60
-        ? 'Atenção · Último minuto'
-        : `Atenção · ${warningThresholdSeconds}s restantes`;
+      return `Atenção · ${warningThresholdSeconds}s restantes`;
     case 'red':
       return 'Tempo Esgotado';
   }

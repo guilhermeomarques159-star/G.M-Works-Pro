@@ -1,6 +1,8 @@
 {
   "name": "G.M Works Pro",
-  "description": "Cronômetro profissional para reuniões congregacionais de Meio de Semana e Fim de Semana com importação inteligente do Hourglass, semáforo visual e segundo visor.",
+  "description": "Cronômetro profissional para reuniões congregacionais de Meio de Semana e Fim de Semana com leitura local de PDF do Hourglass, semáforo visual e segundo visor.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }
