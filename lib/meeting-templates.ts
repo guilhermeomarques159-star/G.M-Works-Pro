@@ -31,14 +31,17 @@ export const DEFAULT_SETTINGS: TimerSettings = {
   keepScreenAwake: true,
 };
 
+let partIdCounter = 0;
+
 export function createPart(
   partial: Omit<
     MeetingPart,
     'id' | 'actualSeconds' | 'completed' | 'originalDurationSeconds'
   > & { id?: string }
 ): MeetingPart {
+  partIdCounter += 1;
   return {
-    id: partial.id || `part-${Math.random().toString(36).slice(2, 10)}`,
+    id: partial.id || `part-${partIdCounter}`,
     partNumber: partial.partNumber,
     section: partial.section,
     title: partial.title,

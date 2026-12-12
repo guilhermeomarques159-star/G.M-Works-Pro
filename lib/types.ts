@@ -51,6 +51,7 @@ export interface MeetingData {
   midweek: {
     dateLabel: string;
     weekText?: string;
+    chairmanName?: string;
     noTimedParts?: boolean;
     specialEventLabel?: string;
     parts: MeetingPart[];
@@ -58,6 +59,7 @@ export interface MeetingData {
   weekend: {
     dateLabel: string;
     weekText?: string;
+    chairmanName?: string;
     noTimedParts?: boolean;
     specialEventLabel?: string;
     parts: MeetingPart[];
@@ -113,6 +115,7 @@ export interface ExtractedMeetingBlock {
   dateLabel: string;
   datePart?: string;
   weekText?: string;
+  chairmanName?: string;
   meetingDateISO?: string;
   weekStartISO?: string;
   weekEndISO?: string;

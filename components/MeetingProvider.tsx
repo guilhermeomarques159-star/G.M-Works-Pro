@@ -165,6 +165,7 @@ interface MeetingContextValue {
   saveExtractedWeeks: (weeks: ExtractedMeetingBlock[]) => ExtractedMeetingBlock | null;
   selectSavedWeek: (weekKey: string) => void;
   deleteSavedWeek: (weekKey: string) => void;
+  deleteAllSavedWeeks: () => void;
   saveExtraction: (name: string, meetings: ExtractedMeetingBlock[]) => string;
   deleteSavedExtraction: (extractionId: string) => void;
   weekSyncNotice: WeekSyncNotice | null;
@@ -278,6 +279,7 @@ function applyWeekSync(
       nextMeetings[block.meetingType] = {
         dateLabel: block.dateLabel || currentWeek.formattedRange,
         weekText: block.weekText,
+        chairmanName: block.chairmanName,
         noTimedParts: block.noTimedParts,
         specialEventLabel: block.specialEventLabel,
         parts: block.parts.map((p) => createPart(p)),
@@ -470,8 +472,18 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
             const caughtUp = applyTimerCatchup(merged, now);
             const synced = applyWeekSync(caughtUp, new Date(now));
 
-            // Ao abrir o app, selecionar automaticamente a semana salva mais próxima da data atual (apenas se ocioso)
-            if (synced.savedWeeks.length > 0 && synced.timer.phase === 'idle') {
+            // Ao abrir o app pela primeira vez (ou se a semana selecionada não existir mais), selecionar a mais próxima da data atual
+            const hasValidSelection =
+              Boolean(synced.selectedWeekKey) &&
+              synced.savedWeeks.some(
+                (w) => getWeekBlockKey(w) === synced.selectedWeekKey
+              );
+
+            if (
+              synced.savedWeeks.length > 0 &&
+              synced.timer.phase === 'idle' &&
+              !hasValidSelection
+            ) {
               const closest = findClosestWeekBlock(synced.savedWeeks, new Date(now));
               if (closest) {
                 const closestKey = getWeekBlockKey(closest);
@@ -483,6 +495,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
                     [closest.meetingType]: {
                       dateLabel: closest.dateLabel,
                       weekText: closest.weekText,
+                      chairmanName: closest.chairmanName,
                       noTimedParts: closest.noTimedParts,
                       specialEventLabel: closest.specialEventLabel,
                       parts: closest.parts.map((p) => createPart(p)),
@@ -1063,7 +1076,10 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
         'id' | 'actualSeconds' | 'completed' | 'originalDurationSeconds'
       >
     ) => {
-      const created = createPart(part);
+      const created = createPart({
+        ...part,
+        id: `part-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      });
       setState((prev) => {
         const existing = [...prev.meetings[type].parts];
         let lastSectionIdx = -1;
@@ -1197,6 +1213,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
           nextMeetings[block.meetingType] = {
             dateLabel: block.dateLabel || 'Semana Atual',
             weekText: block.weekText,
+            chairmanName: block.chairmanName,
             noTimedParts: block.noTimedParts,
             specialEventLabel: block.specialEventLabel,
             parts: block.parts.map((p) => createPart(p)),
@@ -1236,6 +1253,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
   const resetToBlankMeeting = useCallback((type: MeetingType) => {
     setState((prev) => ({
       ...prev,
+      selectedWeekKey: null,
       meetings: {
         ...prev.meetings,
         [type]: {
@@ -1249,6 +1267,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
   const resetToDefaultTemplate = useCallback((type: MeetingType) => {
     setState((prev) => ({
       ...prev,
+      selectedWeekKey: null,
       meetings: {
         ...prev.meetings,
         [type]: {
@@ -1316,6 +1335,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
   const clearMeetingForNextWeek = useCallback((type: MeetingType) => {
     setState((prev) => ({
       ...prev,
+      selectedWeekKey: null,
       meetings: {
         ...prev.meetings,
         [type]: {
@@ -1379,6 +1399,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
           nextMeetings[closest.meetingType] = {
             dateLabel: closest.dateLabel,
             weekText: closest.weekText,
+            chairmanName: closest.chairmanName,
             noTimedParts: closest.noTimedParts,
             specialEventLabel: closest.specialEventLabel,
             parts: closest.parts.map((p) => createPart(p)),
@@ -1432,6 +1453,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
           [target.meetingType]: {
             dateLabel: target.dateLabel,
             weekText: target.weekText,
+            chairmanName: target.chairmanName,
             noTimedParts: target.noTimedParts,
             specialEventLabel: target.specialEventLabel,
             parts: target.parts.map((p) => createPart(p)),
@@ -1455,21 +1477,126 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const deleteSavedWeek = useCallback((weekKey: string) => {
+    expiredChimedPartRef.current = null;
     setState((prev) => {
       const remaining = prev.savedWeeks.filter(
         (w) => getWeekBlockKey(w) !== weekKey
       );
+
+      if (remaining.length === 0) {
+        return {
+          ...prev,
+          savedWeeks: [],
+          savedExtractions: [],
+          selectedWeekKey: null,
+          lastAutoAppliedWeekMondayISO: null,
+          weekSyncNotice: null,
+          meetings: {
+            midweek: {
+              dateLabel: '',
+              weekText: undefined,
+              chairmanName: undefined,
+              noTimedParts: false,
+              specialEventLabel: undefined,
+              parts: [],
+            },
+            weekend: {
+              dateLabel: '',
+              weekText: undefined,
+              chairmanName: undefined,
+              noTimedParts: false,
+              specialEventLabel: undefined,
+              parts: [],
+            },
+          },
+          timer: {
+            ...prev.timer,
+            activePartIndex: 0,
+            phase: 'idle',
+            meetingElapsedSeconds: 0,
+            lastMeetingTickAt: null,
+            lastPartTickAt: null,
+            meetingStartedAt: null,
+          },
+        };
+      }
+
+      if (prev.selectedWeekKey === weekKey) {
+        const nextWeek =
+          findClosestWeekBlock(remaining, new Date()) ?? remaining[0];
+        return {
+          ...prev,
+          savedWeeks: remaining,
+          selectedWeekKey: getWeekBlockKey(nextWeek),
+          meetings: {
+            ...prev.meetings,
+            [nextWeek.meetingType]: {
+              dateLabel: nextWeek.dateLabel,
+              weekText: nextWeek.weekText,
+              chairmanName: nextWeek.chairmanName,
+              noTimedParts: nextWeek.noTimedParts,
+              specialEventLabel: nextWeek.specialEventLabel,
+              parts: nextWeek.parts.map((p) => createPart(p)),
+            },
+          },
+          timer:
+            prev.timer.phase === 'idle'
+              ? {
+                  ...prev.timer,
+                  activePartIndex: 0,
+                  meetingElapsedSeconds: 0,
+                  lastMeetingTickAt: null,
+                  lastPartTickAt: null,
+                  meetingStartedAt: null,
+                }
+              : prev.timer,
+        };
+      }
+
       return {
         ...prev,
         savedWeeks: remaining,
-        selectedWeekKey:
-          prev.selectedWeekKey === weekKey
-            ? remaining[0]
-              ? getWeekBlockKey(remaining[0])
-              : null
-            : prev.selectedWeekKey,
       };
     });
+  }, []);
+
+  const deleteAllSavedWeeks = useCallback(() => {
+    expiredChimedPartRef.current = null;
+    setState((prev) => ({
+      ...prev,
+      savedWeeks: [],
+      savedExtractions: [],
+      selectedWeekKey: null,
+      lastAutoAppliedWeekMondayISO: null,
+      weekSyncNotice: null,
+      meetings: {
+        midweek: {
+          dateLabel: '',
+          weekText: undefined,
+          chairmanName: undefined,
+          noTimedParts: false,
+          specialEventLabel: undefined,
+          parts: [],
+        },
+        weekend: {
+          dateLabel: '',
+          weekText: undefined,
+          chairmanName: undefined,
+          noTimedParts: false,
+          specialEventLabel: undefined,
+          parts: [],
+        },
+      },
+      timer: {
+        ...prev.timer,
+        activePartIndex: 0,
+        phase: 'idle',
+        meetingElapsedSeconds: 0,
+        lastMeetingTickAt: null,
+        lastPartTickAt: null,
+        meetingStartedAt: null,
+      },
+    }));
   }, []);
 
   const saveExtraction = useCallback(
@@ -1531,6 +1658,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     saveExtractedWeeks,
     selectSavedWeek,
     deleteSavedWeek,
+    deleteAllSavedWeeks,
     visibleParts,
     currentPart,
     nextPartToStartLabel,

@@ -8,8 +8,9 @@ import {
   AlertCircle,
   Plus,
   ArrowRight,
+  RotateCcw,
 } from 'lucide-react';
-import { loadPdfDocumentFromBytes } from '@/lib/pdf-extractor';
+import { createPdfLoadingTask } from '@/lib/pdf-extractor';
 import {
   CongregationLetterRecord,
   clearAllLettersFromDb,
@@ -38,6 +39,8 @@ function PdfOriginalCanvasViewer({
 
   useEffect(() => {
     let cancelled = false;
+    let activeTask: Awaited<ReturnType<typeof createPdfLoadingTask>> | null =
+      null;
     const container = containerRef.current;
     if (!container) return;
 
@@ -46,7 +49,13 @@ function PdfOriginalCanvasViewer({
       setRenderError(null);
 
       try {
-        const pdf = await loadPdfDocumentFromBytes(pdfBytes);
+        activeTask = await createPdfLoadingTask(pdfBytes);
+        if (cancelled) {
+          await activeTask.destroy().catch(() => {});
+          return;
+        }
+
+        const pdf = await activeTask.promise;
         if (cancelled) return;
 
         const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
@@ -121,6 +130,9 @@ function PdfOriginalCanvasViewer({
 
     return () => {
       cancelled = true;
+      if (activeTask) {
+        void activeTask.destroy().catch(() => {});
+      }
     };
   }, [pdfBytes, fileName]);
 
@@ -171,7 +183,8 @@ export default function CongregationLettersCard() {
   const safeIndex =
     letters.length > 0 ? Math.min(activeIndex, letters.length - 1) : 0;
   const activeLetter = letters[safeIndex] ?? null;
-  const hasNextPdf = letters.length > 1 && safeIndex < letters.length - 1;
+  const hasMultiplePdfs = letters.length > 1;
+  const isLastPdf = hasMultiplePdfs && safeIndex === letters.length - 1;
 
   const handleFilesSelected = async (
     e: React.ChangeEvent<HTMLInputElement>
@@ -197,9 +210,12 @@ export default function CongregationLettersCard() {
           continue;
         }
 
+        let tempTask: Awaited<ReturnType<typeof createPdfLoadingTask>> | null =
+          null;
         try {
           const pdfBytes = await file.arrayBuffer();
-          const pdfDoc = await loadPdfDocumentFromBytes(pdfBytes);
+          tempTask = await createPdfLoadingTask(pdfBytes);
+          const pdfDoc = await tempTask.promise;
           const cleanTitle = file.name.replace(/\.pdf$/i, '').trim() || 'Carta';
           const record: CongregationLetterRecord = {
             id: `letter-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -216,6 +232,10 @@ export default function CongregationLettersCard() {
           addedRecords.push(record);
         } catch {
           failedNames.push(file.name);
+        } finally {
+          if (tempTask) {
+            await tempTask.destroy().catch(() => {});
+          }
         }
       }
 
@@ -239,14 +259,14 @@ export default function CongregationLettersCard() {
     }
   };
 
-  const handleNextPdf = (e: React.MouseEvent<HTMLButtonElement>) => {
-    if (!hasNextPdf) return;
+  const handleNextOrRestartPdf = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (!hasMultiplePdfs) return;
     e.currentTarget.blur();
     const scrollParent = sectionRef.current?.closest('main');
     if (scrollParent) {
       preservedScrollRef.current = scrollParent.scrollTop;
     }
-    setActiveIndex((prev) => Math.min(prev + 1, letters.length - 1));
+    setActiveIndex((prev) => (prev >= letters.length - 1 ? 0 : prev + 1));
   };
 
   const restoreScrollPosition = () => {
@@ -333,12 +353,12 @@ export default function CongregationLettersCard() {
           className="w-full rounded-xl border border-dashed border-[#2756CA]/35 dark:border-[#7AA2FF]/30 hover:border-[#2756CA] dark:hover:border-[#7AA2FF] bg-[#F4F4F6]/80 dark:bg-[#111015] p-5 sm:p-6 text-center transition-colors flex flex-col items-center justify-center gap-2"
         >
           <Upload className="w-6 h-6 text-[#2756CA] dark:text-[#7AA2FF]" />
-          <p className="text-xs sm:text-sm font-medium text-[#18171C] dark:text-[#F4F4F6]">
+          <span className="block text-xs sm:text-sm font-medium text-[#18171C] dark:text-[#F4F4F6]">
             Toque para carregar um ou mais PDFs das cartas
-          </p>
-          <p className="text-xs text-[#18171C]/60 dark:text-[#F4F4F6]/60">
+          </span>
+          <span className="block text-xs text-[#18171C]/60 dark:text-[#F4F4F6]/60">
             As cartas serão exibidas diretamente em PDF Original.
-          </p>
+          </span>
         </button>
       ) : (
         <div className="rounded-2xl border border-[#18171C]/10 dark:border-white/[0.08] bg-[#F4F4F6] dark:bg-[#111015] overflow-hidden">
@@ -348,22 +368,31 @@ export default function CongregationLettersCard() {
                 {activeLetter.title}
               </p>
               <p className="text-xs text-[#18171C]/60 dark:text-[#F4F4F6]/60 font-display tabular-nums">
-                {letters.length > 1
-                  ? `PDF ${safeIndex + 1} de ${letters.length} · `
-                  : ''}
-                {activeLetter.pageCount}{' '}
-                {activeLetter.pageCount === 1 ? 'página' : 'páginas'}
+                {`${safeIndex + 1} de ${letters.length}`}
               </p>
             </div>
 
-            {hasNextPdf && (
+            {hasMultiplePdfs && (
               <button
                 type="button"
-                onClick={handleNextPdf}
-                className="min-h-[42px] px-4 py-2 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                onClick={handleNextOrRestartPdf}
+                className={`min-h-[42px] px-4 py-2 rounded-xl text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                  isLastPdf
+                    ? 'bg-[#244437] hover:bg-[#1D372C]'
+                    : 'bg-[#2756CA] hover:bg-[#1E46AD]'
+                }`}
               >
-                <span>Próximo PDF</span>
-                <ArrowRight className="w-4 h-4 shrink-0" />
+                {isLastPdf ? (
+                  <>
+                    <RotateCcw className="w-4 h-4 shrink-0" />
+                    <span>Voltar ao início</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Próximo PDF</span>
+                    <ArrowRight className="w-4 h-4 shrink-0" />
+                  </>
+                )}
               </button>
             )}
           </div>

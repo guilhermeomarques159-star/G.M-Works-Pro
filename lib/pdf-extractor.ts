@@ -16,15 +16,18 @@ interface VisualRow {
   items: PositionedTextItem[];
 }
 
-export async function loadPdfDocumentFromBytes(data: ArrayBuffer) {
+export async function createPdfLoadingTask(data: ArrayBuffer) {
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
   pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
 
-  const loadingTask = pdfjs.getDocument({
+  return pdfjs.getDocument({
     data: new Uint8Array(data.slice(0)),
     useSystemFonts: true,
   });
+}
 
+export async function loadPdfDocumentFromBytes(data: ArrayBuffer) {
+  const loadingTask = await createPdfLoadingTask(data);
   return loadingTask.promise;
 }
 
@@ -36,77 +39,86 @@ export async function extractPagesFromPdf(
   file: File
 ): Promise<PdfTextExtractionResult> {
   const arrayBuffer = await file.arrayBuffer();
-  const pdf = await loadPdfDocumentFromBytes(arrayBuffer);
-  const pages: string[] = [];
+  const loadingTask = await createPdfLoadingTask(arrayBuffer);
 
-  for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
-    const page = await pdf.getPage(pageNum);
-    const content = await page.getTextContent();
+  try {
+    const pdf = await loadingTask.promise;
+    const pages: string[] = [];
 
-    const rows: VisualRow[] = [];
-    const yTolerance = 3.5;
+    for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+      const page = await pdf.getPage(pageNum);
+      const content = await page.getTextContent();
 
-    for (const rawItem of content.items) {
-      if (!('str' in rawItem)) continue;
-      const str = rawItem.str;
-      if (!str || !str.trim()) continue;
+      const rows: VisualRow[] = [];
+      const yTolerance = 3.5;
 
-      const transform = Array.isArray(rawItem.transform)
-        ? rawItem.transform
-        : [1, 0, 0, 1, 0, 0];
-      const x = Number(transform[4]) || 0;
-      const y = Number(transform[5]) || 0;
-      const width = Number(rawItem.width) || 0;
+      for (const rawItem of content.items) {
+        if (!('str' in rawItem)) continue;
+        const str = rawItem.str;
+        if (!str || !str.trim()) continue;
 
-      let targetRow = rows.find((r) => Math.abs(r.y - y) <= yTolerance);
-      if (!targetRow) {
-        targetRow = { y, items: [] };
-        rows.push(targetRow);
-      }
+        const transform = Array.isArray(rawItem.transform)
+          ? rawItem.transform
+          : [1, 0, 0, 1, 0, 0];
+        const x = Number(transform[4]) || 0;
+        const y = Number(transform[5]) || 0;
+        const width = Number(rawItem.width) || 0;
 
-      targetRow.items.push({ str, x, y, width });
-    }
-
-    // Ordenar linhas de cima para baixo (no PDF, Y cresce para cima)
-    rows.sort((a, b) => b.y - a.y);
-
-    const pageLines: string[] = [];
-    for (const row of rows) {
-      row.items.sort((a, b) => a.x - b.x);
-
-      let lineText = '';
-      let prevEndX = 0;
-
-      for (let i = 0; i < row.items.length; i++) {
-        const item = row.items[i];
-        const text = item.str;
-        if (i === 0) {
-          lineText = text;
-        } else {
-          const gap = item.x - prevEndX;
-          const needsSpace =
-            gap > 1.5 &&
-            !lineText.endsWith(' ') &&
-            !text.startsWith(' ');
-          lineText += (needsSpace ? ' ' : '') + text;
+        let targetRow = rows.find((r) => Math.abs(r.y - y) <= yTolerance);
+        if (!targetRow) {
+          targetRow = { y, items: [] };
+          rows.push(targetRow);
         }
-        prevEndX = Math.max(prevEndX, item.x + item.width);
+
+        targetRow.items.push({ str, x, y, width });
       }
 
-      const normalized = lineText.replace(/\s+/g, ' ').trim();
-      if (normalized) {
-        pageLines.push(normalized);
+      // Ordenar linhas de cima para baixo (no PDF, Y cresce para cima)
+      rows.sort((a, b) => b.y - a.y);
+
+      const pageLines: string[] = [];
+      for (const row of rows) {
+        row.items.sort((a, b) => a.x - b.x);
+
+        let lineText = '';
+        let prevEndX = 0;
+
+        for (let i = 0; i < row.items.length; i++) {
+          const item = row.items[i];
+          const text = item.str;
+          if (i === 0) {
+            lineText = text;
+          } else {
+            const gap = item.x - prevEndX;
+            const needsSpace =
+              gap > 1.5 &&
+              !lineText.endsWith(' ') &&
+              !text.startsWith(' ');
+            lineText += (needsSpace ? ' ' : '') + text;
+          }
+          prevEndX = Math.max(prevEndX, item.x + item.width);
+        }
+
+        const normalized = lineText.replace(/\s+/g, ' ').trim();
+        if (normalized) {
+          pageLines.push(normalized);
+        }
       }
+
+      pages.push(pageLines.join('\n'));
     }
 
-    pages.push(pageLines.join('\n'));
-  }
+    const pageCount = pdf.numPages;
+    await pdf.cleanup?.();
 
-  return {
-    pages,
-    text: pages.filter(Boolean).join('\n'),
-    pageCount: pdf.numPages,
-  };
+    return {
+      pages,
+      text: pages.filter(Boolean).join('\n'),
+      pageCount,
+    };
+  } finally {
+    await loadingTask.destroy().catch(() => {});
+  }
 }
 
 export async function extractTextFromPdf(

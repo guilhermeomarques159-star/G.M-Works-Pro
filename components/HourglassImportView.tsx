@@ -7,7 +7,6 @@ import {
   Trash2,
   Check,
   AlertCircle,
-  FilePlus2,
   CalendarRange,
   Timer,
   CalendarOff,
@@ -15,7 +14,10 @@ import {
 } from 'lucide-react';
 import { getWeekBlockKey, useMeeting } from './MeetingProvider';
 import { extractTextFromPdf } from '@/lib/pdf-extractor';
-import { parseHourglassPdfText } from '@/lib/hourglass-parser';
+import {
+  parseHourglassPdfText,
+  splitWeekTextAndChairman,
+} from '@/lib/hourglass-parser';
 import {
   doWeekRangesOverlap,
   getWeekBoundsMondayToSunday,
@@ -25,13 +27,13 @@ import { ExtractedMeetingBlock, MeetingType } from '@/lib/types';
 
 export default function HourglassImportView() {
   const {
-    resetToBlankMeeting,
     selectMeeting,
     savedWeeks,
     selectedWeekKey,
     saveExtractedWeeks,
     selectSavedWeek,
     deleteSavedWeek,
+    deleteAllSavedWeeks,
     hydrated,
     nowMs,
   } = useMeeting();
@@ -49,6 +51,8 @@ export default function HourglassImportView() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
   const [lastExtractedCount, setLastExtractedCount] = useState<number>(0);
+  const [lastAppliedMeetingType, setLastAppliedMeetingType] =
+    useState<MeetingType>('midweek');
 
   const runLocalPdfExtraction = async (fileToProcess: File) => {
     setErrorMsg(null);
@@ -66,6 +70,9 @@ export default function HourglassImportView() {
       }
 
       const appliedBlock = saveExtractedWeeks(blocks);
+      if (appliedBlock) {
+        setLastAppliedMeetingType(appliedBlock.meetingType);
+      }
       setLastExtractedCount(blocks.length);
 
       const noTimedCount = blocks.filter((b) => b.noTimedParts).length;
@@ -93,6 +100,7 @@ export default function HourglassImportView() {
     setErrorMsg(null);
     setInfoMsg(null);
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
 
     const isPdf =
@@ -122,41 +130,34 @@ export default function HourglassImportView() {
     selectMeeting(block.meetingType);
   };
 
-  const handleStartFromScratch = (type: MeetingType) => {
-    resetToBlankMeeting(type);
-    selectMeeting(type);
+  const handleDeleteSavedWeek = (weekKey: string) => {
+    const isLast = savedWeeks.length <= 1;
+    deleteSavedWeek(weekKey);
+    if (isLast) {
+      setSelectedFile(null);
+      setInfoMsg(null);
+      setErrorMsg(null);
+      setLastExtractedCount(0);
+    }
+  };
+
+  const handleDeleteAllSavedWeeks = () => {
+    deleteAllSavedWeeks();
+    setSelectedFile(null);
+    setInfoMsg(null);
+    setErrorMsg(null);
+    setLastExtractedCount(0);
   };
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <h2 className="font-display text-lg sm:text-xl font-bold text-[#18171C] dark:text-[#F4F4F6] tracking-tight">
-            Enviar PDF do Hourglass
-          </h2>
-          <p className="text-xs sm:text-sm text-[#18171C]/65 dark:text-[#F4F4F6]/65 mt-1">
-            Leitura 100% local e offline. Todas as semanas ficam gravadas no aparelho.
-          </p>
-        </div>
-
-        <div className="w-full lg:w-auto grid grid-cols-1 sm:grid-cols-2 lg:flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => handleStartFromScratch('midweek')}
-            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white hover:bg-[#F4F4F6] dark:bg-[#18171C] dark:hover:bg-[#222129] border border-[#18171C]/10 dark:border-white/[0.08] text-[#18171C] dark:text-[#F4F4F6] text-xs font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
-          >
-            <FilePlus2 className="w-4 h-4 text-[#2756CA] dark:text-[#7AA2FF] shrink-0" />
-            <span>Criar Meio de Semana do Zero</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => handleStartFromScratch('weekend')}
-            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white hover:bg-[#F4F4F6] dark:bg-[#18171C] dark:hover:bg-[#222129] border border-[#18171C]/10 dark:border-white/[0.08] text-[#18171C] dark:text-[#F4F4F6] text-xs font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
-          >
-            <FilePlus2 className="w-4 h-4 text-[#244437] dark:text-[#5EC498] shrink-0" />
-            <span>Criar Fim de Semana do Zero</span>
-          </button>
-        </div>
+      <div>
+        <h2 className="font-display text-lg sm:text-xl font-bold text-[#18171C] dark:text-[#F4F4F6] tracking-tight">
+          Enviar PDF do Hourglass
+        </h2>
+        <p className="text-xs sm:text-sm text-[#18171C]/65 dark:text-[#F4F4F6]/65 mt-1">
+          Leitura 100% local e offline. Todas as semanas ficam gravadas no aparelho.
+        </p>
       </div>
 
       {/* Semana Atual (Segunda a Domingo) */}
@@ -223,7 +224,7 @@ export default function HourglassImportView() {
             </div>
             <button
               type="button"
-              onClick={() => selectMeeting('midweek')}
+              onClick={() => selectMeeting(lastAppliedMeetingType)}
               className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[#244437] hover:bg-[#1D372C] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <Timer className="w-3.5 h-3.5" />
@@ -268,6 +269,15 @@ export default function HourglassImportView() {
                 Armazenadas localmente no aparelho. Toque em qualquer semana para abrir no cronômetro.
               </p>
             </div>
+
+            <button
+              type="button"
+              onClick={handleDeleteAllSavedWeeks}
+              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap self-start sm:self-auto shrink-0"
+            >
+              <Trash2 className="w-3.5 h-3.5 shrink-0" />
+              <span>Excluir todas</span>
+            </button>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -316,19 +326,34 @@ export default function HourglassImportView() {
 
                       <button
                         type="button"
-                        onClick={() => deleteSavedWeek(key)}
-                        aria-label={`Remover semana ${week.dateLabel}`}
+                        onClick={() => handleDeleteSavedWeek(key)}
+                        aria-label={`Remover semana ${week.datePart || week.dateLabel.split('|')[0]?.trim()}`}
                         className="p-1.5 rounded-lg text-[#18171C]/45 dark:text-[#F4F4F6]/45 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10 transition-colors shrink-0"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
 
-                    <p className="text-sm font-semibold text-[#2756CA] dark:text-[#7AA2FF] truncate font-display">
-                      {week.weekText ||
+                    {(() => {
+                      const rawWeek =
+                        week.weekText ||
                         week.dateLabel.split('|').slice(1).join('|').trim() ||
-                        week.dateLabel}
-                    </p>
+                        week.dateLabel;
+                      const { weekText, chairmanName } =
+                        splitWeekTextAndChairman(rawWeek, week.chairmanName);
+                      return (
+                        <div className="space-y-0.5">
+                          <p className="text-sm font-semibold text-[#2756CA] dark:text-[#7AA2FF] truncate font-display">
+                            {weekText}
+                          </p>
+                          {chairmanName && (
+                            <p className="text-xs font-medium text-[#18171C]/75 dark:text-[#F4F4F6]/75 truncate font-display">
+                              {chairmanName}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })()}
 
                     {week.noTimedParts ? (
                       <div className="inline-flex items-center gap-1.5 text-xs text-[#765528] dark:text-[#D4A359] font-medium pt-0.5">

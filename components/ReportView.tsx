@@ -14,6 +14,7 @@ import {
 import { useMeeting } from './MeetingProvider';
 import { formatCountdown, formatElapsedForward } from '@/lib/timer-utils';
 import { exportAllReportsToPdf, exportReportToPdf } from '@/lib/pdf-report';
+import { formatCleanMeetingHeader } from '@/lib/hourglass-parser';
 import { CompletedMeetingReport } from '@/lib/types';
 
 export default function ReportView() {
@@ -25,6 +26,7 @@ export default function ReportView() {
     clearMeetingForNextWeek,
     deleteReport,
     endWholeMeeting,
+    hydrated,
   } = useMeeting();
 
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -43,7 +45,7 @@ export default function ReportView() {
         : null;
     const lines = [
       `*G.M Works Pro — Resumo da Reunião*`,
-      `${typeLabel} (${rep.dateLabel})`,
+      `${typeLabel} (${formatCleanMeetingHeader(rep.dateLabel).headerText})`,
       ...(scheduleLine ? [scheduleLine] : []),
       `Duração Total da Reunião (Cronômetro Geral): ${formatElapsedForward(rep.totalMeetingClockSeconds ?? rep.totalActualSeconds, true)}`,
       `Soma das Partes — Previsto: ${formatCountdown(rep.totalPlannedSeconds)} | Real: ${formatCountdown(rep.totalActualSeconds)} (${diffPrefix}${formatCountdown(totalDiff)})`,
@@ -141,7 +143,7 @@ export default function ReportView() {
       {activeMeetingType && visibleParts.length > 0 && reports.length === 0 && (
         <div className="p-5 rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none space-y-2">
           <p className="text-sm font-medium text-[#18171C] dark:text-[#F4F4F6]">
-            Reunião atual ({meetings[activeMeetingType].dateLabel}) em andamento
+            Reunião atual ({formatCleanMeetingHeader(meetings[activeMeetingType].dateLabel, meetings[activeMeetingType].chairmanName).headerText}) em andamento
           </p>
           <p className="text-xs text-[#18171C]/65 dark:text-[#F4F4F6]/65">
             Ao acionar &ldquo;Fim&rdquo; na barra inferior ou clicar em &ldquo;Gerar Relatório da Reunião Atual&rdquo;, o resumo completo aparecerá aqui.
@@ -177,7 +179,7 @@ export default function ReportView() {
                           : 'Reunião do Fim de Semana'}
                       </span>
                       <span>·</span>
-                      <span>{rep.dateLabel}</span>
+                      <span>{formatCleanMeetingHeader(rep.dateLabel).headerText}</span>
                       {(rep.meetingDay || rep.meetingStartTime) && (
                         <>
                           <span>·</span>
@@ -193,7 +195,9 @@ export default function ReportView() {
                       )}
                       <span>·</span>
                       <span className="font-mono tabular-nums">
-                        {new Date(rep.completedAt).toLocaleDateString('pt-BR')}
+                        {hydrated
+                          ? new Date(rep.completedAt).toLocaleDateString('pt-BR')
+                          : '--/--/----'}
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-4 pt-1">

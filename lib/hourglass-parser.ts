@@ -24,19 +24,102 @@ const MONTH_MAP: Record<string, number> = {
 };
 
 const WEEK_HEADER_REGEX =
-  /^(\d{1,2}\s+de\s+[a-zçãõéíóú]+\s+de\s+\d{4})\s*\|\s*(.+)$/i;
+  /^(\d{1,2}(?:º|°)?\s+de\s+[a-zçãõéíóú]+\s+de\s+\d{4})\s*\|\s*(.+)$/i;
+
+const DATE_ONLY_HEADER_REGEX =
+  /^(\d{1,2}(?:º|°)?\s+de\s+[a-zçãõéíóú]+\s+de\s+\d{4})$/i;
 
 const NUMBERED_PART_REGEX =
-  /^(\d+)\.\s+(.+?)\s*\((\d+)\s*min\.?\)\s*(.+)$/i;
+  /^(\d+)\.\s+(.+?)\s*\((\d+)\s*min(?:s|utos?)?\.?\)\s*(.+)$/i;
 
 const NUMBERED_PART_NO_NAME_REGEX =
-  /^(\d+)\.\s+(.+?)\s*\((\d+)\s*min\.?\)\s*$/i;
+  /^(\d+)\.\s+(.+?)\s*\((\d+)\s*min(?:s|utos?)?\.?\)\s*$/i;
 
 const CIRCUIT_OVERSEER_REGEX =
   /Tema do discurso de serviço do superintendente de circuito(?:\s*\(meio de semana\))?/i;
 
 const ASSEMBLY_OR_CONGRESS_REGEX =
   /(assembleia\s+de\s+circuito|congresso)/i;
+
+const INLINE_CHAIRMAN_REGEX =
+  /(?:^|\s)Presidente(?:\s+da\s+reuni[aã]o)?(?:\s*[:\-–]\s*|\s+)(.+)$/i;
+
+const LINE_CHAIRMAN_REGEX =
+  /^Presidente(?:\s+da\s+reuni[aã]o)?(?:\s*[:\-–]\s*|\s+)(.+)$/i;
+
+export function cleanChairmanName(raw?: string): string | undefined {
+  if (!raw) return undefined;
+  const cleaned = raw
+    .replace(/^\s*Presidente(?:\s+da\s+reuni[aã]o)?\s*[:\-–]?\s*/i, '')
+    .replace(/\s+(?:Canto|Cântico|Oração)\b.*$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return cleaned || undefined;
+}
+
+export function splitWeekTextAndChairman(
+  rawWeekText?: string,
+  explicitChairman?: string
+): { weekText: string; chairmanName?: string } {
+  const base = (rawWeekText ?? '').replace(/\s+/g, ' ').trim();
+  let weekText = base;
+  let chairmanName = cleanChairmanName(explicitChairman);
+
+  const inlineMatch = base.match(INLINE_CHAIRMAN_REGEX);
+  if (inlineMatch) {
+    weekText = base.slice(0, inlineMatch.index ?? 0).trim();
+    if (!chairmanName) {
+      chairmanName = cleanChairmanName(inlineMatch[1]);
+    }
+  }
+
+  return { weekText, chairmanName };
+}
+
+export function formatCleanMeetingHeader(
+  rawDateLabel?: string,
+  explicitChairman?: string
+): {
+  headerText: string;
+  datePart?: string;
+  weekText: string;
+  chairmanName?: string;
+} {
+  const trimmed = (rawDateLabel ?? '').replace(/\s+/g, ' ').trim();
+  if (!trimmed) {
+    return {
+      headerText: '',
+      weekText: '',
+      chairmanName: cleanChairmanName(explicitChairman),
+    };
+  }
+
+  const pipeParts = trimmed.split(/\s*\|\s*/);
+  if (pipeParts.length >= 2) {
+    const datePart = pipeParts[0];
+    const { weekText, chairmanName } = splitWeekTextAndChairman(
+      pipeParts.slice(1).join(' | '),
+      explicitChairman
+    );
+    const cleanWeekText = weekText || pipeParts.slice(1).join(' | ');
+    return {
+      headerText: `${datePart} | ${cleanWeekText}`,
+      datePart,
+      weekText: cleanWeekText,
+      chairmanName,
+    };
+  }
+
+  const { weekText, chairmanName } = splitWeekTextAndChairman(
+    trimmed,
+    explicitChairman
+  );
+  return {
+    headerText: weekText || trimmed,
+    weekText: weekText || trimmed,
+    chairmanName,
+  };
+}
 
 function parsePortugueseDateToISO(dateStr: string): {
   iso: string;
@@ -45,7 +128,7 @@ function parsePortugueseDateToISO(dateStr: string): {
 } | null {
   const match = dateStr
     .trim()
-    .match(/^(\d{1,2})\s+de\s+([a-zçãõéíóú]+)\s+de\s+(\d{4})$/i);
+    .match(/^(\d{1,2})(?:º|°)?\s+de\s+([a-zçãõéíóú]+)\s+de\s+(\d{4})$/i);
   if (!match) return null;
 
   const day = parseInt(match[1], 10);
@@ -168,7 +251,17 @@ export function parseHourglassPdfText(rawText: string): ExtractedMeetingBlock[] 
   };
 
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
+    let line = lines[i];
+
+    // Se a data veio isolada em uma linha e o '|' veio na linha seguinte, unir para formar o cabeçalho
+    if (
+      DATE_ONLY_HEADER_REGEX.test(line) &&
+      i + 1 < lines.length &&
+      lines[i + 1].startsWith('|')
+    ) {
+      line = `${line} ${lines[i + 1]}`.replace(/\s+/g, ' ').trim();
+      i++;
+    }
 
     // 1. Início de cada semana: DD de [mês] de AAAA | TEXTO BÍBLICO
     const headerMatch = line.match(WEEK_HEADER_REGEX);
@@ -208,8 +301,17 @@ export function parseHourglassPdfText(rawText: string): ExtractedMeetingBlock[] 
         .filter(Boolean);
 
       const datePart = pipeSegments[0] || headerMatch[1].trim();
-      const weekText = pipeSegments[1] || headerMatch[2].trim();
-      const afterSecondPipe = pipeSegments.slice(2).join(' | ').trim();
+      const rawWeekText = pipeSegments[1] || headerMatch[2].trim();
+      const rawAfterSecondPipe = pipeSegments.slice(2).join(' | ').trim();
+
+      const weekSplit = splitWeekTextAndChairman(rawWeekText);
+      const afterSplit = splitWeekTextAndChairman(
+        rawAfterSecondPipe,
+        weekSplit.chairmanName
+      );
+      const weekText = weekSplit.weekText || rawWeekText;
+      const afterSecondPipe = afterSplit.weekText;
+      const chairmanName = afterSplit.chairmanName;
 
       const parsedDate = parsePortugueseDateToISO(datePart);
 
@@ -238,6 +340,7 @@ export function parseHourglassPdfText(rawText: string): ExtractedMeetingBlock[] 
             : `${datePart} | ${weekText}`,
           datePart,
           weekText,
+          chairmanName,
           meetingDateISO: parsedDate?.iso,
           weekStartISO: parsedDate?.weekStartISO,
           weekEndISO: parsedDate?.weekEndISO,
@@ -251,6 +354,7 @@ export function parseHourglassPdfText(rawText: string): ExtractedMeetingBlock[] 
           dateLabel: `${datePart} | ${weekText}`,
           datePart,
           weekText,
+          chairmanName,
           meetingDateISO: parsedDate?.iso,
           weekStartISO: parsedDate?.weekStartISO,
           weekEndISO: parsedDate?.weekEndISO,
@@ -262,6 +366,15 @@ export function parseHourglassPdfText(rawText: string): ExtractedMeetingBlock[] 
     }
 
     if (!currentWeek) {
+      continue;
+    }
+
+    // Se houver linha separada do Presidente logo abaixo do cabeçalho, extrair apenas o nome
+    const lineChairmanMatch = line.match(LINE_CHAIRMAN_REGEX);
+    if (lineChairmanMatch) {
+      if (!currentWeek.chairmanName) {
+        currentWeek.chairmanName = cleanChairmanName(lineChairmanMatch[1]);
+      }
       continue;
     }
 
