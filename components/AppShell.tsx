@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Image from 'next/image';
 import {
   Timer,
+  Mic,
   Menu,
   X,
   Lock,
@@ -34,7 +35,15 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     setMenuOpen(false);
   };
 
-  const pageTitle = activeSidebarTab === 'presidente' ? 'Presidente' : 'Presidente';
+  const openSpeakersCoordinator = () => {
+    setActiveSidebarTab('coordenador_oradores');
+    setMenuOpen(false);
+  };
+
+  const pageTitle =
+    activeSidebarTab === 'coordenador_oradores'
+      ? 'Coordenador de Oradores'
+      : 'Presidente';
 
   return (
     <div className="h-[100dvh] w-full max-w-full overflow-hidden bg-[#F4F4F6] dark:bg-[#111015] text-[#18171C] dark:text-[#F4F4F6] flex flex-col">
@@ -81,7 +90,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               {/* Palette accent bar: Cobalt -> Bronze -> Forest */}
               <div className="h-[2px] w-full bg-gradient-to-r from-[#2756CA] via-[#765528] to-[#244437] shrink-0" />
 
-              <nav className="flex-1 px-3 py-4 overflow-y-auto">
+              <nav className="flex-1 px-3 py-4 overflow-y-auto space-y-1.5">
                 <button
                   type="button"
                   onClick={openPresidenteTimer}
@@ -93,6 +102,21 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                 >
                   <Timer className="w-5 h-5 shrink-0 text-white" />
                   <span>Presidente</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={openSpeakersCoordinator}
+                  className={`w-full min-h-[48px] px-3.5 py-2.5 rounded-xl flex items-center gap-3 text-sm font-medium transition-colors ${
+                    activeSidebarTab === 'coordenador_oradores'
+                      ? 'bg-[#2756CA] text-white shadow-sm'
+                      : 'text-[#F4F4F6]/75 hover:text-[#F4F4F6] hover:bg-white/[0.07]'
+                  }`}
+                >
+                  <Mic className="w-5 h-5 shrink-0 text-white" />
+                  <span className="text-left leading-snug">
+                    Coordenador de Oradores
+                  </span>
                 </button>
               </nav>
 

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Play,
   Pause,
@@ -18,12 +18,23 @@ import {
   X,
   CalendarOff,
   Music,
+  RefreshCw,
+  KeyRound,
+  WifiOff,
 } from 'lucide-react';
 import { getWeekBlockKey, useMeeting } from './MeetingProvider';
 import { SECTION_ACCENTS, SECTION_LABELS } from '@/lib/meeting-templates';
 import { formatCleanMeetingHeader } from '@/lib/hourglass-parser';
 import SectionIcon from './SectionIcon';
 import CongregationLettersCard from './CongregationLettersCard';
+import HourglassSyncModal from './HourglassSyncModal';
+import {
+  getHourglassSessionStatus,
+  HourglassSessionStatus,
+  HourglassSyncSuccess,
+  syncHourglassWeek,
+} from '@/lib/hourglass-sync-client';
+import { HourglassSyncWeekTarget } from '@/lib/hourglass-sync-parser';
 import {
   formatClockTime,
   formatCountdown,
@@ -393,11 +404,108 @@ export default function ChairmanTimerView() {
     removePart,
     savedWeeks,
     selectedWeekKey,
+    saveExtractedWeeks,
     selectSavedWeek,
     weekSyncNotice,
     dismissWeekSyncNotice,
     nowMs,
   } = useMeeting();
+
+  const [syncWeekTarget, setSyncWeekTarget] =
+    useState<HourglassSyncWeekTarget>('current');
+  const [isHourglassSyncing, setIsHourglassSyncing] = useState(false);
+  const [syncModalOpen, setSyncModalOpen] = useState(false);
+  const [syncModalTab, setSyncModalTab] = useState<'login' | 'capture'>('login');
+  const [hgSessionStatus, setHgSessionStatus] =
+    useState<HourglassSessionStatus>({ connected: false });
+  const [hgFeedback, setHgFeedback] = useState<{
+    type: 'success' | 'error';
+    message: string;
+    canOpenLogin?: boolean;
+    canOpenCapture?: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getHourglassSessionStatus().then((status) => {
+      if (!cancelled) {
+        setHgSessionStatus(status);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const applySyncedSchedule = (result: HourglassSyncSuccess) => {
+    saveExtractedWeeks(result.blocks);
+    selectSavedWeek(getWeekBlockKey(result.selectedBlock));
+    setHgFeedback({
+      type: 'success',
+      message: `Programação atualizada (${result.selectedBlock.datePart || result.selectedBlock.dateLabel}).`,
+    });
+  };
+
+  const handleQuickSyncHourglass = async () => {
+    setHgFeedback(null);
+
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setHgFeedback({
+        type: 'error',
+        message:
+          savedWeeks.length > 0
+            ? 'Sem conexão com a internet. Mantendo a última programação salva em cache offline.'
+            : 'Sem conexão com a internet',
+      });
+      return;
+    }
+
+    if (!hgSessionStatus.connected) {
+      setSyncModalTab('login');
+      setSyncModalOpen(true);
+      return;
+    }
+
+    setIsHourglassSyncing(true);
+    try {
+      const result = await syncHourglassWeek({ weekTarget: syncWeekTarget });
+      if (result.ok) {
+        applySyncedSchedule(result);
+        return;
+      }
+
+      if (result.code === 'SESSION_EXPIRED') {
+        setHgSessionStatus({ connected: false });
+        setHgFeedback({
+          type: 'error',
+          message: 'Sessão expirada, faça login novamente',
+          canOpenLogin: true,
+        });
+        return;
+      }
+
+      if (result.code === 'NETWORK_ERROR') {
+        setHgFeedback({
+          type: 'error',
+          message:
+            savedWeeks.length > 0
+              ? 'Sem conexão com a internet. Mantendo a última programação salva em cache offline.'
+              : 'Sem conexão com a internet',
+        });
+        return;
+      }
+
+      setHgFeedback({
+        type: 'error',
+        message: result.error,
+        canOpenCapture:
+          result.code === 'E2E_ENCRYPTED' ||
+          result.code === 'SCHEDULE_NOT_FOUND',
+      });
+    } finally {
+      setIsHourglassSyncing(false);
+    }
+  };
 
   const [swipedPartId, setSwipedPartId] = useState<string | null>(null);
   const [editingPartId, setEditingPartId] = useState<string | null>(null);
@@ -654,6 +762,135 @@ export default function ChairmanTimerView() {
           </button>
         </div>
       </div>
+
+      {/* Barra de Sincronização Direta com o Hourglass */}
+      <div className="p-3 sm:px-4 rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08]">
+            <button
+              type="button"
+              onClick={() => setSyncWeekTarget('current')}
+              className={`min-h-[34px] px-2.5 sm:px-3 rounded-lg text-xs font-semibold transition-colors ${
+                syncWeekTarget === 'current'
+                  ? 'bg-[#2756CA] text-white'
+                  : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:bg-white/70 dark:hover:bg-white/[0.06]'
+              }`}
+            >
+              Semana Atual
+            </button>
+            <button
+              type="button"
+              onClick={() => setSyncWeekTarget('next')}
+              className={`min-h-[34px] px-2.5 sm:px-3 rounded-lg text-xs font-semibold transition-colors ${
+                syncWeekTarget === 'next'
+                  ? 'bg-[#2756CA] text-white'
+                  : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:bg-white/70 dark:hover:bg-white/[0.06]'
+              }`}
+            >
+              Próxima Semana
+            </button>
+          </div>
+
+          <span className="text-[11px] sm:text-xs text-[#18171C]/60 dark:text-[#F4F4F6]/60 truncate">
+            {hgSessionStatus.connected
+              ? `Hourglass: ${hgSessionStatus.emailHint || 'Conectado'}`
+              : 'Hourglass: Desconectado'}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={isHourglassSyncing}
+            onClick={handleQuickSyncHourglass}
+            className="flex-1 sm:flex-initial min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#244437] hover:bg-[#1D372C] disabled:opacity-55 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+          >
+            <RefreshCw
+              className={`w-4 h-4 shrink-0 ${isHourglassSyncing ? 'animate-spin' : ''}`}
+            />
+            <span>
+              {isHourglassSyncing
+                ? 'Sincronizando...'
+                : 'Sincronizar Semana (Hourglass)'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setSyncModalTab('login');
+              setSyncModalOpen(true);
+            }}
+            title="Configurar conta ou captura E2E do Hourglass"
+            aria-label="Configurar conexão Hourglass"
+            className="min-h-[40px] px-3 rounded-xl bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#111015] dark:hover:bg-[#23222A] border border-[#18171C]/10 dark:border-white/[0.08] text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors relative"
+          >
+            <KeyRound className="w-3.5 h-3.5 text-[#2756CA] dark:text-[#7AA2FF]" />
+            <span>Conectar</span>
+            {hgSessionStatus.connected && (
+              <span className="w-2 h-2 rounded-full bg-[#5EC498]" />
+            )}
+          </button>
+        </div>
+      </div>
+
+      {hgFeedback && (
+        <div
+          className={`p-3.5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
+            hgFeedback.type === 'success'
+              ? 'bg-[#244437]/10 dark:bg-[#244437]/35 border-[#244437]/30 dark:border-[#5EC498]/30'
+              : 'bg-rose-500/10 border-rose-500/30'
+          }`}
+        >
+          <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+            {hgFeedback.type === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 text-[#244437] dark:text-[#5EC498] shrink-0 mt-0.5 sm:mt-0" />
+            ) : hgFeedback.message.includes('internet') ? (
+              <WifiOff className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5 sm:mt-0" />
+            ) : (
+              <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5 sm:mt-0" />
+            )}
+            <p className="text-xs sm:text-sm font-medium text-[#18171C] dark:text-[#F4F4F6] leading-snug">
+              {hgFeedback.message}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
+            {hgFeedback.canOpenLogin && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSyncModalTab('login');
+                  setSyncModalOpen(true);
+                }}
+                className="min-h-[34px] px-3 rounded-lg bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs font-semibold transition-colors"
+              >
+                Fazer Login
+              </button>
+            )}
+            {hgFeedback.canOpenCapture && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSyncModalTab('capture');
+                  setSyncModalOpen(true);
+                }}
+                className="min-h-[34px] px-3 rounded-lg bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs font-semibold transition-colors"
+              >
+                Importar JSON/DOM
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setHgFeedback(null)}
+              aria-label="Fechar aviso de sincronização"
+              className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg text-[#18171C]/60 dark:text-[#F4F4F6]/60 hover:bg-black/5 dark:hover:bg-white/[0.08]"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {weekSyncNotice && weekSyncNotice.status === 'missing' && (
         <div className="p-4 rounded-2xl bg-[#765528]/10 dark:bg-[#765528]/25 border border-[#765528]/35 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1175,6 +1412,20 @@ export default function ChairmanTimerView() {
           </div>
         </div>
       </div>
+      )}
+
+      {syncModalOpen && (
+        <HourglassSyncModal
+          key={`${syncModalTab}-${syncModalOpen ? 'open' : 'closed'}`}
+          isOpen={syncModalOpen}
+          onClose={() => setSyncModalOpen(false)}
+          weekTarget={syncWeekTarget}
+          onChangeWeekTarget={setSyncWeekTarget}
+          sessionStatus={hgSessionStatus}
+          onSessionChanged={setHgSessionStatus}
+          onSyncApplied={applySyncedSchedule}
+          initialTab={syncModalTab}
+        />
       )}
     </div>
   );

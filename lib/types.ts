@@ -9,7 +9,12 @@ export type MeetingSection =
   | 'sentinela'
   | 'encerramento';
 
-export type SidebarTab = 'presidente';
+export type SidebarTab = 'presidente' | 'coordenador_oradores';
+
+export type SpeakersCoordinatorSubTab =
+  | 'oradores_locais'
+  | 'agenda'
+  | 'audio_video';
 
 export type ChairmanSubTab = 'cronometro' | 'configuracoes';
 
@@ -153,4 +158,32 @@ export interface WeekSyncNotice {
   weekRange: string;
   message: string;
   extractionName?: string;
+}
+
+export interface SpeakerTalkTheme {
+  id: string;
+  outlineNumber: string;
+  title: string;
+}
+
+export interface LocalSpeaker {
+  id: string;
+  name: string;
+  phone?: string;
+  themes: SpeakerTalkTheme[];
+}
+
+export type TalkArrangementType = 'incoming' | 'outgoing' | 'local_home';
+
+export interface TalkArrangement {
+  id: string;
+  type: TalkArrangementType;
+  dateISO: string;
+  speakerName: string;
+  congregation: string;
+  outlineNumber: string;
+  themeTitle: string;
+  openingSong?: string;
+  scheduleNote?: string;
+  hasMedia: boolean;
 }

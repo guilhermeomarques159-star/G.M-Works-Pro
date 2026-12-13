@@ -14,12 +14,15 @@ import {
   ChairmanSubTab,
   CompletedMeetingReport,
   ExtractedMeetingBlock,
+  LocalSpeaker,
   MeetingData,
   MeetingPart,
   MeetingType,
   SavedExtraction,
   SettingsSubSection,
   SidebarTab,
+  SpeakersCoordinatorSubTab,
+  TalkArrangement,
   TimerSettings,
   WeekSyncNotice,
 } from '@/lib/types';
@@ -98,6 +101,9 @@ interface PersistedState {
   lastAutoAppliedWeekMondayISO: string | null;
   lastCheckedWeekMondayISO: string | null;
   weekSyncNotice: WeekSyncNotice | null;
+  homeCongregation: string;
+  localSpeakers: LocalSpeaker[];
+  talkArrangements: TalkArrangement[];
 }
 
 interface MeetingContextValue {
@@ -107,6 +113,10 @@ interface MeetingContextValue {
   setChairmanSubTab: (tab: ChairmanSubTab) => void;
   settingsSubSection: SettingsSubSection;
   setSettingsSubSection: (section: SettingsSubSection) => void;
+  speakersSubTab: SpeakersCoordinatorSubTab;
+  setSpeakersSubTab: (tab: SpeakersCoordinatorSubTab) => void;
+  selectedArrangementForAV: string | null;
+  setSelectedArrangementForAV: (arrangementId: string | null) => void;
   showMeetingSelector: boolean;
   setShowMeetingSelector: (show: boolean) => void;
   meetings: MeetingData;
@@ -170,6 +180,20 @@ interface MeetingContextValue {
   deleteSavedExtraction: (extractionId: string) => void;
   weekSyncNotice: WeekSyncNotice | null;
   dismissWeekSyncNotice: () => void;
+  homeCongregation: string;
+  localSpeakers: LocalSpeaker[];
+  addLocalSpeaker: (speaker: Omit<LocalSpeaker, 'id'>) => void;
+  updateLocalSpeaker: (id: string, speaker: Omit<LocalSpeaker, 'id'>) => void;
+  deleteLocalSpeaker: (id: string) => void;
+  talkArrangements: TalkArrangement[];
+  addTalkArrangement: (arrangement: Omit<TalkArrangement, 'id'>) => void;
+  updateTalkArrangement: (id: string, patch: Partial<TalkArrangement>) => void;
+  deleteTalkArrangement: (id: string) => void;
+  importWeekendCoordinatorData: (payload: {
+    homeCongregation?: string;
+    localSpeakers: Omit<LocalSpeaker, 'id'>[];
+    arrangements: Omit<TalkArrangement, 'id'>[];
+  }) => void;
   hydrated: boolean;
   nowMs: number;
 }
@@ -205,6 +229,9 @@ function getInitialState(): PersistedState {
     lastAutoAppliedWeekMondayISO: null,
     lastCheckedWeekMondayISO: null,
     weekSyncNotice: null,
+    homeCongregation: '',
+    localSpeakers: [],
+    talkArrangements: [],
   };
 }
 
@@ -411,6 +438,11 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     useState<ChairmanSubTab>('cronometro');
   const [settingsSubSection, setSettingsSubSection] =
     useState<SettingsSubSection>('preferencias');
+  const [speakersSubTab, setSpeakersSubTab] =
+    useState<SpeakersCoordinatorSubTab>('oradores_locais');
+  const [selectedArrangementForAV, setSelectedArrangementForAV] = useState<
+    string | null
+  >(null);
   const [showMeetingSelector, setShowMeetingSelector] = useState(false);
   const [state, setState] = useState<PersistedState>(getInitialState);
   const [nowMs, setNowMs] = useState<number>(0);
@@ -478,6 +510,16 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
                 parsed.lastAutoAppliedWeekMondayISO ?? null,
               lastCheckedWeekMondayISO: parsed.lastCheckedWeekMondayISO ?? null,
               weekSyncNotice: parsed.weekSyncNotice ?? null,
+              homeCongregation:
+                typeof parsed.homeCongregation === 'string'
+                  ? parsed.homeCongregation
+                  : '',
+              localSpeakers: Array.isArray(parsed.localSpeakers)
+                ? parsed.localSpeakers
+                : [],
+              talkArrangements: Array.isArray(parsed.talkArrangements)
+                ? parsed.talkArrangements
+                : [],
             };
 
             const caughtUp = applyTimerCatchup(merged, now);
@@ -1370,49 +1412,52 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const setPresidentFloatingTimerEnabled = useCallback((enabled: boolean) => {
-    if (enabled) {
-      setState((prev) => ({
+    expiredChimedPartRef.current = null;
+    setState((prev) => {
+      if (enabled) {
+        return {
+          ...prev,
+          settings: {
+            ...prev.settings,
+            autoTimeChairmanParts: true,
+          },
+        };
+      }
+
+      const mType = prev.timer.selectedMeeting;
+      const nextMeetings = mType
+        ? {
+            ...prev.meetings,
+            [mType]: {
+              ...prev.meetings[mType],
+              parts: prev.meetings[mType].parts.map((p) => ({
+                ...p,
+                durationSeconds: p.originalDurationSeconds,
+                actualSeconds: 0,
+                completed: false,
+              })),
+            },
+          }
+        : prev.meetings;
+
+      return {
         ...prev,
+        meetings: nextMeetings,
         settings: {
           ...prev.settings,
-          autoTimeChairmanParts: true,
+          autoTimeChairmanParts: false,
         },
-      }));
-      return;
-    }
-
-    expiredChimedPartRef.current = null;
-    setState((prev) => ({
-      ...prev,
-      settings: {
-        ...prev.settings,
-        autoTimeChairmanParts: false,
-      },
-      meetings: {
-        ...prev.meetings,
-        midweek: {
-          ...prev.meetings.midweek,
-          parts: prev.meetings.midweek.parts.map((p) => ({
-            ...p,
-            durationSeconds: p.originalDurationSeconds,
-            actualSeconds: 0,
-            completed: false,
-          })),
+        timer: {
+          ...prev.timer,
+          activePartIndex: 0,
+          phase: 'idle',
+          meetingElapsedSeconds: 0,
+          lastMeetingTickAt: null,
+          lastPartTickAt: null,
+          meetingStartedAt: null,
         },
-      },
-      timer:
-        prev.timer.selectedMeeting === 'midweek'
-          ? {
-              ...prev.timer,
-              activePartIndex: 0,
-              phase: 'idle',
-              meetingElapsedSeconds: 0,
-              lastMeetingTickAt: null,
-              lastPartTickAt: null,
-              meetingStartedAt: null,
-            }
-          : prev.timer,
-    }));
+      };
+    });
   }, []);
 
   const resetMeetingTimers = useCallback((type: MeetingType) => {
@@ -1766,6 +1811,176 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
+  const addLocalSpeaker = useCallback((speaker: Omit<LocalSpeaker, 'id'>) => {
+    const id = `spk-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    setState((prev) => ({
+      ...prev,
+      localSpeakers: [...prev.localSpeakers, { ...speaker, id }],
+    }));
+  }, []);
+
+  const updateLocalSpeaker = useCallback(
+    (id: string, speaker: Omit<LocalSpeaker, 'id'>) => {
+      setState((prev) => ({
+        ...prev,
+        localSpeakers: prev.localSpeakers.map((s) =>
+          s.id === id ? { ...speaker, id } : s
+        ),
+      }));
+    },
+    []
+  );
+
+  const deleteLocalSpeaker = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      localSpeakers: prev.localSpeakers.filter((s) => s.id !== id),
+    }));
+  }, []);
+
+  const addTalkArrangement = useCallback(
+    (arrangement: Omit<TalkArrangement, 'id'>) => {
+      const id = `arr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      setState((prev) => ({
+        ...prev,
+        talkArrangements: [...prev.talkArrangements, { ...arrangement, id }].sort(
+          (a, b) => a.dateISO.localeCompare(b.dateISO)
+        ),
+      }));
+    },
+    []
+  );
+
+  const updateTalkArrangement = useCallback(
+    (id: string, patch: Partial<TalkArrangement>) => {
+      setState((prev) => ({
+        ...prev,
+        talkArrangements: prev.talkArrangements
+          .map((a) => (a.id === id ? { ...a, ...patch } : a))
+          .sort((a, b) => a.dateISO.localeCompare(b.dateISO)),
+      }));
+    },
+    []
+  );
+
+  const deleteTalkArrangement = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      talkArrangements: prev.talkArrangements.filter((a) => a.id !== id),
+    }));
+  }, []);
+
+  const importWeekendCoordinatorData = useCallback(
+    (payload: {
+      homeCongregation?: string;
+      localSpeakers: Omit<LocalSpeaker, 'id'>[];
+      arrangements: Omit<TalkArrangement, 'id'>[];
+    }) => {
+      const normalizeKey = (val: string) =>
+        val
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .toLowerCase();
+
+      setState((prev) => {
+        const nextSpeakers = prev.localSpeakers.map((s) => ({
+          ...s,
+          themes: s.themes.map((t) => ({ ...t })),
+        }));
+
+        for (const incomingSpk of payload.localSpeakers) {
+          const key = normalizeKey(incomingSpk.name);
+          if (!key) continue;
+          const existingIdx = nextSpeakers.findIndex(
+            (s) => normalizeKey(s.name) === key
+          );
+
+          if (existingIdx < 0) {
+            nextSpeakers.push({
+              ...incomingSpk,
+              id: `spk-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              themes: incomingSpk.themes.map((t) => ({
+                ...t,
+                id:
+                  t.id ||
+                  `thm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              })),
+            });
+          } else {
+            const target = nextSpeakers[existingIdx];
+            for (const incTheme of incomingSpk.themes) {
+              const incNum = incTheme.outlineNumber.trim();
+              const incTitleNorm = normalizeKey(incTheme.title);
+              const existingTheme = target.themes.find(
+                (t) =>
+                  (incNum && t.outlineNumber.trim() === incNum) ||
+                  (incTitleNorm && normalizeKey(t.title) === incTitleNorm)
+              );
+
+              if (!existingTheme) {
+                target.themes.push({
+                  ...incTheme,
+                  id:
+                    incTheme.id ||
+                    `thm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                });
+              } else {
+                if (!existingTheme.outlineNumber && incNum) {
+                  existingTheme.outlineNumber = incNum;
+                }
+                if (!existingTheme.title && incTheme.title.trim()) {
+                  existingTheme.title = incTheme.title.trim();
+                }
+              }
+            }
+          }
+        }
+
+        nextSpeakers.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+
+        const nextArrangements = [...prev.talkArrangements];
+        for (const incArr of payload.arrangements) {
+          const arrKey = `${incArr.dateISO}::${incArr.type}::${normalizeKey(incArr.speakerName)}`;
+          const existingIdx = nextArrangements.findIndex(
+            (a) =>
+              `${a.dateISO}::${a.type}::${normalizeKey(a.speakerName)}` ===
+              arrKey
+          );
+
+          if (existingIdx < 0) {
+            nextArrangements.push({
+              ...incArr,
+              id: `arr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            });
+          } else {
+            const cur = nextArrangements[existingIdx];
+            nextArrangements[existingIdx] = {
+              ...cur,
+              congregation: incArr.congregation || cur.congregation,
+              outlineNumber: incArr.outlineNumber || cur.outlineNumber,
+              themeTitle: incArr.themeTitle || cur.themeTitle,
+              scheduleNote: incArr.scheduleNote ?? cur.scheduleNote,
+            };
+          }
+        }
+
+        nextArrangements.sort((a, b) => a.dateISO.localeCompare(b.dateISO));
+
+        return {
+          ...prev,
+          homeCongregation: payload.homeCongregation?.trim()
+            ? payload.homeCongregation.trim()
+            : prev.homeCongregation,
+          localSpeakers: nextSpeakers,
+          talkArrangements: nextArrangements,
+        };
+      });
+    },
+    []
+  );
+
   const value: MeetingContextValue = {
     activeSidebarTab,
     setActiveSidebarTab,
@@ -1773,6 +1988,10 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     setChairmanSubTab,
     settingsSubSection,
     setSettingsSubSection,
+    speakersSubTab,
+    setSpeakersSubTab,
+    selectedArrangementForAV,
+    setSelectedArrangementForAV,
     showMeetingSelector,
     setShowMeetingSelector,
     meetings: state.meetings,
@@ -1819,6 +2038,16 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     deleteSavedExtraction,
     weekSyncNotice: state.weekSyncNotice,
     dismissWeekSyncNotice,
+    homeCongregation: state.homeCongregation,
+    localSpeakers: state.localSpeakers,
+    addLocalSpeaker,
+    updateLocalSpeaker,
+    deleteLocalSpeaker,
+    talkArrangements: state.talkArrangements,
+    addTalkArrangement,
+    updateTalkArrangement,
+    deleteTalkArrangement,
+    importWeekendCoordinatorData,
     hydrated,
     nowMs,
   };
