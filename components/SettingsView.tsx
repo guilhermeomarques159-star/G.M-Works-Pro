@@ -173,11 +173,11 @@ export default function SettingsView() {
 
             <div className="space-y-3.5">
               {/* Meio de Semana */}
-              <div className="p-3.5 rounded-xl bg-[#F4F4F6]/70 dark:bg-[#111015]/70 border border-[#18171C]/8 dark:border-white/[0.06] space-y-3">
+              <div className="p-3.5 rounded-xl bg-[#F4F4F6]/70 dark:bg-[#111015]/70 border border-[#18171C]/8 dark:border-white/[0.06] space-y-3 overflow-hidden min-w-0">
                 <p className="text-xs font-semibold uppercase tracking-wider text-[#2756CA] dark:text-[#7AA2FF]">
                   Reunião do Meio de Semana
                 </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 gap-3 min-w-0">
                   <div className="space-y-1.5 min-w-0">
                     <label
                       htmlFor="midweek-day"
@@ -191,7 +191,7 @@ export default function SettingsView() {
                       onChange={(e) =>
                         updateSettings({ midweekDay: e.target.value })
                       }
-                      className="w-full min-h-[44px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                      className="block w-full max-w-full min-w-0 box-border min-h-[44px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
                     >
                       <option value="Segunda-feira">Segunda-feira</option>
                       <option value="Terça-feira">Terça-feira</option>
@@ -201,7 +201,7 @@ export default function SettingsView() {
                     </select>
                   </div>
 
-                  <div className="space-y-1.5 min-w-0">
+                  <div className="space-y-1.5 min-w-0 overflow-hidden">
                     <label
                       htmlFor="midweek-start"
                       className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
@@ -215,7 +215,7 @@ export default function SettingsView() {
                       onChange={(e) =>
                         updateSettings({ midweekStartTime: e.target.value })
                       }
-                      className="w-full min-h-[44px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6] font-display tabular-nums"
+                      className="block w-[290px] max-w-full min-w-0 box-border min-h-[44px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6] font-display tabular-nums"
                     />
                   </div>
                 </div>

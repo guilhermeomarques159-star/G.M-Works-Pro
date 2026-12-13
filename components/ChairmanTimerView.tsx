@@ -31,7 +31,93 @@ import {
   formatElapsedForward,
   getSemaphoreStatus,
 } from '@/lib/timer-utils';
-import { MeetingPart, MeetingSection } from '@/lib/types';
+import { parseLocalISODate } from '@/lib/week-utils';
+import {
+  ExtractedMeetingBlock,
+  MeetingPart,
+  MeetingSection,
+} from '@/lib/types';
+
+const SHORT_MONTHS_PT = [
+  'jan',
+  'fev',
+  'mar',
+  'abr',
+  'mai',
+  'jun',
+  'jul',
+  'ago',
+  'set',
+  'out',
+  'nov',
+  'dez',
+];
+
+const MONTH_NAME_TO_SHORT_PT: Record<string, string> = {
+  janeiro: 'jan',
+  fevereiro: 'fev',
+  marco: 'mar',
+  março: 'mar',
+  abril: 'abr',
+  maio: 'mai',
+  junho: 'jun',
+  julho: 'jul',
+  agosto: 'ago',
+  setembro: 'set',
+  outubro: 'out',
+  novembro: 'nov',
+  dezembro: 'dez',
+};
+
+function formatSavedWeekOptionLabel(week: ExtractedMeetingBlock): string {
+  const { datePart, weekText, chairmanName } = formatCleanMeetingHeader(
+    week.dateLabel,
+    week.chairmanName,
+    week.weekText
+  );
+
+  let shortDate = '';
+  if (week.meetingDateISO) {
+    const dt = parseLocalISODate(week.meetingDateISO);
+    if (dt) {
+      const dd = String(dt.getDate()).padStart(2, '0');
+      const mmm = SHORT_MONTHS_PT[dt.getMonth()];
+      shortDate = `${dd}/${mmm}/${dt.getFullYear()}`;
+    }
+  }
+
+  if (!shortDate) {
+    const rawDate = (
+      week.datePart ||
+      datePart ||
+      week.dateLabel.split('|')[0] ||
+      ''
+    ).trim();
+    const match = rawDate.match(
+      /^(\d{1,2})(?:º|°)?\s+de\s+([a-zçãõéíóú]+)\s+de\s+(\d{4})$/i
+    );
+    if (match) {
+      const dd = match[1].padStart(2, '0');
+      const mmm = MONTH_NAME_TO_SHORT_PT[match[2].toLowerCase()];
+      if (mmm) {
+        shortDate = `${dd}/${mmm}/${match[3]}`;
+      }
+    }
+    if (!shortDate) {
+      shortDate = rawDate || weekText || week.dateLabel;
+    }
+  }
+
+  if (chairmanName) {
+    return `${shortDate} | ${chairmanName}`;
+  }
+
+  if (week.noTimedParts) {
+    return `${shortDate} | ${week.specialEventLabel || 'Sem partes cronometradas'}`;
+  }
+
+  return shortDate;
+}
 
 interface SwipeablePartRowProps {
   part: MeetingPart;
@@ -502,7 +588,7 @@ export default function ChairmanTimerView() {
           </span>
         </div>
 
-        <div className="flex items-center gap-2 ml-auto shrink-0">
+        <div className="flex flex-wrap items-center gap-2 ml-auto max-w-full">
           <button
             type="button"
             onClick={() => {
@@ -514,7 +600,7 @@ export default function ChairmanTimerView() {
                   ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
               }, 80);
             }}
-            className="min-h-[42px] px-3.5 py-1.5 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-sm font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+            className="min-h-[42px] px-3 sm:px-3.5 py-1.5 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors max-w-full"
           >
             <FileInput className="w-4 h-4 shrink-0" />
             <span>Enviar PDF</span>
@@ -524,9 +610,9 @@ export default function ChairmanTimerView() {
             type="button"
             onClick={() => resetMeetingTimers(activeMeetingType)}
             title="Zerar todos os cronômetros mantendo os nomes dos designados"
-            className="min-h-[42px] px-3.5 py-1.5 rounded-xl bg-white hover:bg-[#E7E9F0] dark:bg-[#18171C] dark:hover:bg-[#23222A] border border-[#18171C]/10 dark:border-white/[0.08] text-[#18171C] dark:text-[#F4F4F6] text-sm font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+            className="min-h-[42px] px-3 sm:px-3.5 py-1.5 rounded-xl bg-white hover:bg-[#E7E9F0] dark:bg-[#18171C] dark:hover:bg-[#23222A] border border-[#18171C]/10 dark:border-white/[0.08] text-[#18171C] dark:text-[#F4F4F6] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors max-w-full"
           >
-            <RotateCcw className="w-4 h-4 text-[#765528] dark:text-[#D4A359]" />
+            <RotateCcw className="w-4 h-4 text-[#765528] dark:text-[#D4A359] shrink-0" />
             <span translate="no" className="notranslate">
               Reset
             </span>
@@ -585,7 +671,7 @@ export default function ChairmanTimerView() {
         <div className="pb-3.5 border-b border-[#18171C]/10 dark:border-white/[0.07] space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <h3 className="text-xs sm:text-sm font-semibold uppercase tracking-wider text-[#18171C]/55 dark:text-[#F4F4F6]/55">
-              Partes da Reunião
+              Meio de Semana
             </h3>
 
             {savedWeeks.length > 0 && (
@@ -611,13 +697,9 @@ export default function ChairmanTimerView() {
                   )}
                   {savedWeeks.map((w) => {
                     const key = getWeekBlockKey(w);
-                    const { headerText } = formatCleanMeetingHeader(
-                      w.dateLabel,
-                      w.chairmanName
-                    );
                     return (
                       <option key={key} value={key}>
-                        {`${headerText}${w.noTimedParts ? ' (Sem partes cronometradas)' : ''}`}
+                        {formatSavedWeekOptionLabel(w)}
                       </option>
                     );
                   })}
@@ -630,7 +712,8 @@ export default function ChairmanTimerView() {
             const currentMeeting = meetings[activeMeetingType];
             const parsed = formatCleanMeetingHeader(
               currentMeeting.dateLabel,
-              currentMeeting.chairmanName
+              currentMeeting.chairmanName,
+              currentMeeting.weekText
             );
             if (!parsed.headerText) return null;
 
@@ -655,7 +738,12 @@ export default function ChairmanTimerView() {
                 )}
                 {parsed.chairmanName && (
                   <p className="font-display text-base sm:text-lg font-semibold text-[#18171C]/80 dark:text-[#F4F4F6]/80 break-words">
-                    {parsed.chairmanName}
+                    <span className="text-[#18171C]/55 dark:text-[#F4F4F6]/55 font-medium">
+                      Presidente:{' '}
+                    </span>
+                    <span className="font-semibold text-[#18171C] dark:text-[#F4F4F6]">
+                      {parsed.chairmanName}
+                    </span>
                   </p>
                 )}
                 {currentMeeting.openingPrayerAssignee && (
@@ -918,7 +1006,7 @@ export default function ChairmanTimerView() {
               Duração Total
             </span>
             <span
-              className={`font-display font-bold tabular-nums text-base sm:text-2xl leading-none ${
+              className={`font-display font-bold tabular-nums text-sm sm:text-2xl leading-none ${
                 timer.phase === 'idle'
                   ? 'text-[#18171C]/55 dark:text-[#F4F4F6]/55'
                   : 'text-[#244437] dark:text-[#5EC498]'
@@ -929,15 +1017,15 @@ export default function ChairmanTimerView() {
           </div>
 
           {/* Direita: Botões com área mínima 48x48px, espaçamento mínimo 8px, ícones 24x24px e rótulos 11-12px */}
-          <div className="flex items-center justify-end gap-2 flex-1 sm:flex-initial min-w-0">
+          <div className="flex items-center justify-end gap-1.5 sm:gap-2 flex-1 sm:flex-initial min-w-0">
             {timer.phase === 'idle' && (
               <button
                 type="button"
                 onClick={startWholeMeeting}
-                className="flex-1 sm:flex-none min-w-[48px] max-w-[152px] sm:max-w-none sm:min-w-[116px] min-h-[48px] h-[52px] px-3 sm:px-4 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white inline-flex flex-col items-center justify-center gap-0.5 transition-all active:scale-[0.98]"
+                className="flex-1 sm:flex-none min-w-0 max-w-[152px] sm:max-w-none sm:min-w-[116px] min-h-[48px] h-[52px] px-2.5 sm:px-4 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white inline-flex flex-col items-center justify-center gap-0.5 transition-all active:scale-[0.98]"
               >
-                <Play className="w-6 h-6 fill-current shrink-0" />
-                <span className="text-[11px] sm:text-xs font-semibold leading-none whitespace-nowrap">
+                <Play className="w-5 h-5 sm:w-6 sm:h-6 fill-current shrink-0" />
+                <span className="text-[11px] sm:text-xs font-semibold leading-none truncate max-w-full">
                   Começar
                 </span>
               </button>
@@ -948,10 +1036,10 @@ export default function ChairmanTimerView() {
                 <button
                   type="button"
                   onClick={startTargetPart}
-                  className="flex-1 sm:flex-none min-w-[48px] max-w-[132px] sm:max-w-none sm:min-w-[100px] min-h-[48px] h-[52px] px-2.5 sm:px-4 rounded-xl bg-[#244437] hover:bg-[#1D372C] text-white inline-flex flex-col items-center justify-center gap-0.5 transition-all active:scale-[0.98]"
+                  className="flex-1 sm:flex-none min-w-0 max-w-[132px] sm:max-w-none sm:min-w-[100px] min-h-[48px] h-[52px] px-2 sm:px-4 rounded-xl bg-[#244437] hover:bg-[#1D372C] text-white inline-flex flex-col items-center justify-center gap-0.5 transition-all active:scale-[0.98]"
                 >
-                  <Play className="w-6 h-6 fill-current shrink-0" />
-                  <span className="text-[11px] sm:text-xs font-semibold leading-none whitespace-nowrap">
+                  <Play className="w-5 h-5 sm:w-6 sm:h-6 fill-current shrink-0" />
+                  <span className="text-[11px] sm:text-xs font-semibold leading-none truncate max-w-full">
                     Iniciar
                   </span>
                 </button>
@@ -959,10 +1047,10 @@ export default function ChairmanTimerView() {
                 <button
                   type="button"
                   onClick={endWholeMeeting}
-                  className="flex-1 sm:flex-none min-w-[48px] max-w-[132px] sm:max-w-none sm:min-w-[100px] min-h-[48px] h-[52px] px-2.5 sm:px-4 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-700 dark:text-rose-300 inline-flex flex-col items-center justify-center gap-0.5 transition-all active:scale-[0.98]"
+                  className="flex-1 sm:flex-none min-w-0 max-w-[132px] sm:max-w-none sm:min-w-[100px] min-h-[48px] h-[52px] px-2 sm:px-4 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-700 dark:text-rose-300 inline-flex flex-col items-center justify-center gap-0.5 transition-all active:scale-[0.98]"
                 >
-                  <Square className="w-6 h-6 fill-current shrink-0" />
-                  <span className="text-[11px] sm:text-xs font-semibold leading-none whitespace-nowrap">
+                  <Square className="w-5 h-5 sm:w-6 sm:h-6 fill-current shrink-0" />
+                  <span className="text-[11px] sm:text-xs font-semibold leading-none truncate max-w-full">
                     Fim
                   </span>
                 </button>
@@ -976,10 +1064,10 @@ export default function ChairmanTimerView() {
                   <button
                     type="button"
                     onClick={pauseCurrentPart}
-                    className="flex-1 sm:flex-none min-w-[48px] sm:min-w-[88px] min-h-[48px] h-[52px] px-2 sm:px-3.5 rounded-xl bg-[#765528] hover:bg-[#614520] text-white inline-flex flex-col items-center justify-center gap-0.5 transition-all active:scale-[0.98]"
+                    className="flex-1 sm:flex-none min-w-0 sm:min-w-[88px] min-h-[48px] h-[52px] px-1.5 sm:px-3.5 rounded-xl bg-[#765528] hover:bg-[#614520] text-white inline-flex flex-col items-center justify-center gap-0.5 transition-all active:scale-[0.98]"
                   >
-                    <Pause className="w-6 h-6 fill-current shrink-0" />
-                    <span className="text-[11px] sm:text-xs font-semibold leading-none whitespace-nowrap">
+                    <Pause className="w-5 h-5 sm:w-6 sm:h-6 fill-current shrink-0" />
+                    <span className="text-[11px] sm:text-xs font-semibold leading-none truncate max-w-full">
                       Pausar
                     </span>
                   </button>
@@ -987,10 +1075,10 @@ export default function ChairmanTimerView() {
                   <button
                     type="button"
                     onClick={resumeCurrentPart}
-                    className="flex-1 sm:flex-none min-w-[48px] sm:min-w-[88px] min-h-[48px] h-[52px] px-2 sm:px-3.5 rounded-xl bg-[#244437] hover:bg-[#1D372C] text-white inline-flex flex-col items-center justify-center gap-0.5 transition-all active:scale-[0.98]"
+                    className="flex-1 sm:flex-none min-w-0 sm:min-w-[88px] min-h-[48px] h-[52px] px-1.5 sm:px-3.5 rounded-xl bg-[#244437] hover:bg-[#1D372C] text-white inline-flex flex-col items-center justify-center gap-0.5 transition-all active:scale-[0.98]"
                   >
-                    <Play className="w-6 h-6 fill-current shrink-0" />
-                    <span className="text-[11px] sm:text-xs font-semibold leading-none whitespace-nowrap">
+                    <Play className="w-5 h-5 sm:w-6 sm:h-6 fill-current shrink-0" />
+                    <span className="text-[11px] sm:text-xs font-semibold leading-none truncate max-w-full">
                       Retomar
                     </span>
                   </button>
@@ -1000,10 +1088,10 @@ export default function ChairmanTimerView() {
                   type="button"
                   onClick={nextPartAndStart}
                   disabled={timer.activePartIndex >= visibleParts.length - 1}
-                  className="flex-1 sm:flex-none min-w-[48px] sm:min-w-[88px] min-h-[48px] h-[52px] px-2 sm:px-3.5 rounded-xl bg-[#2756CA]/12 hover:bg-[#2756CA]/20 dark:bg-[#2756CA]/25 dark:hover:bg-[#2756CA]/35 disabled:opacity-40 text-[#2756CA] dark:text-[#7AA2FF] inline-flex flex-col items-center justify-center gap-0.5 transition-all active:scale-[0.98]"
+                  className="flex-1 sm:flex-none min-w-0 sm:min-w-[88px] min-h-[48px] h-[52px] px-1.5 sm:px-3.5 rounded-xl bg-[#2756CA]/12 hover:bg-[#2756CA]/20 dark:bg-[#2756CA]/25 dark:hover:bg-[#2756CA]/35 disabled:opacity-40 text-[#2756CA] dark:text-[#7AA2FF] inline-flex flex-col items-center justify-center gap-0.5 transition-all active:scale-[0.98]"
                 >
-                  <SkipForward className="w-6 h-6 shrink-0" />
-                  <span className="text-[11px] sm:text-xs font-semibold leading-none whitespace-nowrap">
+                  <SkipForward className="w-5 h-5 sm:w-6 sm:h-6 shrink-0" />
+                  <span className="text-[11px] sm:text-xs font-semibold leading-none truncate max-w-full">
                     Próximo
                   </span>
                 </button>
@@ -1011,10 +1099,10 @@ export default function ChairmanTimerView() {
                 <button
                   type="button"
                   onClick={endWholeMeeting}
-                  className="flex-1 sm:flex-none min-w-[48px] sm:min-w-[88px] min-h-[48px] h-[52px] px-2 sm:px-3.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-700 dark:text-rose-300 inline-flex flex-col items-center justify-center gap-0.5 transition-all active:scale-[0.98]"
+                  className="flex-1 sm:flex-none min-w-0 sm:min-w-[88px] min-h-[48px] h-[52px] px-1.5 sm:px-3.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-700 dark:text-rose-300 inline-flex flex-col items-center justify-center gap-0.5 transition-all active:scale-[0.98]"
                 >
-                  <Square className="w-6 h-6 fill-current shrink-0" />
-                  <span className="text-[11px] sm:text-xs font-semibold leading-none whitespace-nowrap">
+                  <Square className="w-5 h-5 sm:w-6 sm:h-6 fill-current shrink-0" />
+                  <span className="text-[11px] sm:text-xs font-semibold leading-none truncate max-w-full">
                     Fim
                   </span>
                 </button>

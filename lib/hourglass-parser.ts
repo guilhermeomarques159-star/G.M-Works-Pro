@@ -29,6 +29,18 @@ const WEEK_HEADER_REGEX =
 const DATE_ONLY_HEADER_REGEX =
   /^(\d{1,2}(?:º|°)?\s+de\s+[a-zçãõéíóú]+\s+de\s+\d{4})$/i;
 
+const DATE_WITH_TRAILING_PIPE_REGEX =
+  /^(\d{1,2}(?:º|°)?\s+de\s+[a-zçãõéíóú]+\s+de\s+\d{4})\s*\|\s*$/i;
+
+const CHAPTER_SEQUENCE_REGEX =
+  /^(?:[-–,;]\s*)?\d+(?:\s*(?:[-–,:;]|e|a)\s*\d+)*[,;]?$/i;
+
+const TRAILING_CHAPTER_SEQUENCE_REGEX =
+  /\s+(\d+(?:\s*(?:[-–,;]|e|a)\s*\d+)*)\s*$/i;
+
+const BIBLE_BOOK_AND_CHAPTERS_REGEX =
+  /^(?:[1-3](?:[º°]\.?)?\s+)?[A-Za-zÀ-ÖØ-öø-ÿ]+(?:\s+(?:de|da|do|das|dos)\s+[A-Za-zÀ-ÖØ-öø-ÿ]+)*\s+\d+(?:\s*(?:[-–,:;]|e|a)\s*\d+)*$/i;
+
 const NUMBERED_PART_REGEX =
   /^(\d+)\.\s+(.+?)\s*\((\d+)\s*min(?:s|utos?)?\.?\)\s*(.+)$/i;
 
@@ -42,7 +54,7 @@ const ASSEMBLY_OR_CONGRESS_REGEX =
   /(assembleia\s+de\s+circuito|congresso)/i;
 
 const INLINE_CHAIRMAN_REGEX =
-  /(?:^|\s)Presidente(?:\s+da\s+reuni[aã]o)?(?:\s*[:\-–]\s*|\s+)(.+)$/i;
+  /(?:^|\s|\|)Presidente(?:\s+da\s+reuni[aã]o)?(?:\s*[:\-–]\s*|\s+)(.+)$/i;
 
 const LINE_CHAIRMAN_REGEX =
   /^Presidente(?:\s+da\s+reuni[aã]o)?(?:\s*[:\-–]\s*|\s+)(.+)$/i;
@@ -53,11 +65,75 @@ const PRAYER_KEYWORD_REGEX =
 export function cleanChairmanName(raw?: string): string | undefined {
   if (!raw) return undefined;
   const cleaned = raw
-    .replace(/^\s*Presidente(?:\s+da\s+reuni[aã]o)?\s*[:\-–]?\s*/i, '')
-    .replace(/\s+(?:Canto|Cântico|Oração|Ora[çc][ãa]o)\b.*$/i, '')
+    .replace(/^\s*Presidente(?:\s+da\s+reuni[aã]o)?\s*[:\-–|•·]*\s*/i, '')
+    .replace(
+      /\s*(?:[|•·;/]|\s)\s*(?:Presidente|Canto|C[âa]ntico|Ora[çc][ãa]o|Conselheiro(?:\s+auxiliar)?|Sal[ãa]o|Sala\s+[A-Z0-9]+|Leitor|Dirigente|Coment[áa]rios|Ajudante|Estudante|Anfitri[ãa]o|Indicador|Local|Hor[áa]rio|TESOUROS|FA[ÇC]A|NOSSA)\b.*$/i,
+      ''
+    )
+    .replace(/\s*\/.*$/g, '')
+    .replace(/\s*\([^)]*\)\s*$/g, '')
+    .replace(/\s+\d{1,2}:\d{2}\b.*$/g, '')
+    .replace(/\s+\d+\s*min\.?\b.*$/i, '')
+    .replace(/\s+\d+\.\s+.*$/g, '')
+    .replace(TRAILING_CHAPTER_SEQUENCE_REGEX, '')
+    .replace(/[|•·\-–:;,]+$/g, '')
     .replace(/\s+/g, ' ')
     .trim();
   return cleaned || undefined;
+}
+
+const LOWERCASE_CONNECTORS = new Set(['de', 'da', 'do', 'das', 'dos', 'e']);
+
+function formatBibleBookTitleCase(book: string): string {
+  return book
+    .trim()
+    .split(/\s+/)
+    .map((word, idx) => {
+      if (/^\d+$/.test(word)) return word;
+      const lower = word.toLocaleLowerCase('pt-BR');
+      if (idx > 0 && LOWERCASE_CONNECTORS.has(lower)) {
+        return lower;
+      }
+      return lower.charAt(0).toLocaleUpperCase('pt-BR') + lower.slice(1);
+    })
+    .join(' ');
+}
+
+export function cleanBibleWeekText(raw?: string): string {
+  const base = (raw ?? '')
+    .split('|')[0]
+    .replace(/^\s*(?:Leitura(?:\s+da\s+B[íi]blia)?)\s*[:\-–]\s*/i, '')
+    .replace(
+      /\s*(?:[|•·;/]|\s)\s*(?:Presidente|Canto|C[âa]ntico\s+\d+|Ora[çc][ãa]o|Sal[ãa]o|Sala\s+[A-Z0-9]+|Coment[áa]rios|TESOUROS)\b.*$/i,
+      ''
+    )
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!base) return '';
+
+  const bibleMatch = base.match(
+    /^((?:[1-3](?:[º°]\.?)?\s+)?[A-Za-zÀ-ÖØ-öø-ÿ]+(?:\s+(?:de|da|do|das|dos)\s+[A-Za-zÀ-ÖØ-öø-ÿ]+)*)\s+(\d+(?:\s*(?:[-–,:;]|e|a)\s*\d+)*)/i
+  );
+
+  if (bibleMatch) {
+    const book = formatBibleBookTitleCase(bibleMatch[1]);
+    const chapters = bibleMatch[2]
+      .replace(/\s*([-–:])\s*/g, '$1')
+      .replace(/\s*([,;])\s*/g, '$1 ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return `${book} ${chapters}`;
+  }
+
+  if (
+    !ASSEMBLY_OR_CONGRESS_REGEX.test(base) &&
+    /^(?:[1-3](?:[º°]\.?)?\s+)?[A-ZÁÉÍÓÚÂÊÔÃÕÇ\s]+$/.test(base)
+  ) {
+    return formatBibleBookTitleCase(base);
+  }
+
+  return base;
 }
 
 function cleanPrayerAssignee(raw?: string): string | undefined {
@@ -118,28 +194,101 @@ function extractPrayerFromLine(line: string): {
   };
 }
 
+function extractColumnsFromHeaderLine(text: string): {
+  leftText: string;
+  chairmanName?: string;
+  prayer?: { kind?: 'initial' | 'final'; assignee: string };
+} {
+  const normalized = text.replace(/\s+/g, ' ').trim();
+  if (!normalized) {
+    return { leftText: '' };
+  }
+
+  const chairmanMatch = normalized.match(
+    /(?:^|\s|\|)Presidente(?:\s+da\s+reuni[aã]o)?(?:\s*[:\-–]\s*|\s+)/i
+  );
+  const prayerMatch = normalized.match(PRAYER_KEYWORD_REGEX);
+
+  const indices: number[] = [];
+  if (chairmanMatch && chairmanMatch.index !== undefined) {
+    indices.push(chairmanMatch.index);
+  }
+  if (prayerMatch && prayerMatch.index !== undefined) {
+    indices.push(prayerMatch.index);
+  }
+
+  const splitAt = indices.length > 0 ? Math.min(...indices) : -1;
+  const leftText = (splitAt >= 0 ? normalized.slice(0, splitAt) : normalized)
+    .replace(/\|\s*$/, '')
+    .trim();
+  const rightText = splitAt >= 0 ? normalized.slice(splitAt).trim() : '';
+
+  let chairmanName: string | undefined;
+  if (rightText) {
+    const cMatch = rightText.match(INLINE_CHAIRMAN_REGEX);
+    if (cMatch) {
+      chairmanName = cleanChairmanName(cMatch[1]);
+    }
+  }
+
+  let prayer: { kind?: 'initial' | 'final'; assignee: string } | undefined;
+  if (rightText) {
+    const pInfo = extractPrayerFromLine(rightText);
+    if (pInfo.matchedPrayerKeyword && pInfo.assignee) {
+      prayer = { kind: pInfo.kind, assignee: pInfo.assignee };
+    }
+  }
+
+  return { leftText, chairmanName, prayer };
+}
+
 export function splitWeekTextAndChairman(
   rawWeekText?: string,
   explicitChairman?: string
 ): { weekText: string; chairmanName?: string } {
   const base = (rawWeekText ?? '').replace(/\s+/g, ' ').trim();
-  let weekText = base;
-  let chairmanName = cleanChairmanName(explicitChairman);
+  let weekSource = base;
+  let rawChairman = explicitChairman;
 
   const inlineMatch = base.match(INLINE_CHAIRMAN_REGEX);
   if (inlineMatch) {
-    weekText = base.slice(0, inlineMatch.index ?? 0).trim();
-    if (!chairmanName) {
-      chairmanName = cleanChairmanName(inlineMatch[1]);
+    weekSource = base.slice(0, inlineMatch.index ?? 0).trim();
+    if (!rawChairman) {
+      rawChairman = inlineMatch[1];
     }
   }
 
+  const normalizedWeekForCheck = weekSource.split('|')[0].trim();
+  if (
+    normalizedWeekForCheck &&
+    !/\d/.test(normalizedWeekForCheck) &&
+    !ASSEMBLY_OR_CONGRESS_REGEX.test(normalizedWeekForCheck) &&
+    rawChairman
+  ) {
+    const preStopperChairman = rawChairman
+      .replace(/^\s*Presidente(?:\s+da\s+reuni[aã]o)?\s*[:\-–|•·]*\s*/i, '')
+      .replace(
+        /\s*(?:[|•·;/]|\s)\s*(?:Presidente|Canto|C[âa]ntico|Ora[çc][ãa]o|Conselheiro(?:\s+auxiliar)?|Sal[ãa]o|Sala\s+[A-Z0-9]+|Leitor|Dirigente|Coment[áa]rios|Ajudante|Estudante|Anfitri[ãa]o|Indicador|Local|Hor[áa]rio|TESOUROS|FA[ÇC]A|NOSSA)\b.*$/i,
+        ''
+      )
+      .trim();
+    const chapterRescue = preStopperChairman.match(
+      TRAILING_CHAPTER_SEQUENCE_REGEX
+    );
+    if (chapterRescue) {
+      weekSource = `${normalizedWeekForCheck} ${chapterRescue[1]}`;
+    }
+  }
+
+  const chairmanName = cleanChairmanName(rawChairman);
+  const weekText = cleanBibleWeekText(weekSource);
   return { weekText, chairmanName };
 }
 
 export function formatCleanMeetingHeader(
   rawDateLabel?: string,
-  explicitChairman?: string
+  explicitChairman?: string,
+  explicitWeekText?: string
 ): {
   headerText: string;
   datePart?: string;
@@ -147,10 +296,14 @@ export function formatCleanMeetingHeader(
   chairmanName?: string;
 } {
   const trimmed = (rawDateLabel ?? '').replace(/\s+/g, ' ').trim();
+  const explicitWeekClean = explicitWeekText
+    ? splitWeekTextAndChairman(explicitWeekText, explicitChairman).weekText
+    : '';
+
   if (!trimmed) {
     return {
-      headerText: '',
-      weekText: '',
+      headerText: explicitWeekClean,
+      weekText: explicitWeekClean,
       chairmanName: cleanChairmanName(explicitChairman),
     };
   }
@@ -158,16 +311,46 @@ export function formatCleanMeetingHeader(
   const pipeParts = trimmed.split(/\s*\|\s*/);
   if (pipeParts.length >= 2) {
     const datePart = pipeParts[0];
-    const { weekText, chairmanName } = splitWeekTextAndChairman(
-      pipeParts.slice(1).join(' | '),
+    const combinedRemainder = pipeParts.slice(1).join(' | ');
+    const remainderChairmanSplit = splitWeekTextAndChairman(
+      combinedRemainder,
       explicitChairman
     );
-    const cleanWeekText = weekText || pipeParts.slice(1).join(' | ');
+    const firstSegmentSplit = splitWeekTextAndChairman(
+      pipeParts[1],
+      explicitChairman
+    );
+    let cleanWeekText =
+      (/\d/.test(remainderChairmanSplit.weekText) &&
+      !/\d/.test(firstSegmentSplit.weekText)
+        ? remainderChairmanSplit.weekText
+        : firstSegmentSplit.weekText) ||
+      remainderChairmanSplit.weekText ||
+      cleanBibleWeekText(pipeParts[1]);
+
+    if (
+      explicitWeekClean &&
+      (!cleanWeekText ||
+        (!/\d/.test(cleanWeekText) && /\d/.test(explicitWeekClean)))
+    ) {
+      cleanWeekText = explicitWeekClean;
+    }
+
     return {
-      headerText: `${datePart} | ${cleanWeekText}`,
+      headerText: cleanWeekText ? `${datePart} | ${cleanWeekText}` : datePart,
       datePart,
       weekText: cleanWeekText,
-      chairmanName,
+      chairmanName:
+        firstSegmentSplit.chairmanName || remainderChairmanSplit.chairmanName,
+    };
+  }
+
+  if (DATE_ONLY_HEADER_REGEX.test(trimmed) && explicitWeekClean) {
+    return {
+      headerText: `${trimmed} | ${explicitWeekClean}`,
+      datePart: trimmed,
+      weekText: explicitWeekClean,
+      chairmanName: cleanChairmanName(explicitChairman),
     };
   }
 
@@ -175,9 +358,15 @@ export function formatCleanMeetingHeader(
     trimmed,
     explicitChairman
   );
+  const resolvedWeekText =
+    explicitWeekClean &&
+    (!weekText || (!/\d/.test(weekText) && /\d/.test(explicitWeekClean)))
+      ? explicitWeekClean
+      : weekText || trimmed;
+
   return {
-    headerText: weekText || trimmed,
-    weekText: weekText || trimmed,
+    headerText: resolvedWeekText,
+    weekText: resolvedWeekText,
     chairmanName,
   };
 }
@@ -216,7 +405,11 @@ function isLineHeaderStopper(line: string): boolean {
   const trimmed = line.trim();
   if (!trimmed) return true;
   if (WEEK_HEADER_REGEX.test(trimmed)) return true;
-  if (/^(?:Presidente|Canto|Cântico|Oração)\b/i.test(trimmed)) return true;
+  if (DATE_ONLY_HEADER_REGEX.test(trimmed)) return true;
+  if (DATE_WITH_TRAILING_PIPE_REGEX.test(trimmed)) return true;
+  if (/^(?:Presidente|Canto|Cântico|Oração|Coment[áa]rios)\b/i.test(trimmed)) {
+    return true;
+  }
   if (/^\d+\.\s+/.test(trimmed)) return true;
   if (CIRCUIT_OVERSEER_REGEX.test(trimmed)) return true;
   if (
@@ -353,14 +546,35 @@ export function parseHourglassPdfText(rawText: string): ExtractedMeetingBlock[] 
   for (let i = 0; i < lines.length; i++) {
     let line = lines[i];
 
-    // Se a data veio isolada em uma linha e o '|' veio na linha seguinte, unir para formar o cabeçalho
-    if (
-      DATE_ONLY_HEADER_REGEX.test(line) &&
-      i + 1 < lines.length &&
-      lines[i + 1].startsWith('|')
-    ) {
-      line = `${line} ${lines[i + 1]}`.replace(/\s+/g, ' ').trim();
-      i++;
+    // Se a data veio isolada (com ou sem '|' no fim) em uma linha, unir com a continuação do cabeçalho na linha seguinte
+    if (i + 1 < lines.length) {
+      const nextLine = lines[i + 1];
+      const isSectionOrPartStopper =
+        WEEK_HEADER_REGEX.test(nextLine) ||
+        DATE_ONLY_HEADER_REGEX.test(nextLine) ||
+        DATE_WITH_TRAILING_PIPE_REGEX.test(nextLine) ||
+        /^(?:Canto|C[âa]ntico|Ora[çc][ãa]o|Coment[áa]rios)\b/i.test(nextLine) ||
+        /^\d+\.\s+/.test(nextLine) ||
+        CIRCUIT_OVERSEER_REGEX.test(nextLine) ||
+        /^(?:TESOUROS DA PALAVRA DE DEUS|FA[ÇC]A SEU MELHOR NO MINIST[ÉE]RIO|NOSSA VIDA CRIST[ÃA]|DISCURSO P[ÚU]BLICO|ESTUDO DE A SENTINELA)/i.test(
+          nextLine
+        );
+
+      if (
+        DATE_ONLY_HEADER_REGEX.test(line) &&
+        (nextLine.startsWith('|') || !isSectionOrPartStopper)
+      ) {
+        line = nextLine.startsWith('|')
+          ? `${line} ${nextLine}`.replace(/\s+/g, ' ').trim()
+          : `${line} | ${nextLine}`.replace(/\s+/g, ' ').trim();
+        i++;
+      } else if (
+        DATE_WITH_TRAILING_PIPE_REGEX.test(line) &&
+        !isSectionOrPartStopper
+      ) {
+        line = `${line} ${nextLine}`.replace(/\s+/g, ' ').trim();
+        i++;
+      }
     }
 
     // 1. Início de cada semana: DD de [mês] de AAAA | TEXTO BÍBLICO
@@ -369,42 +583,86 @@ export function parseHourglassPdfText(rawText: string): ExtractedMeetingBlock[] 
       flushCurrentWeek();
       currentSection = 'tesouros';
 
-      let fullHeader = line;
+      const datePart = headerMatch[1].trim();
+      const firstLineCols = extractColumnsFromHeaderLine(headerMatch[2]);
 
-      // Concatenar linha seguinte caso a numeração do capítulo ou texto da semana quebre para a linha de baixo
-      // (desde que não comece com Presidente ou Canto, nem outra parte/cabeçalho)
+      const leftParts: string[] = [];
+      if (firstLineCols.leftText) {
+        leftParts.push(firstLineCols.leftText);
+      }
+
+      let headerChairman = firstLineCols.chairmanName;
+      const headerPrayers: Array<{
+        kind?: 'initial' | 'final';
+        assignee: string;
+      }> = [];
+      if (firstLineCols.prayer) {
+        headerPrayers.push(firstLineCols.prayer);
+      }
+
+      // Concatenar linhas seguintes caso o livro, os capítulos (ex: 9-10, 3-5, 7-8) ou segunda barra "|" quebrem para a linha de baixo,
+      // separando antes o bloco da coluna direita (Presidente / Oração) para não misturar capítulos no nome do presidente
       while (i + 1 < lines.length) {
         const nextLine = lines[i + 1];
+
+        if (
+          LINE_CHAIRMAN_REGEX.test(nextLine) &&
+          i + 2 < lines.length &&
+          CHAPTER_SEQUENCE_REGEX.test(lines[i + 2].trim())
+        ) {
+          const midCols = extractColumnsFromHeaderLine(nextLine);
+          if (!headerChairman && midCols.chairmanName) {
+            headerChairman = midCols.chairmanName;
+          }
+          if (midCols.prayer) {
+            headerPrayers.push(midCols.prayer);
+          }
+          i++;
+          continue;
+        }
+
         if (isLineHeaderStopper(nextLine)) {
           break;
         }
-        // Evitar concatenar caso já exista texto e a próxima linha pareça um evento separado ou texto longo não relacionado,
-        // mas concatenar quebras de capítulo (ex: 49-50, 1-2), segunda barra "|" ou continuação de texto bíblico
+
+        const nextCols = extractColumnsFromHeaderLine(nextLine);
+        const nextLeft = nextCols.leftText;
+
         const looksLikeContinuation =
-          nextLine.startsWith('|') ||
-          /^\d+(?:\s*[-–,a]\s*\d+)?$/.test(nextLine) ||
-          /^[A-ZÁÉÍÓÚÂÊÔÃÕÇ0-9\s\-–,;:|()]+$/.test(nextLine) ||
-          ASSEMBLY_OR_CONGRESS_REGEX.test(nextLine);
+          Boolean(nextLeft) &&
+          !/^(?:SAL[ÃA]O|SALA\b|LOCAL\b|HOR[ÁA]RIO\b|AUDIT[ÓO]RIO\b|\d{1,2}:\d{2}\b)/i.test(
+            nextLeft
+          ) &&
+          (nextLeft.startsWith('|') ||
+            CHAPTER_SEQUENCE_REGEX.test(nextLeft) ||
+            BIBLE_BOOK_AND_CHAPTERS_REGEX.test(nextLeft) ||
+            /^[A-ZÁÉÍÓÚÂÊÔÃÕÇ0-9\s\-–,;:|()]+$/.test(nextLeft) ||
+            ASSEMBLY_OR_CONGRESS_REGEX.test(nextLeft));
 
         if (!looksLikeContinuation) {
           break;
         }
 
-        fullHeader = `${fullHeader} ${nextLine}`.replace(/\s+/g, ' ').trim();
+        leftParts.push(nextLeft);
+        if (!headerChairman && nextCols.chairmanName) {
+          headerChairman = nextCols.chairmanName;
+        }
+        if (nextCols.prayer) {
+          headerPrayers.push(nextCols.prayer);
+        }
         i++;
       }
 
-      // Usar o caractere '|' como divisor para separar Dados (Data), Texto da Semana e eventual 3º bloco
-      const pipeSegments = fullHeader
+      const combinedLeft = leftParts.join(' ').replace(/\s+/g, ' ').trim();
+      const leftPipeSegments = combinedLeft
         .split('|')
         .map((s) => s.trim())
         .filter(Boolean);
 
-      const datePart = pipeSegments[0] || headerMatch[1].trim();
-      const rawWeekText = pipeSegments[1] || headerMatch[2].trim();
-      const rawAfterSecondPipe = pipeSegments.slice(2).join(' | ').trim();
+      const rawWeekText = leftPipeSegments[0] || '';
+      const rawAfterSecondPipe = leftPipeSegments.slice(1).join(' | ').trim();
 
-      const weekSplit = splitWeekTextAndChairman(rawWeekText);
+      const weekSplit = splitWeekTextAndChairman(rawWeekText, headerChairman);
       const afterSplit = splitWeekTextAndChairman(
         rawAfterSecondPipe,
         weekSplit.chairmanName
@@ -451,7 +709,7 @@ export function parseHourglassPdfText(rawText: string): ExtractedMeetingBlock[] 
       } else {
         currentWeek = {
           meetingType: 'midweek',
-          dateLabel: `${datePart} | ${weekText}`,
+          dateLabel: weekText ? `${datePart} | ${weekText}` : datePart,
           datePart,
           weekText,
           chairmanName,
@@ -462,9 +720,8 @@ export function parseHourglassPdfText(rawText: string): ExtractedMeetingBlock[] 
           parts: [],
         };
 
-        const headerPrayer = extractPrayerFromLine(fullHeader);
-        if (headerPrayer.matchedPrayerKeyword && headerPrayer.assignee) {
-          recordPrayer(headerPrayer.assignee, headerPrayer.kind, false);
+        for (const hp of headerPrayers) {
+          recordPrayer(hp.assignee, hp.kind, false);
         }
       }
       continue;

@@ -80,12 +80,12 @@ export default function ReportView() {
           </p>
         </div>
 
-        <div className="w-full lg:w-auto grid grid-cols-1 sm:flex sm:flex-wrap items-stretch sm:items-center gap-2 lg:justify-end shrink-0">
+        <div className="w-full lg:w-auto max-w-full flex flex-wrap items-stretch sm:items-center gap-2 lg:justify-end">
           {reports.length > 0 && (
             <button
               type="button"
               onClick={() => exportAllReportsToPdf(reports)}
-              className="min-h-[44px] px-4 py-2 rounded-xl bg-[#2756CA]/15 hover:bg-[#2756CA]/25 border border-[#2756CA]/35 text-[#2756CA] dark:text-[#7AA2FF] text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+              className="w-full sm:w-auto max-w-full min-h-[44px] px-4 py-2 rounded-xl bg-[#2756CA]/15 hover:bg-[#2756CA]/25 border border-[#2756CA]/35 text-[#2756CA] dark:text-[#7AA2FF] text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors text-center"
             >
               <FileDown className="w-4 h-4 shrink-0" />
               <span>Exportar Todos (PDF)</span>
@@ -96,7 +96,7 @@ export default function ReportView() {
             <button
               type="button"
               onClick={endWholeMeeting}
-              className="min-h-[44px] px-4 py-2 rounded-xl bg-[#244437] hover:bg-[#1D372C] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+              className="w-full sm:w-auto max-w-full min-h-[44px] px-4 py-2 rounded-xl bg-[#244437] hover:bg-[#1D372C] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors text-center"
             >
               <Clock className="w-4 h-4 shrink-0" />
               <span>Gerar Relatório da Reunião Atual</span>
@@ -104,21 +104,21 @@ export default function ReportView() {
           )}
 
           {confirmClear ? (
-            <div className="grid grid-cols-2 sm:flex items-center gap-2">
+            <div className="w-full sm:w-auto flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => {
                   clearMeetingForNextWeek('midweek');
                   setConfirmClear(false);
                 }}
-                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold inline-flex items-center justify-center"
+                className="flex-1 sm:flex-initial min-h-[44px] px-3.5 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold inline-flex items-center justify-center text-center"
               >
                 Confirmar Limpeza
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmClear(false)}
-                className="min-h-[44px] px-3 py-2 rounded-xl bg-white dark:bg-[#23222A] border border-[#18171C]/10 dark:border-transparent text-[#18171C] dark:text-[#F4F4F6] text-xs font-medium inline-flex items-center justify-center"
+                className="flex-1 sm:flex-initial min-h-[44px] px-3 py-2 rounded-xl bg-white dark:bg-[#23222A] border border-[#18171C]/10 dark:border-transparent text-[#18171C] dark:text-[#F4F4F6] text-xs font-medium inline-flex items-center justify-center text-center"
               >
                 Cancelar
               </button>
@@ -127,7 +127,7 @@ export default function ReportView() {
             <button
               type="button"
               onClick={() => setConfirmClear(true)}
-              className="min-h-[44px] px-4 py-2 rounded-xl bg-white hover:bg-[#E7E9F0] dark:bg-[#18171C] dark:hover:bg-[#24232B] border border-[#18171C]/10 dark:border-white/[0.08] text-[#18171C] dark:text-[#F4F4F6] text-xs font-medium inline-flex items-center justify-center gap-2 whitespace-nowrap"
+              className="w-full sm:w-auto max-w-full min-h-[44px] px-4 py-2 rounded-xl bg-white hover:bg-[#E7E9F0] dark:bg-[#18171C] dark:hover:bg-[#24232B] border border-[#18171C]/10 dark:border-white/[0.08] text-[#18171C] dark:text-[#F4F4F6] text-xs font-medium inline-flex items-center justify-center gap-2 text-center"
             >
               <RotateCcw className="w-4 h-4 text-[#765528] dark:text-[#D4A359] shrink-0" />
               <span>Limpar Dados para Próxima Semana</span>

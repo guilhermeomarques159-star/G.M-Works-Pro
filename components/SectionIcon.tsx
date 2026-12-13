@@ -3,6 +3,9 @@
 import React from 'react';
 import Image from 'next/image';
 import { MeetingSection } from '@/lib/types';
+import tesourosImg from '@/src/assets/tesouros.jpg';
+import ministerioImg from '@/src/assets/ministerio.jpg';
+import vidaCristaImg from '@/src/assets/vida-crista.jpg';
 
 interface SectionIconProps {
   section: MeetingSection;
@@ -16,15 +19,16 @@ export default function SectionIcon({
   if (section === 'tesouros') {
     return (
       <div
-        className={`${className} overflow-hidden shrink-0 shadow-xs bg-[#007670]`}
+        className={`${className} overflow-hidden shrink-0 shadow-xs bg-[#007670] structural-media-lock`}
       >
         <Image
-          src="/assets/aistudio/Tesouros_da_Palavra_de_Deus_6f7dde2b.jpg"
+          src={tesourosImg}
           alt="Tesouros da Palavra de Deus"
           width={80}
           height={80}
           unoptimized
-          className="w-full h-full object-cover"
+          draggable={false}
+          className="w-full h-full object-cover structural-media-lock"
         />
       </div>
     );
@@ -33,15 +37,16 @@ export default function SectionIcon({
   if (section === 'ministerio') {
     return (
       <div
-        className={`${className} overflow-hidden shrink-0 shadow-xs bg-[#B67C00]`}
+        className={`${className} overflow-hidden shrink-0 shadow-xs bg-[#B67C00] structural-media-lock`}
       >
         <Image
-          src="/assets/aistudio/Fa_a_Seu_Melhor_no_Minist_rio_27ba4d19.jpg"
+          src={ministerioImg}
           alt="Faça Seu Melhor no Ministério"
           width={80}
           height={80}
           unoptimized
-          className="w-full h-full object-cover"
+          draggable={false}
+          className="w-full h-full object-cover structural-media-lock"
         />
       </div>
     );
@@ -50,15 +55,16 @@ export default function SectionIcon({
   if (section === 'vida_crista') {
     return (
       <div
-        className={`${className} overflow-hidden shrink-0 shadow-xs bg-[#961526]`}
+        className={`${className} overflow-hidden shrink-0 shadow-xs bg-[#961526] structural-media-lock`}
       >
         <Image
-          src="/assets/aistudio/Nossa_Vida_Crist__a6cd236a.jpg"
+          src={vidaCristaImg}
           alt="Nossa Vida Cristã"
           width={80}
           height={80}
           unoptimized
-          className="w-full h-full object-cover"
+          draggable={false}
+          className="w-full h-full object-cover structural-media-lock"
         />
       </div>
     );
@@ -67,12 +73,12 @@ export default function SectionIcon({
   if (section === 'discurso_publico') {
     return (
       <div
-        className={`${className} overflow-hidden shrink-0 shadow-xs bg-[#2756CA]`}
+        className={`${className} overflow-hidden shrink-0 shadow-xs bg-[#2756CA] structural-media-lock`}
         aria-hidden="true"
       >
         <svg
           viewBox="0 0 100 100"
-          className="w-full h-full"
+          className="w-full h-full structural-media-lock"
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
         >
@@ -118,12 +124,12 @@ export default function SectionIcon({
   if (section === 'sentinela') {
     return (
       <div
-        className={`${className} overflow-hidden shrink-0 shadow-xs bg-[#244437]`}
+        className={`${className} overflow-hidden shrink-0 shadow-xs bg-[#244437] structural-media-lock`}
         aria-hidden="true"
       >
         <svg
           viewBox="0 0 100 100"
-          className="w-full h-full"
+          className="w-full h-full structural-media-lock"
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
         >

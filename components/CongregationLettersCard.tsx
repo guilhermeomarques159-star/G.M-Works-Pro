@@ -306,19 +306,19 @@ export default function CongregationLettersCard() {
           </div>
         </div>
 
-        <div className="flex items-center flex-wrap gap-2 shrink-0 sm:ml-auto">
+        <div className="flex items-center flex-wrap gap-2 w-full sm:w-auto max-w-full sm:ml-auto">
           {letters.length > 0 && (
             <button
               type="button"
               onClick={handleClearAll}
-              className="min-h-[42px] px-3.5 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+              className="flex-auto sm:flex-initial max-w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
             >
               <Trash2 className="w-4 h-4 shrink-0" />
               <span>Excluir tudo</span>
             </button>
           )}
 
-          <label className="min-h-[42px] px-4 py-2 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors whitespace-nowrap">
+          <label className="flex-auto sm:flex-initial max-w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors">
             <Plus className="w-4 h-4 shrink-0" />
             <span>
               {isLoadingFiles
@@ -362,8 +362,8 @@ export default function CongregationLettersCard() {
         </button>
       ) : (
         <div className="rounded-2xl border border-[#18171C]/10 dark:border-white/[0.08] bg-[#F4F4F6] dark:bg-[#111015] overflow-hidden">
-          <div className="p-3 sm:px-4 bg-white dark:bg-[#18171C] border-b border-[#18171C]/10 dark:border-white/[0.08] flex items-center justify-between gap-3">
-            <div className="min-w-0">
+          <div className="p-3 sm:px-4 bg-white dark:bg-[#18171C] border-b border-[#18171C]/10 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+            <div className="min-w-0 flex-1">
               <p className="font-display text-sm sm:text-base font-bold text-[#18171C] dark:text-[#F4F4F6] truncate">
                 {activeLetter.title}
               </p>
@@ -376,7 +376,7 @@ export default function CongregationLettersCard() {
               <button
                 type="button"
                 onClick={handleNextOrRestartPdf}
-                className={`min-h-[42px] px-4 py-2 rounded-xl text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                className={`min-h-[42px] px-4 py-2 rounded-xl text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors max-w-full ${
                   isLastPdf
                     ? 'bg-[#244437] hover:bg-[#1D372C]'
                     : 'bg-[#2756CA] hover:bg-[#1E46AD]'

@@ -69,6 +69,13 @@
   padding-bottom: calc(96px + max(16px, env(safe-area-inset-bottom, 16px)));
 }
 
+.structural-media-lock {
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+}
+
 @keyframes subtle-overtime-pulse {
   0%, 100% {
     opacity: 1;

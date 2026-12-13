@@ -14,8 +14,8 @@ import {
 import { getWeekBlockKey, useMeeting } from './MeetingProvider';
 import { extractTextFromPdf } from '@/lib/pdf-extractor';
 import {
+  formatCleanMeetingHeader,
   parseHourglassPdfText,
-  splitWeekTextAndChairman,
 } from '@/lib/hourglass-parser';
 import {
   doWeekRangesOverlap,
@@ -317,12 +317,12 @@ export default function HourglassImportView() {
                     </div>
 
                     {(() => {
-                      const rawWeek =
-                        week.weekText ||
-                        week.dateLabel.split('|').slice(1).join('|').trim() ||
-                        week.dateLabel;
                       const { weekText, chairmanName } =
-                        splitWeekTextAndChairman(rawWeek, week.chairmanName);
+                        formatCleanMeetingHeader(
+                          week.dateLabel,
+                          week.chairmanName,
+                          week.weekText
+                        );
                       return (
                         <div className="space-y-0.5">
                           <p className="text-sm font-semibold text-[#2756CA] dark:text-[#7AA2FF] truncate font-display">
