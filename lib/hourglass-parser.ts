@@ -62,6 +62,17 @@ const LINE_CHAIRMAN_REGEX =
 const PRAYER_KEYWORD_REGEX =
   /(?:^|[\s|•·\-–:])(Ora[çc][ãa]o(?:\s+(?:inicial|final|de\s+abertura|de\s+encerramento))?)\b/i;
 
+const SONG_KEYWORD_REGEX =
+  /(?:^|[\s|•·\-–;,)])(?:C[âa]ntico|Canto)(?:\s+(?:inicial|intermedi[áa]rio|final|de\s+abertura|de\s+encerramento))?(?:\s*(?:n[º°.]?\s*)?[:\-–—]?\s*)(\d{1,3})(?=$|[\s:.\-–—|,;()•·/])(?!(?::\d))(.*)$/i;
+
+function hasExplicitPrayerWithSong(text: string): boolean {
+  return (
+    /(?:^|[|•·;/,]\s*|\be\s+)ora[çc][ãa]o\b|ora[çc][ãa]o(?:\s+(?:inicial|final|de\s+abertura|de\s+encerramento))?\s*[:\-–]|ora[çc][ãa]o\s+(?:inicial|final|de\s+abertura|de\s+encerramento)\b/i.test(
+      text
+    ) || /\bOra[çc][ãa]o(?:\s+[A-ZÁÉÍÓÚÂÊÔÃÕÇ]|\s*$)/.test(text)
+  );
+}
+
 export function cleanChairmanName(raw?: string): string | undefined {
   if (!raw) return undefined;
   const cleaned = raw
@@ -194,10 +205,59 @@ function extractPrayerFromLine(line: string): {
   };
 }
 
+function cleanSongTheme(rawRest: string): string {
+  let theme = rawRest
+    .replace(/^\s*[:\-–—|•·.]+\s*/, '')
+    .replace(
+      /\s*(?:[|•·;/,]\s*(?:(?:e|ou)\s+)?(?:Presidente(?:\s+da\s+reuni[aã]o)?|Ora[çc][ãa]o(?:\s+(?:inicial|final|de\s+abertura|de\s+encerramento))?|Coment[áa]rios(?:\s+(?:iniciais|finais))?|Conselheiro(?:\s+auxiliar)?|Sal[ãa]o|Sala\s+[A-Z0-9]+|Local|Hor[áa]rio|TESOUROS|FA[ÇC]A SEU MELHOR|NOSSA VIDA|DISCURSO P[ÚU]BLICO|ESTUDO DE A SENTINELA)\b.*|\s+(?:(?:e|ou)\s+)?(?:Presidente(?:\s+da\s+reuni[aã]o)?|Coment[áa]rios(?:\s+(?:iniciais|finais))?|Conselheiro(?:\s+auxiliar)?|Sal[ãa]o|Sala\s+[A-Z0-9]+|TESOUROS|FA[ÇC]A SEU MELHOR|NOSSA VIDA|DISCURSO P[ÚU]BLICO|ESTUDO DE A SENTINELA)\b.*|\s+e\s+Ora[çc][ãa]o(?:\s+(?:inicial|final|de\s+abertura|de\s+encerramento))?(?:\s*[:\-–.,;(•·/|].*|\s*$|\s+[A-ZÁÉÍÓÚÂÊÔÃÕÇ].*)|\s+Ora[çc][ãa]o(?:\s+(?:inicial|final|de\s+abertura|de\s+encerramento))?\s*[:\-–.,;(•·/|].*|\s+Ora[çc][ãa]o\s+(?:inicial|final|de\s+abertura|de\s+encerramento)\b.*|\(\s*(?:e\s+)?ora[çc][ãa]o\b[^)]*\).*$)/i,
+      ''
+    )
+    .replace(/\s+Ora[çc][ãa]o(?:\s+[A-ZÁÉÍÓÚÂÊÔÃÕÇ].*|\s*$)/, '')
+    .replace(/\s*[|•·]\s*.*$/, '')
+    .replace(/(?<=\S)\s*\(\s*\d+\s*min(?:s|utos?)?\.?\s*\).*$/i, '')
+    .replace(/\s*\(\s*\d+\s*min(?:s|utos?)?\.?\s*\)\s*/gi, ' ')
+    .replace(/\s+\d+\s*min(?:s|utos?)?\.?\s*$/i, '')
+    .replace(/\s+\d{1,2}:\d{2}\s*$/, '')
+    .replace(/^\s*["“](.+?)["”]\s*$/, '$1')
+    .replace(/[\s:;\-–—,|•·]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (/^(?:e|ou)$/i.test(theme)) {
+    theme = '';
+  }
+  return theme;
+}
+
+function extractSongFromLine(line: string): {
+  matchedSong: boolean;
+  songNumber?: string;
+  theme?: string;
+  title?: string;
+} {
+  const match = line.match(SONG_KEYWORD_REGEX);
+  if (!match) {
+    return { matchedSong: false };
+  }
+  const songNumber = String(parseInt(match[1], 10));
+  const theme = cleanSongTheme(match[2] ?? '');
+  const title = theme
+    ? `Cântico ${songNumber}: ${theme}`
+    : `Cântico ${songNumber}`;
+
+  return {
+    matchedSong: true,
+    songNumber,
+    theme,
+    title,
+  };
+}
+
 function extractColumnsFromHeaderLine(text: string): {
   leftText: string;
   chairmanName?: string;
   prayer?: { kind?: 'initial' | 'final'; assignee: string };
+  songTitle?: string;
 } {
   const normalized = text.replace(/\s+/g, ' ').trim();
   if (!normalized) {
@@ -208,6 +268,7 @@ function extractColumnsFromHeaderLine(text: string): {
     /(?:^|\s|\|)Presidente(?:\s+da\s+reuni[aã]o)?(?:\s*[:\-–]\s*|\s+)/i
   );
   const prayerMatch = normalized.match(PRAYER_KEYWORD_REGEX);
+  const songMatch = normalized.match(SONG_KEYWORD_REGEX);
 
   const indices: number[] = [];
   if (chairmanMatch && chairmanMatch.index !== undefined) {
@@ -215,6 +276,9 @@ function extractColumnsFromHeaderLine(text: string): {
   }
   if (prayerMatch && prayerMatch.index !== undefined) {
     indices.push(prayerMatch.index);
+  }
+  if (songMatch && songMatch.index !== undefined) {
+    indices.push(songMatch.index);
   }
 
   const splitAt = indices.length > 0 ? Math.min(...indices) : -1;
@@ -231,15 +295,23 @@ function extractColumnsFromHeaderLine(text: string): {
     }
   }
 
-  let prayer: { kind?: 'initial' | 'final'; assignee: string } | undefined;
+  let songTitle: string | undefined;
   if (rightText) {
+    const songInfo = extractSongFromLine(rightText);
+    if (songInfo.matchedSong && songInfo.title) {
+      songTitle = songInfo.title;
+    }
+  }
+
+  let prayer: { kind?: 'initial' | 'final'; assignee: string } | undefined;
+  if (rightText && (!songTitle || hasExplicitPrayerWithSong(rightText))) {
     const pInfo = extractPrayerFromLine(rightText);
     if (pInfo.matchedPrayerKeyword && pInfo.assignee) {
       prayer = { kind: pInfo.kind, assignee: pInfo.assignee };
     }
   }
 
-  return { leftText, chairmanName, prayer };
+  return { leftText, chairmanName, prayer, songTitle };
 }
 
 export function splitWeekTextAndChairman(
@@ -475,7 +547,8 @@ function inferMidweekSection(
   }
 
   if (partNumber !== undefined) {
-    if (partNumber <= 3) return 'tesouros';
+    if (currentSection === 'vida_crista') return 'vida_crista';
+    if (partNumber <= 3 && currentSection === 'tesouros') return 'tesouros';
     if (partNumber <= 6) return 'ministerio';
     return 'vida_crista';
   }
@@ -596,8 +669,12 @@ export function parseHourglassPdfText(rawText: string): ExtractedMeetingBlock[] 
         kind?: 'initial' | 'final';
         assignee: string;
       }> = [];
+      const headerSongs: string[] = [];
       if (firstLineCols.prayer) {
         headerPrayers.push(firstLineCols.prayer);
+      }
+      if (firstLineCols.songTitle) {
+        headerSongs.push(firstLineCols.songTitle);
       }
 
       // Concatenar linhas seguintes caso o livro, os capítulos (ex: 9-10, 3-5, 7-8) ou segunda barra "|" quebrem para a linha de baixo,
@@ -616,6 +693,9 @@ export function parseHourglassPdfText(rawText: string): ExtractedMeetingBlock[] 
           }
           if (midCols.prayer) {
             headerPrayers.push(midCols.prayer);
+          }
+          if (midCols.songTitle) {
+            headerSongs.push(midCols.songTitle);
           }
           i++;
           continue;
@@ -649,6 +729,9 @@ export function parseHourglassPdfText(rawText: string): ExtractedMeetingBlock[] 
         }
         if (nextCols.prayer) {
           headerPrayers.push(nextCols.prayer);
+        }
+        if (nextCols.songTitle) {
+          headerSongs.push(nextCols.songTitle);
         }
         i++;
       }
@@ -720,6 +803,16 @@ export function parseHourglassPdfText(rawText: string): ExtractedMeetingBlock[] 
           parts: [],
         };
 
+        for (const hs of headerSongs) {
+          currentWeek.parts.push({
+            section: currentSection,
+            title: hs,
+            assignee: '',
+            durationSeconds: 0,
+            isChairmanPart: false,
+            isInfoOnly: true,
+          });
+        }
         for (const hp of headerPrayers) {
           recordPrayer(hp.assignee, hp.kind, false);
         }
@@ -732,19 +825,37 @@ export function parseHourglassPdfText(rawText: string): ExtractedMeetingBlock[] 
     }
 
     // Se houver linha separada do Presidente logo abaixo do cabeçalho, extrair apenas o nome
-    // (e também capturar eventual Oração na mesma linha em layouts de duas colunas)
+    // (e também capturar eventual Cântico ou Oração na mesma linha em layouts de duas colunas)
     const lineChairmanMatch = line.match(LINE_CHAIRMAN_REGEX);
     if (lineChairmanMatch) {
       if (!currentWeek.chairmanName) {
         currentWeek.chairmanName = cleanChairmanName(lineChairmanMatch[1]);
       }
-      const sameLinePrayer = extractPrayerFromLine(line);
-      if (sameLinePrayer.matchedPrayerKeyword && sameLinePrayer.assignee) {
-        recordPrayer(
-          sameLinePrayer.assignee,
-          sameLinePrayer.kind,
-          currentWeek.parts.length > 0
-        );
+      if (!currentWeek.noTimedParts) {
+        const sameLineSong = extractSongFromLine(line);
+        if (sameLineSong.matchedSong && sameLineSong.title) {
+          currentWeek.parts.push({
+            section: currentSection,
+            title: sameLineSong.title,
+            assignee: '',
+            durationSeconds: 0,
+            isChairmanPart: false,
+            isInfoOnly: true,
+          });
+        }
+        if (
+          !sameLineSong.matchedSong ||
+          hasExplicitPrayerWithSong(line)
+        ) {
+          const sameLinePrayer = extractPrayerFromLine(line);
+          if (sameLinePrayer.matchedPrayerKeyword && sameLinePrayer.assignee) {
+            recordPrayer(
+              sameLinePrayer.assignee,
+              sameLinePrayer.kind,
+              currentWeek.parts.some((p) => !p.isInfoOnly)
+            );
+          }
+        }
       }
       continue;
     }
@@ -820,37 +931,78 @@ export function parseHourglassPdfText(rawText: string): ExtractedMeetingBlock[] 
       continue;
     }
 
-    // 4. Orações (de cima para baixo: primeira = Oração Inicial, última = Oração Final)
-    const prayerInfo = extractPrayerFromLine(line);
-    if (prayerInfo.matchedPrayerKeyword) {
-      let prayerAssignee = prayerInfo.assignee;
-      if (!prayerAssignee && i + 1 < lines.length) {
+    // 4. Cânticos informativos contínuos (sem cronômetro, posicionados conforme a seção da semana)
+    const songInfo = extractSongFromLine(line);
+    if (songInfo.matchedSong && songInfo.songNumber) {
+      let songTitle = songInfo.title || `Cântico ${songInfo.songNumber}`;
+      if (
+        !songInfo.theme &&
+        !/ora[çc][ãa]o/i.test(line) &&
+        i + 1 < lines.length
+      ) {
         const nextLine = lines[i + 1];
         if (
           !isLineHeaderStopper(nextLine) &&
-          !/^(?:Coment[áa]rios|Canto|C[âa]ntico|Ora[çc][ãa]o)\b/i.test(nextLine)
+          !/^\d{1,2}:\d{2}\b/.test(nextLine) &&
+          !/^(?:e\s+)?ora[çc][ãa]o\b/i.test(nextLine)
         ) {
-          const candidate = cleanPrayerAssignee(nextLine);
-          if (candidate) {
-            prayerAssignee = candidate;
+          const wrappedTheme = cleanSongTheme(nextLine);
+          if (wrappedTheme) {
+            songTitle = `Cântico ${songInfo.songNumber}: ${wrappedTheme}`;
             i++;
           }
         }
       }
-      if (prayerAssignee) {
-        recordPrayer(
-          prayerAssignee,
-          prayerInfo.kind,
-          currentWeek.parts.length > 0
-        );
+
+      currentWeek.parts.push({
+        section: currentSection,
+        title: songTitle,
+        assignee: '',
+        durationSeconds: 0,
+        isChairmanPart: false,
+        isInfoOnly: true,
+      });
+    }
+
+    // 5. Orações (de cima para baixo: primeira = Oração Inicial, última = Oração Final)
+    const shouldCheckPrayer =
+      !songInfo.matchedSong || hasExplicitPrayerWithSong(line);
+    if (shouldCheckPrayer) {
+      const prayerInfo = extractPrayerFromLine(line);
+      if (prayerInfo.matchedPrayerKeyword) {
+        let prayerAssignee = prayerInfo.assignee;
+        if (!prayerAssignee && i + 1 < lines.length) {
+          const nextLine = lines[i + 1];
+          if (
+            !isLineHeaderStopper(nextLine) &&
+            !/^(?:Coment[áa]rios|Canto|C[âa]ntico|Ora[çc][ãa]o)\b/i.test(
+              nextLine
+            )
+          ) {
+            const candidate = cleanPrayerAssignee(nextLine);
+            if (candidate) {
+              prayerAssignee = candidate;
+              i++;
+            }
+          }
+        }
+        if (prayerAssignee) {
+          recordPrayer(
+            prayerAssignee,
+            prayerInfo.kind,
+            currentWeek.parts.some((p) => !p.isInfoOnly)
+          );
+        }
       }
     }
   }
 
   flushCurrentWeek();
 
-  // Filtrar apenas semanas válidas (que tenham partes OU sejam marcadas explicitamente como Assembleia/Congresso sem partes)
-  return weeks.filter((w) => w.noTimedParts || w.parts.length > 0);
+  // Filtrar apenas semanas válidas (que tenham partes cronometradas OU sejam marcadas explicitamente como Assembleia/Congresso sem partes)
+  return weeks.filter(
+    (w) => w.noTimedParts || w.parts.some((p) => !p.isInfoOnly)
+  );
 }
 
 /**
@@ -900,6 +1052,19 @@ export function parseHourglassClient(rawInput: string): ParsedHourglassResult {
         assistant,
         durationSeconds: Math.max(1, minutes) * 60,
         isChairmanPart: false,
+      });
+      continue;
+    }
+
+    const songInfo = extractSongFromLine(line);
+    if (songInfo.matchedSong && songInfo.title) {
+      parts.push({
+        section: currentSection,
+        title: songInfo.title,
+        assignee: '',
+        durationSeconds: 0,
+        isChairmanPart: false,
+        isInfoOnly: true,
       });
     }
   }

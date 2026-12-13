@@ -34,6 +34,7 @@ export interface MeetingPart {
   completed: boolean;
   isChairmanPart?: boolean;
   isSpecialCircuitOverseer?: boolean;
+  isInfoOnly?: boolean;
 }
 
 export interface TimerSettings {
@@ -112,6 +113,7 @@ export interface ExtractedMeetingPartInput {
   durationSeconds: number;
   isChairmanPart?: boolean;
   isSpecialCircuitOverseer?: boolean;
+  isInfoOnly?: boolean;
 }
 
 export interface ExtractedMeetingBlock {

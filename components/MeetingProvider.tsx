@@ -367,7 +367,7 @@ function applyTimerCatchup(
   const active = filtered[idx];
 
   let updatedMeetings = baseState.meetings;
-  if (partDelta >= 1 && active) {
+  if (partDelta >= 1 && active && !active.isInfoOnly) {
     updatedMeetings = {
       ...baseState.meetings,
       [mType]: {
@@ -587,24 +587,45 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     state.settings.autoTimeChairmanParts,
   ]);
 
-  const safeIndex = Math.min(
-    state.timer.activePartIndex,
-    Math.max(0, visibleParts.length - 1)
-  );
-  const currentPart = visibleParts[safeIndex] ?? null;
+  const resolvedActiveIndex = useMemo(() => {
+    if (visibleParts.length === 0) return 0;
+    const clamped = Math.min(
+      state.timer.activePartIndex,
+      Math.max(0, visibleParts.length - 1)
+    );
+    if (!visibleParts[clamped]?.isInfoOnly) return clamped;
+    const firstTimed = visibleParts.findIndex((p) => !p.isInfoOnly);
+    return firstTimed >= 0 ? firstTimed : clamped;
+  }, [visibleParts, state.timer.activePartIndex]);
+
+  const currentPart =
+    visibleParts[resolvedActiveIndex] &&
+    !visibleParts[resolvedActiveIndex].isInfoOnly
+      ? visibleParts[resolvedActiveIndex]
+      : null;
 
   // Determine which part will start when clicking "Começar parte: ..." in meeting_started phase
   const targetStartPartIndex = useMemo(() => {
     if (visibleParts.length === 0) return 0;
-    if (
-      state.timer.phase === 'meeting_started' &&
-      visibleParts[0]?.section === 'abertura' &&
-      visibleParts.length > 1
-    ) {
-      return 1;
+    if (state.timer.phase === 'meeting_started') {
+      const currentTarget = visibleParts[resolvedActiveIndex];
+      if (
+        !currentTarget ||
+        currentTarget.isInfoOnly ||
+        (resolvedActiveIndex === 0 && currentTarget.section === 'abertura')
+      ) {
+        const firstNonOpeningTimed = visibleParts.findIndex(
+          (p) => !p.isInfoOnly && p.section !== 'abertura'
+        );
+        if (firstNonOpeningTimed >= 0) return firstNonOpeningTimed;
+      }
     }
-    return safeIndex;
-  }, [visibleParts, state.timer.phase, safeIndex]);
+    if (visibleParts[resolvedActiveIndex]?.isInfoOnly) {
+      const firstTimed = visibleParts.findIndex((p) => !p.isInfoOnly);
+      if (firstTimed >= 0) return firstTimed;
+    }
+    return resolvedActiveIndex;
+  }, [visibleParts, state.timer.phase, resolvedActiveIndex]);
 
   const nextPartToStartLabel =
     visibleParts[targetStartPartIndex]?.title ?? 'Parte';
@@ -701,12 +722,18 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     expiredChimedPartRef.current = null;
     const now = Date.now();
     setState((prev) => {
-      if (!prev.timer.selectedMeeting) return prev;
+      const mType = prev.timer.selectedMeeting;
+      if (!mType) return prev;
+      const allParts = prev.meetings[mType].parts;
+      const filtered = prev.settings.autoTimeChairmanParts
+        ? allParts
+        : allParts.filter((p) => !p.isChairmanPart);
+      const firstTimed = filtered.findIndex((p) => !p.isInfoOnly);
       return {
         ...prev,
         timer: {
           ...prev.timer,
-          activePartIndex: 0,
+          activePartIndex: firstTimed >= 0 ? firstTimed : 0,
           phase: 'meeting_started',
           meetingElapsedSeconds: 0,
           lastMeetingTickAt: now,
@@ -717,7 +744,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  // 2. Botão Play ("Começar parte") -> inicia cronômetro da parte selecionada (ou primeira parte de discurso)
+  // 2. Botão Play ("Começar parte") -> inicia cronômetro da parte selecionada (ou primeira parte cronometrada)
   const startTargetPart = useCallback(() => {
     expiredChimedPartRef.current = null;
     const now = Date.now();
@@ -729,18 +756,37 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
         ? allParts
         : allParts.filter((p) => !p.isChairmanPart);
 
-      const startIdx =
-        prev.timer.activePartIndex > 0 && prev.timer.activePartIndex < filtered.length
-          ? prev.timer.activePartIndex
-          : filtered[0]?.section === 'abertura' && filtered.length > 1
-            ? 1
-            : 0;
+      const firstTimedIdx = filtered.findIndex((p) => !p.isInfoOnly);
+      if (firstTimedIdx < 0) return prev;
 
-      // Mark abertura completed if skipped into Discurso
+      const firstNonOpeningTimedIdx = filtered.findIndex(
+        (p) => !p.isInfoOnly && p.section !== 'abertura'
+      );
+
+      const currentAtIdx = filtered[prev.timer.activePartIndex];
+      const hasValidSelectedTimed =
+        Boolean(currentAtIdx) &&
+        !currentAtIdx.isInfoOnly &&
+        !(
+          prev.timer.activePartIndex === 0 &&
+          currentAtIdx.section === 'abertura' &&
+          firstNonOpeningTimedIdx >= 0
+        );
+
+      const startIdx = hasValidSelectedTimed
+        ? prev.timer.activePartIndex
+        : firstNonOpeningTimedIdx >= 0
+          ? firstNonOpeningTimedIdx
+          : firstTimedIdx;
+
+      // Mark abertura completed if skipped into first non-abertura part
+      const openingPart = filtered[0];
       const updatedAll =
-        startIdx === 1 && filtered[0]?.section === 'abertura'
+        openingPart?.section === 'abertura' &&
+        !openingPart.isInfoOnly &&
+        startIdx !== 0
           ? allParts.map((p) =>
-              p.id === filtered[0].id ? { ...p, completed: true } : p
+              p.id === openingPart.id ? { ...p, completed: true } : p
             )
           : allParts;
 
@@ -809,10 +855,15 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
         ? allParts
         : allParts.filter((p) => !p.isChairmanPart);
 
-      const idx = Math.min(
+      const clampedIdx = Math.min(
         prev.timer.activePartIndex,
         Math.max(0, filtered.length - 1)
       );
+      const idx =
+        filtered[clampedIdx] && !filtered[clampedIdx].isInfoOnly
+          ? clampedIdx
+          : filtered.findIndex((p) => !p.isInfoOnly);
+      if (idx < 0) return prev;
       const active = filtered[idx];
       if (!active) return prev;
 
@@ -820,8 +871,11 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
         p.id === active.id ? { ...p, completed: true } : p
       );
 
-      const nextIndex = Math.min(idx + 1, Math.max(0, filtered.length - 1));
-      const hasNext = idx + 1 < filtered.length;
+      const nextTimedOffset = filtered
+        .slice(idx + 1)
+        .findIndex((p) => !p.isInfoOnly);
+      const hasNext = nextTimedOffset >= 0;
+      const nextIndex = hasNext ? idx + 1 + nextTimedOffset : idx;
 
       return {
         ...prev,
@@ -854,16 +908,18 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
         ? allParts
         : allParts.filter((p) => !p.isChairmanPart);
 
-      const finalizedParts = filtered.map((p) => ({
-        id: p.id,
-        section: p.section,
-        title: p.title,
-        assignee: p.assignee,
-        assistant: p.assistant,
-        plannedSeconds: p.originalDurationSeconds,
-        actualSeconds: p.actualSeconds,
-        isChairmanPart: p.isChairmanPart,
-      }));
+      const finalizedParts = filtered
+        .filter((p) => !p.isInfoOnly)
+        .map((p) => ({
+          id: p.id,
+          section: p.section,
+          title: p.title,
+          assignee: p.assignee,
+          assistant: p.assistant,
+          plannedSeconds: p.originalDurationSeconds,
+          actualSeconds: p.actualSeconds,
+          isChairmanPart: p.isChairmanPart,
+        }));
 
       const totalPlannedSeconds = finalizedParts.reduce(
         (s, p) => s + p.plannedSeconds,
@@ -933,7 +989,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
         ? allParts
         : allParts.filter((p) => !p.isChairmanPart);
       const targetIdx = filtered.findIndex((p) => p.id === partId);
-      if (targetIdx < 0) return prev;
+      if (targetIdx < 0 || filtered[targetIdx]?.isInfoOnly) return prev;
 
       const isCurrentlyActive = prev.timer.activePartIndex === targetIdx;
       const isCurrentlyRunning =
@@ -1045,7 +1101,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
         ? allParts
         : allParts.filter((p) => !p.isChairmanPart);
       const targetIdx = filtered.findIndex((p) => p.id === partId);
-      if (targetIdx < 0) return prev;
+      if (targetIdx < 0 || filtered[targetIdx]?.isInfoOnly) return prev;
 
       return {
         ...prev,

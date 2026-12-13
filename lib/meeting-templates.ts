@@ -53,6 +53,7 @@ export function createPart(
     completed: false,
     isChairmanPart: partial.isChairmanPart ?? false,
     isSpecialCircuitOverseer: partial.isSpecialCircuitOverseer ?? false,
+    isInfoOnly: partial.isInfoOnly ?? false,
   };
 }
 

@@ -360,10 +360,18 @@ export default function HourglassImportView() {
                         </span>
                       </div>
                     ) : (
-                      <p className="text-xs text-[#18171C]/65 dark:text-[#F4F4F6]/65 font-mono tabular-nums">
-                        {week.parts.length}{' '}
-                        {week.parts.length === 1 ? 'parte' : 'partes'} cronometradas
-                      </p>
+                      (() => {
+                        const timedPartsCount = week.parts.filter(
+                          (p) => !p.isInfoOnly
+                        ).length;
+                        return (
+                          <p className="text-xs text-[#18171C]/65 dark:text-[#F4F4F6]/65 font-mono tabular-nums">
+                            {timedPartsCount}{' '}
+                            {timedPartsCount === 1 ? 'parte' : 'partes'}{' '}
+                            cronometradas
+                          </p>
+                        );
+                      })()
                     )}
                   </div>
 

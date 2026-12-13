@@ -17,6 +17,7 @@ import {
   Check,
   X,
   CalendarOff,
+  Music,
 } from 'lucide-react';
 import { getWeekBlockKey, useMeeting } from './MeetingProvider';
 import { SECTION_ACCENTS, SECTION_LABELS } from '@/lib/meeting-templates';
@@ -430,6 +431,26 @@ export default function ChairmanTimerView() {
 
   const activeMeetingType = 'midweek' as const;
 
+  const activePartIdx = useMemo(
+    () =>
+      currentPart
+        ? visibleParts.findIndex((p) => p.id === currentPart.id)
+        : -1,
+    [currentPart, visibleParts]
+  );
+
+  const hasTimedParts = useMemo(
+    () => visibleParts.some((p) => !p.isInfoOnly),
+    [visibleParts]
+  );
+
+  const hasNextTimedPart = useMemo(
+    () =>
+      activePartIdx >= 0 &&
+      visibleParts.slice(activePartIdx + 1).some((p) => !p.isInfoOnly),
+    [activePartIdx, visibleParts]
+  );
+
   const groupedParts = useMemo(() => {
     const groups: { section: MeetingSection; items: MeetingPart[] }[] = [];
     for (const part of visibleParts) {
@@ -798,7 +819,23 @@ export default function ChairmanTimerView() {
 
               <div className="divide-y divide-[#18171C]/10 dark:divide-white/[0.06] rounded-xl bg-white dark:bg-[#131217] border border-[#18171C]/10 dark:border-white/[0.07] overflow-hidden">
                 {group.items.map((part) => {
-                  const isActive = currentPart?.id === part.id;
+                  if (part.isInfoOnly) {
+                    return (
+                      <div
+                        key={part.id}
+                        className="px-3.5 sm:px-4 py-2.5 sm:py-3 bg-[#F4F4F6]/65 dark:bg-white/[0.025] flex items-center gap-2.5 sm:gap-3"
+                      >
+                        <Music
+                          className={`w-4 h-4 shrink-0 ${SECTION_ACCENTS[group.section]}`}
+                        />
+                        <p className="font-display text-sm sm:text-[15px] font-semibold text-[#18171C]/85 dark:text-[#F4F4F6]/85 leading-snug break-words">
+                          {part.title}
+                        </p>
+                      </div>
+                    );
+                  }
+
+                  const isActive = !part.isInfoOnly && currentPart?.id === part.id;
                   const isRunningThis =
                     isActive && timer.phase === 'part_running';
                   const isEditing = editingPartId === part.id;
@@ -997,7 +1034,7 @@ export default function ChairmanTimerView() {
       <CongregationLettersCard />
 
       {/* Barra Fixa no Final da Página: altura útil 64px + safe-area-inset-bottom (mín. 16px) */}
-      {!meetings[activeMeetingType].noTimedParts && visibleParts.length > 0 && (
+      {!meetings[activeMeetingType].noTimedParts && hasTimedParts && (
       <div className="fixed bottom-0 left-0 right-0 w-full z-30 bg-white/95 dark:bg-[#18171C]/95 backdrop-blur-md border-t border-[#18171C]/10 dark:border-white/[0.1] pb-safe">
         <div className="mx-auto w-full max-w-6xl h-[64px] px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
           {/* Esquerda: Duração Total da Reunião (só pausa quando acionar Fim) */}
@@ -1087,7 +1124,7 @@ export default function ChairmanTimerView() {
                 <button
                   type="button"
                   onClick={nextPartAndStart}
-                  disabled={timer.activePartIndex >= visibleParts.length - 1}
+                  disabled={!hasNextTimedPart}
                   className="flex-1 sm:flex-none min-w-0 sm:min-w-[88px] min-h-[48px] h-[52px] px-1.5 sm:px-3.5 rounded-xl bg-[#2756CA]/12 hover:bg-[#2756CA]/20 dark:bg-[#2756CA]/25 dark:hover:bg-[#2756CA]/35 disabled:opacity-40 text-[#2756CA] dark:text-[#7AA2FF] inline-flex flex-col items-center justify-center gap-0.5 transition-all active:scale-[0.98]"
                 >
                   <SkipForward className="w-5 h-5 sm:w-6 sm:h-6 shrink-0" />
