@@ -451,9 +451,23 @@ export default function ChairmanTimerView() {
     [activePartIdx, visibleParts]
   );
 
+  const openingSongPart = useMemo(() => {
+    const firstTimedNonOpeningIdx = visibleParts.findIndex(
+      (p) => !p.isInfoOnly && p.section !== 'abertura'
+    );
+    const limit =
+      firstTimedNonOpeningIdx >= 0
+        ? firstTimedNonOpeningIdx
+        : visibleParts.length;
+    return visibleParts.slice(0, limit).find((p) => p.isInfoOnly) ?? null;
+  }, [visibleParts]);
+
   const groupedParts = useMemo(() => {
     const groups: { section: MeetingSection; items: MeetingPart[] }[] = [];
     for (const part of visibleParts) {
+      if (openingSongPart && part.id === openingSongPart.id) {
+        continue;
+      }
       const last = groups[groups.length - 1];
       if (last && last.section === part.section) {
         last.items.push(part);
@@ -462,7 +476,7 @@ export default function ChairmanTimerView() {
       }
     }
     return groups;
-  }, [visibleParts]);
+  }, [visibleParts, openingSongPart]);
 
   const startEditingPart = (part: MeetingPart) => {
     setSwipedPartId(null);
@@ -736,27 +750,34 @@ export default function ChairmanTimerView() {
               currentMeeting.chairmanName,
               currentMeeting.weekText
             );
-            if (!parsed.headerText) return null;
+            if (
+              !parsed.headerText &&
+              !openingSongPart &&
+              !currentMeeting.openingPrayerAssignee
+            ) {
+              return null;
+            }
 
             return (
-              <div className="space-y-1">
-                {parsed.datePart ? (
-                  <p className="font-display text-lg sm:text-2xl font-bold tracking-tight leading-snug break-words">
-                    <span className="text-[#18171C] dark:text-[#F4F4F6]">
-                      {parsed.datePart}
-                    </span>
-                    <span className="text-[#18171C]/35 dark:text-[#F4F4F6]/35 mx-2 font-normal">
-                      |
-                    </span>
-                    <span className="text-[#2756CA] dark:text-[#7AA2FF]">
+              <div className="space-y-1.5">
+                {parsed.headerText &&
+                  (parsed.datePart ? (
+                    <p className="font-display text-lg sm:text-2xl font-bold tracking-tight leading-snug break-words">
+                      <span className="text-[#18171C] dark:text-[#F4F4F6]">
+                        {parsed.datePart}
+                      </span>
+                      <span className="text-[#18171C]/35 dark:text-[#F4F4F6]/35 mx-2 font-normal">
+                        |
+                      </span>
+                      <span className="text-[#2756CA] dark:text-[#7AA2FF]">
+                        {parsed.weekText}
+                      </span>
+                    </p>
+                  ) : (
+                    <p className="font-display text-lg sm:text-2xl font-bold tracking-tight text-[#18171C] dark:text-[#F4F4F6] leading-snug break-words">
                       {parsed.weekText}
-                    </span>
-                  </p>
-                ) : (
-                  <p className="font-display text-lg sm:text-2xl font-bold tracking-tight text-[#18171C] dark:text-[#F4F4F6] leading-snug break-words">
-                    {parsed.weekText}
-                  </p>
-                )}
+                    </p>
+                  ))}
                 {parsed.chairmanName && (
                   <p className="font-display text-base sm:text-lg font-semibold text-[#18171C]/80 dark:text-[#F4F4F6]/80 break-words">
                     <span className="text-[#18171C]/55 dark:text-[#F4F4F6]/55 font-medium">
@@ -766,6 +787,14 @@ export default function ChairmanTimerView() {
                       {parsed.chairmanName}
                     </span>
                   </p>
+                )}
+                {openingSongPart && (
+                  <div className="flex items-center gap-2 pt-0.5">
+                    <Music className="w-4 h-4 shrink-0 text-white" />
+                    <p className="font-display text-sm sm:text-[15px] font-semibold text-[#18171C]/85 dark:text-[#F4F4F6]/85 leading-snug break-words">
+                      {openingSongPart.title}
+                    </p>
+                  </div>
                 )}
                 {currentMeeting.openingPrayerAssignee && (
                   <p className="font-display text-sm sm:text-base font-medium text-[#18171C]/75 dark:text-[#F4F4F6]/75 break-words">
@@ -825,9 +854,7 @@ export default function ChairmanTimerView() {
                         key={part.id}
                         className="px-3.5 sm:px-4 py-2.5 sm:py-3 bg-[#F4F4F6]/65 dark:bg-white/[0.025] flex items-center gap-2.5 sm:gap-3"
                       >
-                        <Music
-                          className={`w-4 h-4 shrink-0 ${SECTION_ACCENTS[group.section]}`}
-                        />
+                        <Music className="w-4 h-4 shrink-0 text-white" />
                         <p className="font-display text-sm sm:text-[15px] font-semibold text-[#18171C]/85 dark:text-[#F4F4F6]/85 leading-snug break-words">
                           {part.title}
                         </p>

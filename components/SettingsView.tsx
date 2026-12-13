@@ -215,7 +215,7 @@ export default function SettingsView() {
                       onChange={(e) =>
                         updateSettings({ midweekStartTime: e.target.value })
                       }
-                      className="block w-full min-w-0 max-w-full box-border appearance-none min-h-[44px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-base sm:text-sm text-[#18171C] dark:text-[#F4F4F6] font-display tabular-nums"
+                      className="block w-full min-w-0 max-w-full box-border appearance-none h-[25px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-base sm:text-sm text-[#18171C] dark:text-[#F4F4F6] font-display tabular-nums"
                     />
                   </div>
                 </div>
