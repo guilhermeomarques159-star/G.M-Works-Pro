@@ -17,6 +17,7 @@ export default function SettingsView() {
   const {
     settings,
     updateSettings,
+    setPresidentFloatingTimerEnabled,
     wakeLockSupported,
     wakeLockActive,
     resetToDefaultTemplate,
@@ -110,10 +111,10 @@ export default function SettingsView() {
               <div className="flex items-start justify-between gap-3 sm:gap-4">
                 <div className="min-w-0 flex-1">
                   <h2 className="text-base font-semibold text-[#18171C] dark:text-[#F4F4F6] leading-snug">
-                    Cronometrar falas do presidente automaticamente
+                    Cronometrar falas do presidente
                   </h2>
                   <p className="text-xs sm:text-sm text-[#18171C]/65 dark:text-[#F4F4F6]/65 mt-1 leading-relaxed">
-                    Inclui automaticamente comentários iniciais, transições (1 min) e comentários finais na sequência.
+                    Abre uma janela flutuante com cronômetro em tempo real, controles e indicador da parte atual (incluindo falas do presidente). Ao desativar, fecha a janela e reseta o cronômetro.
                   </p>
                 </div>
 
@@ -122,7 +123,7 @@ export default function SettingsView() {
                     type="checkbox"
                     checked={settings.autoTimeChairmanParts}
                     onChange={(e) =>
-                      updateSettings({ autoTimeChairmanParts: e.target.checked })
+                      setPresidentFloatingTimerEnabled(e.target.checked)
                     }
                     className="sr-only peer"
                   />

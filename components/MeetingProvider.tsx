@@ -156,6 +156,7 @@ interface MeetingContextValue {
   resetToBlankMeeting: (type: MeetingType) => void;
   resetToDefaultTemplate: (type: MeetingType) => void;
   updateSettings: (patch: Partial<TimerSettings>) => void;
+  setPresidentFloatingTimerEnabled: (enabled: boolean) => void;
   clearMeetingForNextWeek: (type: MeetingType) => void;
   deleteReport: (reportId: string) => void;
   savedExtractions: SavedExtraction[];
@@ -1368,6 +1369,52 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
+  const setPresidentFloatingTimerEnabled = useCallback((enabled: boolean) => {
+    if (enabled) {
+      setState((prev) => ({
+        ...prev,
+        settings: {
+          ...prev.settings,
+          autoTimeChairmanParts: true,
+        },
+      }));
+      return;
+    }
+
+    expiredChimedPartRef.current = null;
+    setState((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        autoTimeChairmanParts: false,
+      },
+      meetings: {
+        ...prev.meetings,
+        midweek: {
+          ...prev.meetings.midweek,
+          parts: prev.meetings.midweek.parts.map((p) => ({
+            ...p,
+            durationSeconds: p.originalDurationSeconds,
+            actualSeconds: 0,
+            completed: false,
+          })),
+        },
+      },
+      timer:
+        prev.timer.selectedMeeting === 'midweek'
+          ? {
+              ...prev.timer,
+              activePartIndex: 0,
+              phase: 'idle',
+              meetingElapsedSeconds: 0,
+              lastMeetingTickAt: null,
+              lastPartTickAt: null,
+              meetingStartedAt: null,
+            }
+          : prev.timer,
+    }));
+  }, []);
+
   const resetMeetingTimers = useCallback((type: MeetingType) => {
     expiredChimedPartRef.current = null;
     setState((prev) => ({
@@ -1765,6 +1812,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     resetToBlankMeeting,
     resetToDefaultTemplate,
     updateSettings,
+    setPresidentFloatingTimerEnabled,
     clearMeetingForNextWeek,
     deleteReport,
     saveExtraction,

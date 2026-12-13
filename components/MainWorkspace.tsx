@@ -6,6 +6,7 @@ import { MeetingProvider, useMeeting } from './MeetingProvider';
 import AppShell from './AppShell';
 import ChairmanTimerView from './ChairmanTimerView';
 import SettingsView from './SettingsView';
+import FloatingTimerOverlay from './FloatingTimerOverlay';
 import { ChairmanSubTab } from '@/lib/types';
 
 const CHAIRMAN_SUBTABS: {
@@ -85,9 +86,12 @@ function WorkspaceContent() {
   const { activeSidebarTab } = useMeeting();
 
   return (
-    <AppShell>
-      {activeSidebarTab === 'presidente' && <PresidenteHub />}
-    </AppShell>
+    <>
+      <AppShell>
+        {activeSidebarTab === 'presidente' && <PresidenteHub />}
+      </AppShell>
+      <FloatingTimerOverlay />
+    </>
   );
 }
 
