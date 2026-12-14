@@ -22,6 +22,8 @@ import {
   FolderOpen,
   FileArchive,
   Download,
+  Save,
+  RotateCcw,
 } from 'lucide-react';
 import { useMeeting } from './MeetingProvider';
 import {
@@ -197,7 +199,6 @@ export default function SpeakersCoordinatorView() {
 
   // ---------------- PASTA .JWLPLAYLIST PARA ÁUDIO E VÍDEO ----------------
   const dirInputRef = useRef<HTMLInputElement | null>(null);
-  const singlePlaylistInputRef = useRef<HTMLInputElement | null>(null);
   const [playlistFolderName, setPlaylistFolderName] = useState<string>('');
   const [playlistFiles, setPlaylistFiles] = useState<StoredPlaylistFile[]>([]);
   const [selectedPlaylistPath, setSelectedPlaylistPath] = useState<string | null>(
@@ -399,6 +400,48 @@ export default function SpeakersCoordinatorView() {
     hasMedia: boolean;
   } | null>(null);
   const [copiedAVSummary, setCopiedAVSummary] = useState(false);
+  const [savedCustomAVTexts, setSavedCustomAVTexts] = useState<
+    Record<string, string>
+  >({});
+  const [avDraftEdit, setAvDraftEdit] = useState<{
+    sourceId: string;
+    text: string;
+  } | null>(null);
+  const [justSavedAVText, setJustSavedAVText] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
+      try {
+        const raw = localStorage.getItem('gm_works_pro_av_custom_texts_v1');
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          setSavedCustomAVTexts(parsed as Record<string, string>);
+        }
+      } catch {
+        // Ignora erro de leitura do localStorage
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const persistCustomAVTexts = (next: Record<string, string>) => {
+    setSavedCustomAVTexts(next);
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem(
+          'gm_works_pro_av_custom_texts_v1',
+          JSON.stringify(next)
+        );
+      } catch {
+        // Ignora erro de cota do localStorage
+      }
+    }
+  };
 
   const activeAVFields = useMemo(() => {
     const targetId = selectedArrangementForAV ?? initialAVArrangement?.id ?? 'manual';
@@ -463,6 +506,8 @@ export default function SpeakersCoordinatorView() {
   };
 
   const handleSelectArrangementForAV = (value: string) => {
+    setAvDraftEdit(null);
+    setJustSavedAVText(false);
     if (value === 'manual') {
       setSelectedArrangementForAV('manual');
       setAvOverrides({
@@ -526,17 +571,16 @@ export default function SpeakersCoordinatorView() {
       themeLabel: activeAVFields.themeLabel,
     });
 
-    if (best.match) {
-      setSelectedPlaylistPath(best.match.relativePath);
-    }
+    setSelectedPlaylistPath(best.match ? best.match.relativePath : null);
 
     setPlaylistFolderFeedback({
       kind: 'success',
-      message: fromMediaButton && best.match
-        ? `Arquivo encontrado na pasta "${folderName}": ${best.match.name}`
-        : `Pasta "${folderName}" carregada com ${files.length} ${
-            files.length === 1 ? 'arquivo .jwlplaylist' : 'arquivos .jwlplaylist'
-          }.`,
+      message:
+        fromMediaButton && best.match
+          ? `Arquivo .jwlplaylist carregado da pasta "${folderName}": ${best.match.name}`
+          : files.length === 1
+            ? `Pasta "${folderName}" selecionada · Arquivo carregado automaticamente: ${files[0].name}`
+            : `Pasta "${folderName}" carregada com ${files.length} arquivos .jwlplaylist.`,
     });
   };
 
@@ -549,7 +593,11 @@ export default function SpeakersCoordinatorView() {
         return;
       }
       if (result.status === 'picked') {
-        applyScannedPlaylistFolder(result.folderName, result.files, false);
+        applyScannedPlaylistFolder(
+          result.folderName,
+          result.files,
+          activeAVFields.hasMedia
+        );
         return;
       }
       // Fallback para navegador/iframe que não permite showDirectoryPicker
@@ -573,21 +621,6 @@ export default function SpeakersCoordinatorView() {
     applyScannedPlaylistFolder(folderName, playlists, activeAVFields.hasMedia);
   };
 
-  const handleSinglePlaylistFilesPick = async (
-    e: React.ChangeEvent<HTMLInputElement>
-  ) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) {
-      e.target.value = '';
-      return;
-    }
-    const { files: playlists } = convertFileListToPlaylists(files);
-    e.target.value = '';
-    const folderLabel = playlistFolderName || 'Arquivos .jwlplaylist';
-    await savePlaylistFolderFiles(folderLabel, playlists);
-    applyScannedPlaylistFolder(folderLabel, playlists, activeAVFields.hasMedia);
-  };
-
   const handleSelectHasMediaYes = async () => {
     updateAVField({ hasMedia: true });
     setSharePlaylistFeedback(null);
@@ -598,7 +631,7 @@ export default function SpeakersCoordinatorView() {
         setPlaylistFolderFeedback({
           kind: 'warning',
           message:
-            'Nenhuma pasta selecionada ainda. Clique em "Escolher Pasta (.jwlplaylist)" para buscar automaticamente.',
+            'Nenhuma pasta selecionada ainda. Clique em "Escolher Pasta" para buscar o arquivo .jwlplaylist automaticamente.',
         });
         return;
       }
@@ -632,11 +665,7 @@ export default function SpeakersCoordinatorView() {
     const speakerDisplay = activeAVFields.speakerLabel.trim() || 'A definir';
     const themeDisplay = activeAVFields.themeLabel.trim() || 'A definir';
     const songDisplay = activeAVFields.openingSong.trim() || 'A definir';
-    const mediaDisplay = activeAVFields.hasMedia
-      ? resolvedPlaylistFile
-        ? `Sim (arquivo anexo: ${resolvedPlaylistFile.name})`
-        : 'Sim (enviar arquivo de playlist)'
-      : 'Não possui imagens';
+    const mediaDisplay = activeAVFields.hasMedia ? 'Sim' : 'Não';
 
     return [
       '*Resumo para Áudio e Vídeo*',
@@ -647,11 +676,54 @@ export default function SpeakersCoordinatorView() {
       `*Cântico escolhido:* ${songDisplay}`,
       `*Mídia/Imagens (JW Library):* ${mediaDisplay}`,
     ].join('\n');
-  }, [activeAVFields, resolvedPlaylistFile]);
+  }, [activeAVFields]);
+
+  const currentSavedCustomText =
+    savedCustomAVTexts[activeAVFields.sourceId] ?? null;
+  const activeDraftForSource =
+    avDraftEdit && avDraftEdit.sourceId === activeAVFields.sourceId
+      ? avDraftEdit.text
+      : null;
+
+  const displayedAVText =
+    activeDraftForSource !== null
+      ? activeDraftForSource
+      : currentSavedCustomText !== null
+        ? currentSavedCustomText
+        : avFormattedMessage;
+
+  const hasUnsavedAVChanges =
+    activeDraftForSource !== null &&
+    activeDraftForSource !== (currentSavedCustomText ?? avFormattedMessage);
+  const canRestoreAVText =
+    currentSavedCustomText !== null ||
+    (activeDraftForSource !== null &&
+      activeDraftForSource !== avFormattedMessage);
+
+  const handleSaveCustomAVText = () => {
+    const next = {
+      ...savedCustomAVTexts,
+      [activeAVFields.sourceId]: displayedAVText,
+    };
+    persistCustomAVTexts(next);
+    setAvDraftEdit(null);
+    setJustSavedAVText(true);
+    setTimeout(() => setJustSavedAVText(false), 2400);
+  };
+
+  const handleRestoreAVText = () => {
+    if (activeAVFields.sourceId in savedCustomAVTexts) {
+      const next = { ...savedCustomAVTexts };
+      delete next[activeAVFields.sourceId];
+      persistCustomAVTexts(next);
+    }
+    setAvDraftEdit(null);
+    setJustSavedAVText(false);
+  };
 
   const handleCopyAVSummary = async () => {
     try {
-      await navigator.clipboard.writeText(avFormattedMessage);
+      await navigator.clipboard.writeText(displayedAVText);
       setCopiedAVSummary(true);
       setTimeout(() => setCopiedAVSummary(false), 2400);
     } catch {
@@ -677,7 +749,7 @@ export default function SpeakersCoordinatorView() {
       try {
         await nav.share({
           title: 'Resumo para Áudio e Vídeo',
-          text: avFormattedMessage,
+          text: displayedAVText,
           files: [resolvedPlaylistFile.file],
         });
         setSharePlaylistFeedback(
@@ -693,7 +765,7 @@ export default function SpeakersCoordinatorView() {
 
     // Fallback seguro para desktop/iframe: copia o texto + baixa o .jwlplaylist para anexar
     try {
-      await navigator.clipboard.writeText(avFormattedMessage);
+      await navigator.clipboard.writeText(displayedAVText);
     } catch {
       // ignora erro de clipboard
     }
@@ -704,8 +776,8 @@ export default function SpeakersCoordinatorView() {
   };
 
   const whatsappShareHref = useMemo(
-    () => `https://wa.me/?text=${encodeURIComponent(avFormattedMessage)}`,
-    [avFormattedMessage]
+    () => `https://wa.me/?text=${encodeURIComponent(displayedAVText)}`,
+    [displayedAVText]
   );
 
   const importBanner = (
@@ -816,21 +888,10 @@ export default function SpeakersCoordinatorView() {
               <>
                 <FolderOpen className="w-4 h-4 shrink-0" />
                 <span>
-                  {playlistFolderName
-                    ? 'Alterar Pasta (.jwlplaylist)'
-                    : 'Escolher Pasta (.jwlplaylist)'}
+                  {playlistFolderName ? 'Alterar Pasta' : 'Escolher Pasta'}
                 </span>
               </>
             )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => singlePlaylistInputRef.current?.click()}
-            className="min-h-[42px] px-3 py-2 rounded-xl bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
-          >
-            <FileArchive className="w-4 h-4 text-[#2756CA] dark:text-[#7AA2FF] shrink-0" />
-            <span>Arquivo .jwlplaylist</span>
           </button>
         </div>
 
@@ -844,14 +905,6 @@ export default function SpeakersCoordinatorView() {
             webkitdirectory: '',
             directory: '',
           } as React.InputHTMLAttributes<HTMLInputElement>)}
-        />
-        <input
-          ref={singlePlaylistInputRef}
-          type="file"
-          accept=".jwlplaylist"
-          multiple
-          onChange={handleSinglePlaylistFilesPick}
-          className="sr-only"
         />
       </div>
 
@@ -1727,15 +1780,67 @@ export default function SpeakersCoordinatorView() {
             </div>
           </div>
 
-          {/* Coluna Direita: Pré-visualização em tempo real + Ações */}
+          {/* Coluna Direita: Visualização editável em tempo real + Salvar/Restaurar + Ações */}
           <div className="space-y-3">
-            <span className="block text-xs font-semibold uppercase tracking-wider text-[#18171C]/70 dark:text-[#F4F4F6]/70">
-              Pré-visualização do Texto (WhatsApp)
-            </span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+                <label
+                  htmlFor="av-preview-editor"
+                  className="block text-xs font-semibold uppercase tracking-wider text-[#18171C]/70 dark:text-[#F4F4F6]/70"
+                >
+                  Pré-visualização do Texto (WhatsApp)
+                </label>
+                {justSavedAVText ? (
+                  <span className="text-[11px] font-semibold text-[#244437] dark:text-[#5EC498]">
+                    · Salvo
+                  </span>
+                ) : hasUnsavedAVChanges ? (
+                  <span className="text-[11px] font-semibold text-[#765528] dark:text-[#E2B475]">
+                    · Alterações não salvas
+                  </span>
+                ) : currentSavedCustomText !== null ? (
+                  <span className="text-[11px] font-medium text-[#2756CA] dark:text-[#7AA2FF]">
+                    · Texto personalizado salvo
+                  </span>
+                ) : null}
+              </div>
 
-            <pre className="p-4 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08] text-xs sm:text-sm font-sans whitespace-pre-wrap leading-relaxed text-[#18171C] dark:text-[#F4F4F6]">
-              {avFormattedMessage}
-            </pre>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleSaveCustomAVText}
+                  disabled={!hasUnsavedAVChanges}
+                  className="min-h-[34px] px-2.5 rounded-lg bg-[#244437] hover:bg-[#1D372C] disabled:opacity-45 disabled:pointer-events-none text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <Save className="w-3.5 h-3.5 shrink-0" />
+                  <span>Salvar</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleRestoreAVText}
+                  disabled={!canRestoreAVText}
+                  className="min-h-[34px] px-2.5 rounded-lg bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] disabled:opacity-45 disabled:pointer-events-none text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 text-[#2756CA] dark:text-[#7AA2FF] shrink-0" />
+                  <span>Restaurar</span>
+                </button>
+              </div>
+            </div>
+
+            <textarea
+              id="av-preview-editor"
+              rows={9}
+              value={displayedAVText}
+              onChange={(e) => {
+                setJustSavedAVText(false);
+                setAvDraftEdit({
+                  sourceId: activeAVFields.sourceId,
+                  text: e.target.value,
+                });
+              }}
+              aria-label="Texto editável para Áudio e Vídeo"
+              className="w-full p-4 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08] focus:outline-none focus:ring-2 focus:ring-[#2756CA]/40 text-xs sm:text-sm font-sans leading-relaxed text-[#18171C] dark:text-[#F4F4F6] resize-y"
+            />
 
             {sharePlaylistFeedback && (
               <p className="text-xs font-medium text-[#244437] dark:text-[#5EC498] bg-[#244437]/10 dark:bg-[#244437]/25 border border-[#244437]/20 dark:border-[#5EC498]/25 rounded-xl px-3 py-2">
