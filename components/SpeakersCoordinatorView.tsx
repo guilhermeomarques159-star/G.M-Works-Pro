@@ -5,7 +5,6 @@ import {
   Plus,
   Pencil,
   Trash2,
-  Copy,
   Check,
   CalendarRange,
   Radio,
@@ -425,7 +424,6 @@ export default function SpeakersCoordinatorView() {
     openingSong: string;
     hasMedia: boolean;
   } | null>(null);
-  const [copiedAVSummary, setCopiedAVSummary] = useState(false);
   const [savedCustomAVTexts, setSavedCustomAVTexts] = useState<
     Record<string, string>
   >({});
@@ -818,23 +816,26 @@ export default function SpeakersCoordinatorView() {
     setJustSavedAVText(false);
   };
 
-  const handleCopyAVSummary = async () => {
-    try {
-      await navigator.clipboard.writeText(displayedAVText);
-      setCopiedAVSummary(true);
-      setTimeout(() => setCopiedAVSummary(false), 2400);
-    } catch {
-      // Clipboard indisponível
-    }
+  const openWhatsAppWithText = () => {
+    const link = document.createElement('a');
+    link.href = `https://wa.me/?text=${encodeURIComponent(displayedAVText)}`;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
   };
 
   const handleSendTextAndPlaylist = async () => {
+    setSharePlaylistFeedback(null);
+
     if (!resolvedPlaylistFile) {
-      await handleCopyAVSummary();
+      setSharePlaylistFeedback(
+        'Selecione a pasta com o arquivo .jwlplaylist em "Escolher Pasta" para enviar o texto junto com o arquivo.'
+      );
       return;
     }
 
-    setSharePlaylistFeedback(null);
     const nav = navigator as Navigator & {
       canShare?: (data?: ShareData) => boolean;
     };
@@ -845,12 +846,12 @@ export default function SpeakersCoordinatorView() {
     ) {
       try {
         await nav.share({
-          title: 'Resumo para Áudio e Vídeo',
+          title: 'Equipe de Áudio e Vídeo',
           text: displayedAVText,
           files: [resolvedPlaylistFile.file],
         });
         setSharePlaylistFeedback(
-          `Texto e arquivo "${resolvedPlaylistFile.name}" enviados para compartilhamento.`
+          `Texto e arquivo "${resolvedPlaylistFile.name}" enviados para compartilhamento no WhatsApp.`
         );
         return;
       } catch (err) {
@@ -860,15 +861,16 @@ export default function SpeakersCoordinatorView() {
       }
     }
 
-    // Fallback seguro para desktop/iframe: copia o texto + baixa o .jwlplaylist para anexar
+    // Fallback para desktop/iframe sem Web Share com arquivos: copia texto, baixa .jwlplaylist e abre WhatsApp
     try {
       await navigator.clipboard.writeText(displayedAVText);
     } catch {
       // ignora erro de clipboard
     }
     handleDownloadPlaylistFile(resolvedPlaylistFile);
+    openWhatsAppWithText();
     setSharePlaylistFeedback(
-      `Texto copiado e "${resolvedPlaylistFile.name}" baixado! Abra o WhatsApp para colar o texto e anexar o arquivo.`
+      `WhatsApp aberto com o texto e arquivo "${resolvedPlaylistFile.name}" baixado para anexar na conversa.`
     );
   };
 
@@ -1705,7 +1707,7 @@ export default function SpeakersCoordinatorView() {
                   type="date"
                   value={activeAVFields.dateISO}
                   onChange={(e) => updateAVField({ dateISO: e.target.value })}
-                  className="w-full min-w-0 max-w-full h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6] box-border"
+                  className="w-[304px] min-w-0 max-w-full h-[40px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6] box-border"
                 />
               </div>
 
@@ -1722,7 +1724,7 @@ export default function SpeakersCoordinatorView() {
                   value={activeAVFields.meetingTime}
                   onChange={(e) => handleUpdateAVMeetingTime(e.target.value)}
                   placeholder="Ex: 18:00"
-                  className="w-full min-w-0 max-w-full h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6] box-border"
+                  className="w-[304px] min-w-0 max-w-full h-[40px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6] box-border"
                 />
               </div>
 
@@ -1962,76 +1964,26 @@ export default function SpeakersCoordinatorView() {
               </p>
             )}
 
-            <div className="flex flex-col sm:flex-row flex-wrap gap-2.5">
-              {activeAVFields.hasMedia && resolvedPlaylistFile ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={handleSendTextAndPlaylist}
-                    className="flex-1 min-h-[44px] px-4 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
-                  >
-                    <Send className="w-4 h-4 shrink-0" />
-                    <span>Enviar Texto + Playlist</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleCopyAVSummary}
-                    className="min-h-[44px] px-3.5 rounded-xl bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
-                  >
-                    {copiedAVSummary ? (
-                      <>
-                        <Check className="w-4 h-4 text-[#244437] dark:text-[#5EC498] shrink-0" />
-                        <span>Copiado</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-4 h-4 text-[#2756CA] dark:text-[#7AA2FF] shrink-0" />
-                        <span>Copiar Texto</span>
-                      </>
-                    )}
-                  </button>
-
-                  <a
-                    href={whatsappShareHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="min-h-[44px] px-4 rounded-xl bg-[#244437] hover:bg-[#1D372C] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
-                  >
-                    <Send className="w-4 h-4 shrink-0" />
-                    <span>Abrir WhatsApp</span>
-                  </a>
-                </>
+            <div className="flex">
+              {activeAVFields.hasMedia ? (
+                <button
+                  type="button"
+                  onClick={handleSendTextAndPlaylist}
+                  className="w-full min-h-[46px] px-4 rounded-xl bg-[#244437] hover:bg-[#1D372C] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+                >
+                  <Send className="w-4 h-4 shrink-0" />
+                  <span>Enviar no WhatsApp</span>
+                </button>
               ) : (
-                <>
-                  <button
-                    type="button"
-                    onClick={handleCopyAVSummary}
-                    className="flex-1 min-h-[44px] px-4 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
-                  >
-                    {copiedAVSummary ? (
-                      <>
-                        <Check className="w-4 h-4 shrink-0" />
-                        <span>Texto Copiado</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-4 h-4 shrink-0" />
-                        <span>Copiar Texto para Áudio e Vídeo</span>
-                      </>
-                    )}
-                  </button>
-
-                  <a
-                    href={whatsappShareHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="min-h-[44px] px-4 rounded-xl bg-[#244437] hover:bg-[#1D372C] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
-                  >
-                    <Send className="w-4 h-4 shrink-0" />
-                    <span>Enviar no WhatsApp</span>
-                  </a>
-                </>
+                <a
+                  href={whatsappShareHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full min-h-[46px] px-4 rounded-xl bg-[#244437] hover:bg-[#1D372C] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+                >
+                  <Send className="w-4 h-4 shrink-0" />
+                  <span>Enviar no WhatsApp</span>
+                </a>
               )}
             </div>
           </div>
