@@ -66,6 +66,29 @@ function formatBrazilianDateWithWeekday(dateISO: string): string {
   return `${formatted} (${capitalizedWeekday})`;
 }
 
+function formatLongDateBRWithWeekday(dateISO: string): string {
+  if (!dateISO) return '';
+  const dt = parseLocalISODate(dateISO);
+  if (!dt) return dateISO;
+  const day = String(dt.getDate()).padStart(2, '0');
+  const month = dt
+    .toLocaleDateString('pt-BR', { month: 'long' })
+    .toLocaleLowerCase('pt-BR');
+  const year = dt.getFullYear();
+  const weekday = dt.toLocaleDateString('pt-BR', { weekday: 'long' });
+  const capitalizedWeekday =
+    weekday.charAt(0).toLocaleUpperCase('pt-BR') + weekday.slice(1);
+  return `${day}/${month}/${year} (${capitalizedWeekday})`;
+}
+
+function getGreetingByHour(baseMs?: number): string {
+  const now = baseMs && baseMs > 0 ? new Date(baseMs) : new Date();
+  const hour = now.getHours();
+  if (hour < 12) return 'Bom dia';
+  if (hour < 18) return 'Boa tarde';
+  return 'Boa noite';
+}
+
 function formatShortDateBR(dateISO: string): string {
   if (!dateISO) return '';
   const dt = parseLocalISODate(dateISO);
@@ -107,6 +130,8 @@ export default function SpeakersCoordinatorView() {
     deleteTalkArrangement,
     importWeekendCoordinatorData,
     refreshTalkThemesFromS99,
+    settings,
+    updateSettings,
     nowMs,
   } = useMeeting();
 
@@ -394,6 +419,7 @@ export default function SpeakersCoordinatorView() {
   const [avOverrides, setAvOverrides] = useState<{
     sourceId: string;
     dateISO: string;
+    meetingTime: string;
     speakerLabel: string;
     themeLabel: string;
     openingSong: string;
@@ -408,6 +434,9 @@ export default function SpeakersCoordinatorView() {
     text: string;
   } | null>(null);
   const [justSavedAVText, setJustSavedAVText] = useState(false);
+  const [savedAVMeetingTime, setSavedAVMeetingTime] = useState<string | null>(
+    null
+  );
 
   useEffect(() => {
     let active = true;
@@ -415,10 +444,19 @@ export default function SpeakersCoordinatorView() {
       if (!active) return;
       try {
         const raw = localStorage.getItem('gm_works_pro_av_custom_texts_v1');
-        if (!raw) return;
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === 'object') {
-          setSavedCustomAVTexts(parsed as Record<string, string>);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            setSavedCustomAVTexts(parsed as Record<string, string>);
+          }
+        }
+      } catch {
+        // Ignora erro de leitura do localStorage
+      }
+      try {
+        const savedTime = localStorage.getItem('gm_works_pro_av_meeting_time_v1');
+        if (savedTime !== null) {
+          setSavedAVMeetingTime(savedTime);
         }
       } catch {
         // Ignora erro de leitura do localStorage
@@ -443,6 +481,22 @@ export default function SpeakersCoordinatorView() {
     }
   };
 
+  const persistSavedAVMeetingTime = (nextTime: string) => {
+    setSavedAVMeetingTime(nextTime);
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('gm_works_pro_av_meeting_time_v1', nextTime);
+      } catch {
+        // Ignora erro de cota do localStorage
+      }
+    }
+    const hhmm = nextTime.trim().match(/^(\d{1,2}):(\d{2})$/);
+    if (hhmm) {
+      const normalized = `${hhmm[1].padStart(2, '0')}:${hhmm[2]}`;
+      updateSettings({ weekendStartTime: normalized });
+    }
+  };
+
   const activeAVFields = useMemo(() => {
     const targetId = selectedArrangementForAV ?? initialAVArrangement?.id ?? 'manual';
     if (avOverrides && avOverrides.sourceId === targetId) {
@@ -452,11 +506,7 @@ export default function SpeakersCoordinatorView() {
     const matched = sortedArrangementsForAV.find((a) => a.id === targetId);
     if (matched) {
       const originLabel =
-        matched.type === 'outgoing'
-          ? `Orador Local · Destino: ${matched.congregation}`
-          : matched.type === 'local_home'
-            ? `Orador Local — ${matched.congregation}`
-            : `Congregação ${matched.congregation}`;
+        matched.type === 'incoming' ? 'Orador de Fora' : 'Orador Local';
       const themeParts = [
         matched.outlineNumber ? `Nº ${matched.outlineNumber}` : '',
         matched.themeTitle,
@@ -467,6 +517,10 @@ export default function SpeakersCoordinatorView() {
       return {
         sourceId: matched.id,
         dateISO: matched.dateISO,
+        meetingTime:
+          savedAVMeetingTime !== null
+            ? savedAVMeetingTime
+            : matched.scheduleNote?.trim() || settings.weekendStartTime || '',
         speakerLabel: `${matched.speakerName} (${originLabel})`,
         themeLabel: themeParts,
         openingSong: matched.openingSong ?? '',
@@ -477,6 +531,10 @@ export default function SpeakersCoordinatorView() {
     return {
       sourceId: 'manual',
       dateISO: defaultWeekendISO,
+      meetingTime:
+        savedAVMeetingTime !== null
+          ? savedAVMeetingTime
+          : settings.weekendStartTime || '',
       speakerLabel: '',
       themeLabel: '',
       openingSong: '',
@@ -488,11 +546,14 @@ export default function SpeakersCoordinatorView() {
     initialAVArrangement,
     sortedArrangementsForAV,
     defaultWeekendISO,
+    settings.weekendStartTime,
+    savedAVMeetingTime,
   ]);
 
   const updateAVField = (
     patch: Partial<{
       dateISO: string;
+      meetingTime: string;
       speakerLabel: string;
       themeLabel: string;
       openingSong: string;
@@ -505,6 +566,11 @@ export default function SpeakersCoordinatorView() {
     });
   };
 
+  const handleUpdateAVMeetingTime = (nextTime: string) => {
+    updateAVField({ meetingTime: nextTime });
+    persistSavedAVMeetingTime(nextTime);
+  };
+
   const handleSelectArrangementForAV = (value: string) => {
     setAvDraftEdit(null);
     setJustSavedAVText(false);
@@ -513,6 +579,10 @@ export default function SpeakersCoordinatorView() {
       setAvOverrides({
         sourceId: 'manual',
         dateISO: getDefaultWeekendISODate(),
+        meetingTime:
+          savedAVMeetingTime !== null
+            ? savedAVMeetingTime
+            : settings.weekendStartTime || '',
         speakerLabel: '',
         themeLabel: '',
         openingSong: '',
@@ -659,24 +729,51 @@ export default function SpeakersCoordinatorView() {
   };
 
   const avFormattedMessage = useMemo(() => {
+    const greeting = getGreetingByHour(nowMs);
     const dateDisplay = activeAVFields.dateISO
-      ? formatBrazilianDateWithWeekday(activeAVFields.dateISO)
+      ? formatLongDateBRWithWeekday(activeAVFields.dateISO)
       : 'A definir';
+    const timeDisplay = activeAVFields.meetingTime.trim() || 'A definir';
     const speakerDisplay = activeAVFields.speakerLabel.trim() || 'A definir';
     const themeDisplay = activeAVFields.themeLabel.trim() || 'A definir';
     const songDisplay = activeAVFields.openingSong.trim() || 'A definir';
     const mediaDisplay = activeAVFields.hasMedia ? 'Sim' : 'Não';
 
-    return [
-      '*Resumo para Áudio e Vídeo*',
+    const lines = [
+      '*EQUIPE DE ÁUDIO E VÍDEO*',
       '',
-      `*Data:* ${dateDisplay}`,
+      `${greeting}, meus irmãos!`,
+      '',
+      '✅ Segue algumas informações do discurso público desse fim de semana',
+      '',
       `*Orador:* ${speakerDisplay}`,
       `*Tema:* ${themeDisplay}`,
-      `*Cântico escolhido:* ${songDisplay}`,
-      `*Mídia/Imagens (JW Library):* ${mediaDisplay}`,
-    ].join('\n');
-  }, [activeAVFields]);
+      `📆 ${dateDisplay}`,
+      `🕘 ${timeDisplay}`,
+      '_____',
+      `🎶 *Cântico:* ${songDisplay}`,
+      '',
+      '⚠️ *Lembrete para o Presidente*',
+      '- O cântico escolhido pelo orador e as informações da congregação dele, já estão no aplicativo Hourglass.',
+      '_____',
+      `📁 *Mídia/Imagens (JW Library):* ${mediaDisplay}`,
+    ];
+
+    if (activeAVFields.hasMedia) {
+      lines.push(
+        '',
+        '⚠️ *Lembrete para o Áudio e Vídeo*',
+        '- Verifique com o orador o momento em que as imagens ou vídeo devem aparecer na tv e por quanto tempo.'
+      );
+    }
+
+    lines.push(
+      '_____',
+      'Desde já, muito obrigado pelo bom trabalho de todos.'
+    );
+
+    return lines.join('\n');
+  }, [activeAVFields, nowMs]);
 
   const currentSavedCustomText =
     savedCustomAVTexts[activeAVFields.sourceId] ?? null;
@@ -1566,8 +1663,8 @@ export default function SpeakersCoordinatorView() {
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
           {/* Coluna Esquerda: Seletor + Campos editáveis */}
-          <div className="space-y-3.5">
-            <div className="space-y-1.5">
+          <div className="space-y-3.5 min-w-0">
+            <div className="space-y-1.5 min-w-0">
               <label
                 htmlFor="av-week-select"
                 className="block text-xs font-semibold uppercase tracking-wider text-[#18171C]/70 dark:text-[#F4F4F6]/70"
@@ -1578,7 +1675,7 @@ export default function SpeakersCoordinatorView() {
                 id="av-week-select"
                 value={activeAVFields.sourceId}
                 onChange={(e) => handleSelectArrangementForAV(e.target.value)}
-                className="w-full min-h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6] box-border"
               >
                 {sortedArrangementsForAV.map((arr) => (
                   <option key={arr.id} value={arr.id}>
@@ -1595,8 +1692,8 @@ export default function SpeakersCoordinatorView() {
               </select>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
+              <div className="min-w-0 space-y-1.5">
                 <label
                   htmlFor="av-date"
                   className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
@@ -1608,11 +1705,28 @@ export default function SpeakersCoordinatorView() {
                   type="date"
                   value={activeAVFields.dateISO}
                   onChange={(e) => updateAVField({ dateISO: e.target.value })}
-                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
+                  className="w-full min-w-0 max-w-full h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6] box-border"
                 />
               </div>
 
-              <div className="space-y-1.5">
+              <div className="min-w-0 space-y-1.5">
+                <label
+                  htmlFor="av-time"
+                  className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
+                >
+                  Horário
+                </label>
+                <input
+                  id="av-time"
+                  type="text"
+                  value={activeAVFields.meetingTime}
+                  onChange={(e) => handleUpdateAVMeetingTime(e.target.value)}
+                  placeholder="Ex: 18:00"
+                  className="w-full min-w-0 max-w-full h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6] box-border"
+                />
+              </div>
+
+              <div className="sm:col-span-2 min-w-0 space-y-1.5">
                 <label
                   htmlFor="av-song"
                   className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
@@ -1627,16 +1741,16 @@ export default function SpeakersCoordinatorView() {
                     updateAVField({ openingSong: e.target.value })
                   }
                   placeholder="Ex: 118"
-                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                  className="w-full min-w-0 max-w-full h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6] box-border"
                 />
               </div>
 
-              <div className="sm:col-span-2 space-y-1.5">
+              <div className="sm:col-span-2 min-w-0 space-y-1.5">
                 <label
                   htmlFor="av-speaker"
                   className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
                 >
-                  Orador (Local ou Congregação de origem)
+                  Orador (Local ou de Fora)
                 </label>
                 <input
                   id="av-speaker"
@@ -1645,12 +1759,12 @@ export default function SpeakersCoordinatorView() {
                   onChange={(e) =>
                     updateAVField({ speakerLabel: e.target.value })
                   }
-                  placeholder="Ex: Marcos Ferreira (Congregação Central)"
-                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                  placeholder="Ex: Marcos Ferreira (Orador de Fora)"
+                  className="w-full min-w-0 max-w-full h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6] box-border"
                 />
               </div>
 
-              <div className="sm:col-span-2 space-y-1.5">
+              <div className="sm:col-span-2 min-w-0 space-y-1.5">
                 <label
                   htmlFor="av-theme"
                   className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
@@ -1665,7 +1779,7 @@ export default function SpeakersCoordinatorView() {
                     updateAVField({ themeLabel: e.target.value })
                   }
                   placeholder="Ex: Nº 142 — Por que esperar em Jeová?"
-                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                  className="w-full min-w-0 max-w-full h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6] box-border"
                 />
               </div>
             </div>
@@ -1781,7 +1895,7 @@ export default function SpeakersCoordinatorView() {
           </div>
 
           {/* Coluna Direita: Visualização editável em tempo real + Salvar/Restaurar + Ações */}
-          <div className="space-y-3">
+          <div className="space-y-3 min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
                 <label
@@ -1829,7 +1943,7 @@ export default function SpeakersCoordinatorView() {
 
             <textarea
               id="av-preview-editor"
-              rows={9}
+              rows={16}
               value={displayedAVText}
               onChange={(e) => {
                 setJustSavedAVText(false);
