@@ -7,14 +7,12 @@ import {
   Trash2,
   Copy,
   Check,
-  Users,
   CalendarRange,
   Radio,
   ArrowDownLeft,
   ArrowUpRight,
   Image as ImageIcon,
   Music,
-  Phone,
   Send,
   X,
   FileUp,
@@ -27,14 +25,20 @@ import {
 } from 'lucide-react';
 import { useMeeting } from './MeetingProvider';
 import {
-  LocalSpeaker,
-  SpeakerTalkTheme,
   TalkArrangement,
   TalkArrangementType,
 } from '@/lib/types';
 import { parseLocalISODate } from '@/lib/week-utils';
 import { extractTextFromPdf } from '@/lib/pdf-extractor';
 import { parseHourglassWeekendPdfText } from '@/lib/hourglass-weekend-parser';
+import {
+  findS99OutlineNumberByTitle,
+  findS99TitleByOutlineNumber,
+  isS99CatalogPdfText,
+  loadStoredS99Overrides,
+  parseS99PdfText,
+  saveStoredS99Overrides,
+} from '@/lib/s99-talk-themes';
 import {
   convertFileListToPlaylists,
   findBestMatchingPlaylist,
@@ -71,13 +75,6 @@ function formatShortDateBR(dateISO: string): string {
   });
 }
 
-function createEmptyThemeRow(): SpeakerTalkTheme {
-  return {
-    id: `thm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    outlineNumber: '',
-    title: '',
-  };
-}
 
 function getDefaultWeekendISODate(baseMs?: number): string {
   const now = baseMs && baseMs > 0 ? new Date(baseMs) : new Date();
@@ -102,14 +99,12 @@ export default function SpeakersCoordinatorView() {
     setSelectedArrangementForAV,
     homeCongregation,
     localSpeakers,
-    addLocalSpeaker,
-    updateLocalSpeaker,
-    deleteLocalSpeaker,
     talkArrangements,
     addTalkArrangement,
     updateTalkArrangement,
     deleteTalkArrangement,
     importWeekendCoordinatorData,
+    refreshTalkThemesFromS99,
     nowMs,
   } = useMeeting();
 
@@ -131,7 +126,36 @@ export default function SpeakersCoordinatorView() {
     setPdfFeedback(null);
     try {
       const { text } = await extractTextFromPdf(file);
-      const parsed = parseHourglassWeekendPdfText(text);
+
+      if (isS99CatalogPdfText(text)) {
+        const parsedCatalog = parseS99PdfText(text);
+        const count = Object.keys(parsedCatalog).length;
+        if (count === 0) {
+          setPdfFeedback({
+            kind: 'error',
+            message: 'Não foi possível identificar os números e temas neste S-99.',
+          });
+          return;
+        }
+        const mergedCatalog = {
+          ...loadStoredS99Overrides(),
+          ...parsedCatalog,
+        };
+        saveStoredS99Overrides(mergedCatalog);
+        refreshTalkThemesFromS99(mergedCatalog);
+        setPdfFeedback({
+          kind: 'success',
+          message: `Catálogo S-99 atualizado: ${count} temas carregados no banco de dados.`,
+          detail:
+            'Todos os números de esboço e temas existentes foram sincronizados automaticamente.',
+        });
+        return;
+      }
+
+      const parsed = parseHourglassWeekendPdfText(
+        text,
+        loadStoredS99Overrides()
+      );
 
       if (parsed.arrangements.length === 0 && parsed.localSpeakers.length === 0) {
         setPdfFeedback({
@@ -159,7 +183,7 @@ export default function SpeakersCoordinatorView() {
       setPdfFeedback({
         kind: 'success',
         message: `Formulário importado${congInfo}: ${parsed.arrangements.length} discursos/arranjos e ${parsed.localSpeakers.length} oradores locais preenchidos.`,
-        detail: `Presidente, Leitor de A Sentinela e Oração Final não foram copiados.${skippedText}`,
+        detail: `Temas e números do S-99 aplicados automaticamente. Presidente, Leitor de A Sentinela e Oração Final não foram copiados.${skippedText}`,
       });
     } catch {
       setPdfFeedback({
@@ -201,101 +225,6 @@ export default function SpeakersCoordinatorView() {
     };
   }, []);
 
-  // ---------------- SEÇÃO 1: ORADORES LOCAIS ----------------
-  const [speakerFormOpen, setSpeakerFormOpen] = useState(false);
-  const [editingSpeakerId, setEditingSpeakerId] = useState<string | null>(null);
-  const [speakerName, setSpeakerName] = useState('');
-  const [speakerPhone, setSpeakerPhone] = useState('');
-  const [speakerThemes, setSpeakerThemes] = useState<SpeakerTalkTheme[]>([
-    createEmptyThemeRow(),
-  ]);
-  const [speakerError, setSpeakerError] = useState<string | null>(null);
-  const [copiedSpeakersList, setCopiedSpeakersList] = useState(false);
-
-  const openNewSpeakerForm = () => {
-    setEditingSpeakerId(null);
-    setSpeakerName('');
-    setSpeakerPhone('');
-    setSpeakerThemes([createEmptyThemeRow()]);
-    setSpeakerError(null);
-    setSpeakerFormOpen(true);
-  };
-
-  const openEditSpeakerForm = (speaker: LocalSpeaker) => {
-    setEditingSpeakerId(speaker.id);
-    setSpeakerName(speaker.name);
-    setSpeakerPhone(speaker.phone ?? '');
-    setSpeakerThemes(
-      speaker.themes.length > 0
-        ? speaker.themes.map((t) => ({ ...t }))
-        : [createEmptyThemeRow()]
-    );
-    setSpeakerError(null);
-    setSpeakerFormOpen(true);
-  };
-
-  const handleSaveSpeaker = (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleanName = speakerName.trim();
-    if (!cleanName) {
-      setSpeakerError('Informe o nome do orador.');
-      return;
-    }
-
-    const validThemes = speakerThemes
-      .map((t) => ({
-        id: t.id,
-        outlineNumber: t.outlineNumber.trim(),
-        title: t.title.trim(),
-      }))
-      .filter((t) => t.outlineNumber || t.title);
-
-    if (validThemes.length === 0) {
-      setSpeakerError('Adicione pelo menos um tema com número ou título.');
-      return;
-    }
-
-    const payload = {
-      name: cleanName,
-      phone: speakerPhone.trim() || undefined,
-      themes: validThemes,
-    };
-
-    if (editingSpeakerId) {
-      updateLocalSpeaker(editingSpeakerId, payload);
-    } else {
-      addLocalSpeaker(payload);
-    }
-
-    setSpeakerFormOpen(false);
-    setEditingSpeakerId(null);
-    setSpeakerError(null);
-  };
-
-  const speakersExportText = useMemo(() => {
-    if (localSpeakers.length === 0) return '';
-    const blocks = localSpeakers.map((spk, idx) => {
-      const phonePart = spk.phone ? ` · Contato: ${spk.phone}` : '';
-      const header = `*${idx + 1}. ${spk.name}*${phonePart}`;
-      const themeLines = spk.themes.map((t) => {
-        const num = t.outlineNumber ? `Esboço nº ${t.outlineNumber}` : 'Tema';
-        return t.title ? `- ${num}: ${t.title}` : `- ${num}`;
-      });
-      return [header, ...themeLines].join('\n');
-    });
-    return `*Lista de Oradores Locais*\n\n${blocks.join('\n\n')}`;
-  }, [localSpeakers]);
-
-  const handleCopySpeakersList = async () => {
-    if (!speakersExportText) return;
-    try {
-      await navigator.clipboard.writeText(speakersExportText);
-      setCopiedSpeakersList(true);
-      setTimeout(() => setCopiedSpeakersList(false), 2400);
-    } catch {
-      // Clipboard indisponível
-    }
-  };
 
   // ---------------- SEÇÃO 2: AGENDA DE ARRANJOS ----------------
   const [arrangementFilter, setArrangementFilter] = useState<
@@ -315,6 +244,15 @@ export default function SpeakersCoordinatorView() {
   const [arrScheduleNote, setArrScheduleNote] = useState('');
   const [arrHasMedia, setArrHasMedia] = useState(false);
   const [arrError, setArrError] = useState<string | null>(null);
+  const [editingSongId, setEditingSongId] = useState<string | null>(null);
+  const [inlineSongValue, setInlineSongValue] = useState('');
+
+  const saveInlineSong = (arrangementId: string) => {
+    updateTalkArrangement(arrangementId, {
+      openingSong: inlineSongValue.trim() || undefined,
+    });
+    setEditingSongId(null);
+  };
 
   const selectedLocalSpeakerForArr = useMemo(() => {
     if (arrType === 'incoming') return null;
@@ -944,322 +882,6 @@ export default function SpeakersCoordinatorView() {
   );
 
   // ---------------- RENDERIZAÇÃO POR SEÇÃO ----------------
-  if (speakersSubTab === 'oradores_locais') {
-    return (
-      <div className="space-y-5 min-w-0">
-        {importBanner}
-        {/* Barra de ações da seção 1 */}
-        <section className="rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none p-4 sm:p-5 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="min-w-0">
-              <h2 className="font-display text-lg font-bold text-[#18171C] dark:text-[#F4F4F6] flex items-center gap-2">
-                <Users className="w-5 h-5 text-[#2756CA] dark:text-[#7AA2FF] shrink-0" />
-                <span>Oradores Locais e Temas</span>
-              </h2>
-              <p className="text-xs sm:text-sm text-[#18171C]/65 dark:text-[#F4F4F6]/65 mt-0.5">
-                Cadastre os oradores da congregação e seus esboços para enviar a outras congregações.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                type="button"
-                disabled={localSpeakers.length === 0}
-                onClick={handleCopySpeakersList}
-                className="min-h-[42px] px-3.5 py-2 rounded-xl bg-[#244437] hover:bg-[#1D372C] disabled:opacity-40 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
-              >
-                {copiedSpeakersList ? (
-                  <>
-                    <Check className="w-4 h-4 shrink-0" />
-                    <span>Lista copiada</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-4 h-4 shrink-0" />
-                    <span>Copiar Lista para Envio</span>
-                  </>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={openNewSpeakerForm}
-                className="min-h-[42px] px-3.5 py-2 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
-              >
-                <Plus className="w-4 h-4 shrink-0" />
-                <span>Novo Orador</span>
-              </button>
-            </div>
-          </div>
-
-          {speakerFormOpen && (
-            <form
-              onSubmit={handleSaveSpeaker}
-              className="p-4 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08] space-y-4"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="font-display text-sm sm:text-base font-bold text-[#18171C] dark:text-[#F4F4F6]">
-                  {editingSpeakerId ? 'Editar Orador Local' : 'Cadastrar Orador Local'}
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setSpeakerFormOpen(false)}
-                  aria-label="Fechar formulário"
-                  className="min-h-[34px] min-w-[34px] rounded-lg flex items-center justify-center text-[#18171C]/60 dark:text-[#F4F4F6]/60 hover:bg-black/5 dark:hover:bg-white/[0.06]"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="speaker-name"
-                    className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
-                  >
-                    Nome do Orador *
-                  </label>
-                  <input
-                    id="speaker-name"
-                    type="text"
-                    required
-                    value={speakerName}
-                    onChange={(e) => setSpeakerName(e.target.value)}
-                    placeholder="Ex: Carlos Eduardo Silva"
-                    className="w-full min-h-[42px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="speaker-phone"
-                    className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
-                  >
-                    Contato / Telefone (opcional)
-                  </label>
-                  <input
-                    id="speaker-phone"
-                    type="tel"
-                    value={speakerPhone}
-                    onChange={(e) => setSpeakerPhone(e.target.value)}
-                    placeholder="Ex: (11) 99999-9999"
-                    className="w-full min-h-[42px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-[#18171C]/65 dark:text-[#F4F4F6]/65">
-                    Temas e Esboços
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setSpeakerThemes((prev) => [
-                        ...prev,
-                        createEmptyThemeRow(),
-                      ])
-                    }
-                    className="min-h-[34px] px-3 rounded-lg bg-[#2756CA]/12 hover:bg-[#2756CA]/20 dark:bg-[#2756CA]/25 text-[#2756CA] dark:text-[#7AA2FF] text-xs font-semibold inline-flex items-center gap-1"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Adicionar Tema</span>
-                  </button>
-                </div>
-
-                <div className="space-y-2">
-                  {speakerThemes.map((theme, index) => (
-                    <div
-                      key={theme.id}
-                      className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2"
-                    >
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        value={theme.outlineNumber}
-                        onChange={(e) =>
-                          setSpeakerThemes((prev) =>
-                            prev.map((item) =>
-                              item.id === theme.id
-                                ? {
-                                    ...item,
-                                    outlineNumber: e.target.value.replace(
-                                      /\D/g,
-                                      ''
-                                    ),
-                                  }
-                                : item
-                            )
-                          )
-                        }
-                        placeholder={`Nº (${index + 1})`}
-                        aria-label={`Número do esboço ${index + 1}`}
-                        className="w-full sm:w-28 min-h-[40px] px-3 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
-                      />
-                      <input
-                        type="text"
-                        value={theme.title}
-                        onChange={(e) =>
-                          setSpeakerThemes((prev) =>
-                            prev.map((item) =>
-                              item.id === theme.id
-                                ? { ...item, title: e.target.value }
-                                : item
-                            )
-                          )
-                        }
-                        placeholder="Título do tema do discurso público"
-                        aria-label={`Título do tema ${index + 1}`}
-                        className="flex-1 min-h-[40px] px-3 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
-                      />
-                      {speakerThemes.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setSpeakerThemes((prev) =>
-                              prev.filter((item) => item.id !== theme.id)
-                            )
-                          }
-                          aria-label="Remover tema"
-                          className="min-h-[40px] min-w-[40px] px-2 rounded-lg bg-rose-500/12 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 inline-flex items-center justify-center shrink-0"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {speakerError && (
-                <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
-                  {speakerError}
-                </p>
-              )}
-
-              <div className="flex items-center justify-end gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setSpeakerFormOpen(false)}
-                  className="min-h-[40px] px-4 rounded-xl bg-white dark:bg-[#23222A] border border-[#18171C]/10 dark:border-transparent text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="min-h-[40px] px-4 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs font-semibold"
-                >
-                  {editingSpeakerId ? 'Salvar Alterações' : 'Salvar Orador'}
-                </button>
-              </div>
-            </form>
-          )}
-
-          {localSpeakers.length === 0 ? (
-            <div className="py-10 px-4 text-center space-y-3 border-t border-[#18171C]/10 dark:border-white/[0.07]">
-              <Users className="w-9 h-9 text-[#18171C]/30 dark:text-[#F4F4F6]/30 mx-auto" />
-              <div className="space-y-1">
-                <p className="font-display text-base font-semibold text-[#18171C] dark:text-[#F4F4F6]">
-                  Nenhum orador local cadastrado
-                </p>
-                <p className="text-xs sm:text-sm text-[#18171C]/60 dark:text-[#F4F4F6]/60 max-w-md mx-auto">
-                  Cadastre os irmãos locais e seus esboços para copiar e enviar rapidamente para outras congregações.
-                </p>
-              </div>
-              {!speakerFormOpen && (
-                <button
-                  type="button"
-                  onClick={openNewSpeakerForm}
-                  className="min-h-[42px] px-4 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Cadastrar Primeiro Orador</span>
-                </button>
-              )}
-            </div>
-          ) : (
-            <div className="divide-y divide-[#18171C]/10 dark:divide-white/[0.07] border-t border-[#18171C]/10 dark:border-white/[0.07]">
-              {localSpeakers.map((speaker) => (
-                <div
-                  key={speaker.id}
-                  className="py-4 first:pt-4 last:pb-1 flex flex-col sm:flex-row sm:items-start justify-between gap-3"
-                >
-                  <div className="min-w-0 flex-1 space-y-1.5">
-                    <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-                      <h3 className="font-display text-base font-bold text-[#18171C] dark:text-[#F4F4F6] break-words">
-                        {speaker.name}
-                      </h3>
-                      {speaker.phone && (
-                        <span className="text-xs text-[#18171C]/60 dark:text-[#F4F4F6]/60 inline-flex items-center gap-1">
-                          <Phone className="w-3 h-3" />
-                          <span>{speaker.phone}</span>
-                        </span>
-                      )}
-                      <span className="text-xs text-[#18171C]/50 dark:text-[#F4F4F6]/50 tabular-nums">
-                        · {speaker.themes.length}{' '}
-                        {speaker.themes.length === 1 ? 'tema' : 'temas'}
-                      </span>
-                    </div>
-
-                    <ul className="space-y-1 pt-0.5">
-                      {speaker.themes.map((theme) => (
-                        <li
-                          key={theme.id}
-                          className="text-xs sm:text-sm text-[#18171C]/80 dark:text-[#F4F4F6]/80 flex items-baseline gap-2"
-                        >
-                          {theme.outlineNumber ? (
-                            <span className="font-display font-semibold tabular-nums text-[#2756CA] dark:text-[#7AA2FF] shrink-0">
-                              {theme.title
-                                ? `Nº ${theme.outlineNumber}`
-                                : `Esboço nº ${theme.outlineNumber}`}
-                            </span>
-                          ) : (
-                            <span className="font-display font-semibold text-[#2756CA] dark:text-[#7AA2FF] shrink-0">
-                              Tema
-                            </span>
-                          )}
-                          {theme.title && (
-                            <>
-                              <span className="text-[#18171C]/35 dark:text-[#F4F4F6]/35">
-                                —
-                              </span>
-                              <span className="break-words">{theme.title}</span>
-                            </>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-start">
-                    <button
-                      type="button"
-                      onClick={() => openEditSpeakerForm(speaker)}
-                      aria-label={`Editar ${speaker.name}`}
-                      className="min-h-[38px] px-3 rounded-lg bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold inline-flex items-center gap-1.5"
-                    >
-                      <Pencil className="w-3.5 h-3.5 text-[#2756CA] dark:text-[#7AA2FF]" />
-                      <span>Editar</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => deleteLocalSpeaker(speaker.id)}
-                      aria-label={`Excluir ${speaker.name}`}
-                      className="min-h-[38px] min-w-[38px] rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 inline-flex items-center justify-center"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-      </div>
-    );
-  }
-
   if (speakersSubTab === 'agenda') {
     return (
       <div className="space-y-5 min-w-0">
@@ -1510,17 +1132,28 @@ export default function SpeakersCoordinatorView() {
                     htmlFor="arr-outline"
                     className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
                   >
-                    Número do Esboço
+                    Número do Esboço (S-99)
                   </label>
                   <input
                     id="arr-outline"
                     type="text"
                     inputMode="numeric"
                     value={arrOutlineNumber}
-                    onChange={(e) =>
-                      setArrOutlineNumber(e.target.value.replace(/\D/g, ''))
-                    }
-                    placeholder="Ex: 142"
+                    onChange={(e) => {
+                      const nextNum = e.target.value.replace(/\D/g, '');
+                      const prevAutoTitle = findS99TitleByOutlineNumber(arrOutlineNumber);
+                      setArrOutlineNumber(nextNum);
+                      const matchedTitle = findS99TitleByOutlineNumber(nextNum);
+                      if (
+                        matchedTitle &&
+                        (!arrThemeTitle.trim() || arrThemeTitle === prevAutoTitle)
+                      ) {
+                        setArrThemeTitle(matchedTitle);
+                      } else if (!nextNum && arrThemeTitle === prevAutoTitle) {
+                        setArrThemeTitle('');
+                      }
+                    }}
+                    placeholder="Ex: 62"
                     className="w-full min-h-[42px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
                   />
                 </div>
@@ -1536,8 +1169,34 @@ export default function SpeakersCoordinatorView() {
                     id="arr-theme"
                     type="text"
                     value={arrThemeTitle}
-                    onChange={(e) => setArrThemeTitle(e.target.value)}
-                    placeholder="Ex: Por que esperar em Jeová?"
+                    onChange={(e) => {
+                      const nextTitle = e.target.value;
+                      setArrThemeTitle(nextTitle);
+                      if (!arrOutlineNumber.trim()) {
+                        const matchedNum = findS99OutlineNumberByTitle(nextTitle);
+                        if (matchedNum) {
+                          setArrOutlineNumber(matchedNum);
+                        }
+                      }
+                    }}
+                    placeholder="Ex: Onde encontrar uma esperança real para o futuro?"
+                    className="w-full min-h-[42px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                  />
+                </div>
+
+                <div className="sm:col-span-2 space-y-1.5">
+                  <label
+                    htmlFor="arr-schedule"
+                    className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
+                  >
+                    Horário da Reunião na Congregação (opcional)
+                  </label>
+                  <input
+                    id="arr-schedule"
+                    type="text"
+                    value={arrScheduleNote}
+                    onChange={(e) => setArrScheduleNote(e.target.value)}
+                    placeholder="Ex: 9:00 domingo ou 18:00 domingo"
                     className="w-full min-h-[42px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
                   />
                 </div>
@@ -1686,16 +1345,8 @@ export default function SpeakersCoordinatorView() {
                       <span className="font-display font-semibold tabular-nums text-[#18171C] dark:text-[#F4F4F6]">
                         {formatBrazilianDateWithWeekday(item.dateISO)}
                       </span>
-                      <span className="text-[#18171C]/35 dark:text-[#F4F4F6]/35">
-                        ·
-                      </span>
-                      <span className="text-[#18171C]/70 dark:text-[#F4F4F6]/70">
-                        {item.type === 'incoming'
-                          ? 'Origem:'
-                          : item.type === 'outgoing'
-                            ? 'Destino:'
-                            : 'Congregação:'}{' '}
-                        {item.congregation}
+                      <span className="basis-full text-[#18171C]/70 dark:text-[#F4F4F6]/70">
+                        Congregação: {item.congregation}
                       </span>
                     </div>
 
@@ -1727,11 +1378,66 @@ export default function SpeakersCoordinatorView() {
                         </>
                       )}
                       <span className="inline-flex items-center gap-1">
-                        <Music className="w-3.5 h-3.5" />
-                        <span>
-                          Cântico:{' '}
-                          {item.openingSong || 'A definir'}
-                        </span>
+                        <Music className="w-3.5 h-3.5 shrink-0" />
+                        {editingSongId === item.id ? (
+                          <span className="inline-flex items-center gap-1">
+                            <span>Cântico:</span>
+                            <input
+                              type="text"
+                              value={inlineSongValue}
+                              onChange={(e) => setInlineSongValue(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  saveInlineSong(item.id);
+                                } else if (e.key === 'Escape') {
+                                  setEditingSongId(null);
+                                }
+                              }}
+                              placeholder="Ex: 118"
+                              autoFocus
+                              aria-label="Definir cântico manualmente"
+                              className="w-28 h-6 px-2 rounded-md bg-[#F4F4F6] dark:bg-[#111015] border border-[#2756CA]/40 text-xs text-[#18171C] dark:text-[#F4F4F6]"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => saveInlineSong(item.id)}
+                              aria-label="Salvar cântico"
+                              className="p-0.5 rounded text-[#244437] dark:text-[#5EC498] hover:bg-black/5 dark:hover:bg-white/10"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingSongId(null)}
+                              aria-label="Cancelar edição do cântico"
+                              className="p-0.5 rounded text-[#18171C]/50 dark:text-[#F4F4F6]/50 hover:bg-black/5 dark:hover:bg-white/10"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </span>
+                        ) : (
+                          <span
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => {
+                              setEditingSongId(item.id);
+                              setInlineSongValue(item.openingSong ?? '');
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                setEditingSongId(item.id);
+                                setInlineSongValue(item.openingSong ?? '');
+                              }
+                            }}
+                            title="Clique para definir ou editar o cântico manualmente"
+                            className="cursor-pointer hover:text-[#2756CA] dark:hover:text-[#7AA2FF] transition-colors"
+                          >
+                            Cântico:{' '}
+                            {item.openingSong || 'A definir'}
+                          </span>
+                        )}
                       </span>
                       <span className="text-[#18171C]/35 dark:text-[#F4F4F6]/35">
                         ·

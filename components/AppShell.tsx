@@ -5,6 +5,7 @@ import Image from 'next/image';
 import {
   Timer,
   Mic,
+  HeartHandshake,
   Menu,
   X,
   Lock,
@@ -24,10 +25,23 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     setChairmanSubTab,
     timer,
     wakeLockActive,
+    pastoreioVisits,
+    nowMs,
   } = useMeeting();
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(true);
   const [showIOSGuide, setShowIOSGuide] = useState(false);
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
+
+  const todayDate = nowMs > 0 ? new Date(nowMs) : new Date();
+  const todayISO = `${todayDate.getFullYear()}-${String(todayDate.getMonth() + 1).padStart(2, '0')}-${String(todayDate.getDate()).padStart(2, '0')}`;
+  const hasPendingPastoreioToday = pastoreioVisits.some(
+    (v) => v.status === 'scheduled' && v.scheduledDateISO === todayISO
+  );
+
+  const openPresidente = () => {
+    setActiveSidebarTab('presidente');
+    setMenuOpen(false);
+  };
 
   const openPresidenteTimer = () => {
     setActiveSidebarTab('presidente');
@@ -40,16 +54,23 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     setMenuOpen(false);
   };
 
+  const openPastoreio = () => {
+    setActiveSidebarTab('pastoreio');
+    setMenuOpen(false);
+  };
+
   const pageTitle =
     activeSidebarTab === 'coordenador_oradores'
       ? 'Coordenador de Oradores'
-      : 'Presidente';
+      : activeSidebarTab === 'pastoreio'
+        ? 'Pastoreio'
+        : 'Presidente';
 
   return (
     <div className="h-[100dvh] w-full max-w-full overflow-hidden bg-[#F4F4F6] dark:bg-[#111015] text-[#18171C] dark:text-[#F4F4F6] flex flex-col">
 
       {/* Collapsible Slide-Over Sidebar Drawer styled with the #18171C + #2756CA + #765528 + #244437 palette and full-width Logotipo */}
-      <AnimatePresence>
+      <AnimatePresence initial={false}>
         {menuOpen && (
           <motion.div
             initial={{ opacity: 0 }}
@@ -93,7 +114,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               <nav className="flex-1 px-3 py-4 overflow-y-auto space-y-1.5">
                 <button
                   type="button"
-                  onClick={openPresidenteTimer}
+                  onClick={openPresidente}
                   className={`w-full min-h-[48px] px-3.5 py-2.5 rounded-xl flex items-center gap-3 text-sm font-medium transition-colors ${
                     activeSidebarTab === 'presidente'
                       ? 'bg-[#2756CA] text-white shadow-sm'
@@ -117,6 +138,25 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                   <span className="text-left leading-snug">
                     Coordenador de Oradores
                   </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={openPastoreio}
+                  className={`w-full min-h-[48px] px-3.5 py-2.5 rounded-xl flex items-center gap-3 text-sm font-medium transition-colors ${
+                    activeSidebarTab === 'pastoreio'
+                      ? 'bg-[#2756CA] text-white shadow-sm'
+                      : 'text-[#F4F4F6]/75 hover:text-[#F4F4F6] hover:bg-white/[0.07]'
+                  }`}
+                >
+                  <HeartHandshake className="w-5 h-5 shrink-0 text-white" />
+                  <span className="text-left leading-snug">Pastoreio</span>
+                  {hasPendingPastoreioToday && (
+                    <span
+                      className="ml-auto w-2 h-2 rounded-full bg-rose-500 shrink-0"
+                      aria-label="Visitas pendentes para hoje"
+                    />
+                  )}
                 </button>
               </nav>
 

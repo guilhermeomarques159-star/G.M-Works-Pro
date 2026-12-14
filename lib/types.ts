@@ -9,12 +9,11 @@ export type MeetingSection =
   | 'sentinela'
   | 'encerramento';
 
-export type SidebarTab = 'presidente' | 'coordenador_oradores';
+export type SidebarTab = 'presidente' | 'coordenador_oradores' | 'pastoreio';
 
-export type SpeakersCoordinatorSubTab =
-  | 'oradores_locais'
-  | 'agenda'
-  | 'audio_video';
+export type SpeakersCoordinatorSubTab = 'agenda' | 'audio_video';
+
+export type PastoreioSubTab = 'pessoas' | 'agenda';
 
 export type ChairmanSubTab = 'cronometro' | 'configuracoes';
 
@@ -186,4 +185,46 @@ export interface TalkArrangement {
   openingSong?: string;
   scheduleNote?: string;
   hasMedia: boolean;
+}
+
+export interface PastoreioFamily {
+  id: string;
+  name: string;
+  address?: string;
+  notes?: string;
+  createdAt: string;
+}
+
+export interface PastoreioPerson {
+  id: string;
+  fullName: string;
+  phone?: string;
+  address?: string;
+  familyId?: string;
+  notes?: string;
+  createdAt: string;
+}
+
+export type PastoreioVisitStatus = 'scheduled' | 'completed';
+
+export interface PastoreioMemberNote {
+  personId: string;
+  personName: string;
+  note: string;
+}
+
+export interface PastoreioVisit {
+  id: string;
+  status: PastoreioVisitStatus;
+  scheduledDateISO: string;
+  scheduledTime?: string;
+  familyId?: string;
+  familyName?: string;
+  personIds: string[];
+  location?: string;
+  agendaNotes?: string;
+  completedAt?: string;
+  generalNotes?: string;
+  memberNotes: PastoreioMemberNote[];
+  createdAt: string;
 }

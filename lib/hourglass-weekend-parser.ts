@@ -1,4 +1,8 @@
 import { LocalSpeaker, SpeakerTalkTheme, TalkArrangement } from './types';
+import {
+  findS99OutlineNumberByTitle,
+  findS99TitleByOutlineNumber,
+} from './s99-talk-themes';
 
 export interface ParsedWeekendCoordinatorData {
   homeCongregation: string;
@@ -217,7 +221,7 @@ function parseAwayTalkLine(line: string): {
   const rest = match[3].trim();
 
   const timeTail = rest.match(
-    /^(.+?)\s+(\d{1,2}:\d{2}(?:\s+(?:domingo|s[aá]bado|segunda|ter[çc]a|quarta|quinta|sexta|dom|s[aá]b))?)$/i
+    /^(.+?)\s+(\d{1,2}[:h]\d{2}(?:\s+(?:domingo|s[aá]bado|segunda|ter[çc]a|quarta|quinta|sexta|dom|s[aá]b))?)$/i
   );
 
   if (timeTail) {
@@ -236,6 +240,48 @@ function parseAwayTalkLine(line: string): {
   };
 }
 
+function extractWeekendSongInfo(line: string): {
+  isSongLine: boolean;
+  isOpeningCandidate: boolean;
+  songValue: string | null;
+  remainingText: string;
+} {
+  const songPattern =
+    /\b(?:C[âa]ntico(?:\s+(final|intermedi[áa]rio|inicial|de\s+abertura))?|Canto)\s*(?:n[º°.]?\s*)?(?:[:\-–—]\s*|\s+)(\d{1,3})(?:\s*[:\-–—]\s*([^\n]+?))?(?=\s*(?:\bPresidente\b|\bLeitor\s+de\s+A\s+Sentinela\b|\bOra[çc][ãa]o\b|$))/i;
+
+  const match = line.match(songPattern);
+  if (!match) {
+    return {
+      isSongLine: false,
+      isOpeningCandidate: false,
+      songValue: null,
+      remainingText: line,
+    };
+  }
+
+  const qualifier = (match[1] ?? '').toLowerCase();
+  const isNonOpening =
+    qualifier.includes('final') || qualifier.includes('intermedi');
+  const num = match[2].trim();
+  const rawTitle = (match[3] ?? '')
+    .replace(/\s+e\s+ora[çc][ãa]o.*$/i, '')
+    .trim();
+  const songValue = rawTitle ? `${num} - ${rawTitle}` : num;
+
+  const remainingText = line
+    .replace(match[0], ' ')
+    .replace(/\b(?:e\s+)?ora[çc][ãa]o(?:\s+(?:inicial|final))?\b/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return {
+    isSongLine: true,
+    isOpeningCandidate: !isNonOpening,
+    songValue,
+    remainingText,
+  };
+}
+
 function congregationsMatch(a: string, b: string): boolean {
   const na = normalizeForComparison(a);
   const nb = normalizeForComparison(b);
@@ -244,7 +290,8 @@ function congregationsMatch(a: string, b: string): boolean {
 }
 
 export function parseHourglassWeekendPdfText(
-  rawText: string
+  rawText: string,
+  s99Overrides?: Record<string, string>
 ): ParsedWeekendCoordinatorData {
   const lines = rawText
     .split(/\r?\n/)
@@ -310,6 +357,8 @@ export function parseHourglassWeekendPdfText(
   let currentDateISO: string | null = null;
   let inDiscursosFora = false;
   let pendingTalkTitle: string | null = null;
+  let currentWeekOpeningSong: string | undefined;
+  let currentWeekHomeArrangementIndices: number[] = [];
 
   for (const rawLine of lines) {
     if (isFooterTimestampLine(rawLine) || isPageMarkerLine(rawLine)) {
@@ -332,11 +381,29 @@ export function parseHourglassWeekendPdfText(
       currentDateISO = detectedDateISO;
       inDiscursosFora = false;
       pendingTalkTitle = null;
+      currentWeekOpeningSong = undefined;
+      currentWeekHomeArrangementIndices = [];
       continue;
     }
 
     if (!currentDateISO) {
       continue;
+    }
+
+    // Capturar eventual cântico presente na semana do PDF antes de remover colunas à direita
+    const rawSongInfo = extractWeekendSongInfo(rawLine);
+    if (
+      rawSongInfo.isSongLine &&
+      rawSongInfo.isOpeningCandidate &&
+      rawSongInfo.songValue &&
+      !currentWeekOpeningSong
+    ) {
+      currentWeekOpeningSong = rawSongInfo.songValue;
+      for (const idx of currentWeekHomeArrangementIndices) {
+        if (!arrangements[idx].openingSong) {
+          arrangements[idx].openingSong = currentWeekOpeningSong;
+        }
+      }
     }
 
     // Excluir explicitamente linhas que começam com Presidente, Leitor de A Sentinela ou Oração Final
@@ -345,9 +412,29 @@ export function parseHourglassWeekendPdfText(
     }
 
     // Remover colunas da direita contendo Presidente / Leitor de A Sentinela / Oração Final
-    const line = stripExcludedRightColumn(rawLine, ignoredLog);
+    let line = stripExcludedRightColumn(rawLine, ignoredLog);
     if (!line) {
       continue;
+    }
+
+    const strippedSongInfo = extractWeekendSongInfo(line);
+    if (strippedSongInfo.isSongLine) {
+      if (
+        strippedSongInfo.isOpeningCandidate &&
+        strippedSongInfo.songValue &&
+        !currentWeekOpeningSong
+      ) {
+        currentWeekOpeningSong = strippedSongInfo.songValue;
+        for (const idx of currentWeekHomeArrangementIndices) {
+          if (!arrangements[idx].openingSong) {
+            arrangements[idx].openingSong = currentWeekOpeningSong;
+          }
+        }
+      }
+      line = strippedSongInfo.remainingText;
+      if (!line) {
+        continue;
+      }
     }
 
     if (/^Discursos?\s+fora\b/i.test(line)) {
@@ -359,13 +446,17 @@ export function parseHourglassWeekendPdfText(
     if (inDiscursosFora) {
       const awayTalk = parseAwayTalkLine(line);
       if (awayTalk) {
+        const resolvedTitle = findS99TitleByOutlineNumber(
+          awayTalk.outlineNumber,
+          s99Overrides
+        );
         arrangements.push({
           type: 'outgoing',
           dateISO: currentDateISO,
           speakerName: awayTalk.speakerName,
           congregation: awayTalk.congregation,
           outlineNumber: awayTalk.outlineNumber,
-          themeTitle: '',
+          themeTitle: resolvedTitle,
           scheduleNote: awayTalk.scheduleNote,
           hasMedia: false,
         });
@@ -373,7 +464,7 @@ export function parseHourglassWeekendPdfText(
         registerLocalSpeakerTheme(
           awayTalk.speakerName,
           awayTalk.outlineNumber,
-          ''
+          resolvedTitle
         );
         continue;
       }
@@ -392,21 +483,29 @@ export function parseHourglassWeekendPdfText(
     // Segunda linha do discurso semanal: "<Orador> — <Congregação>"
     const speakerPair = splitSpeakerAndCongregation(line);
     if (speakerPair) {
-      const { outlineNumber, themeTitle } =
-        extractOptionalOutlineFromTitle(pendingTalkTitle);
+      const parsedTalk = extractOptionalOutlineFromTitle(pendingTalkTitle);
+      const outlineNumber =
+        parsedTalk.outlineNumber ||
+        findS99OutlineNumberByTitle(parsedTalk.themeTitle, s99Overrides);
+      const themeTitle =
+        parsedTalk.themeTitle ||
+        findS99TitleByOutlineNumber(outlineNumber, s99Overrides);
       const isLocalSpeakerAtHome = homeCongregation
         ? congregationsMatch(speakerPair.congregation, homeCongregation)
         : false;
 
-      arrangements.push({
-        type: isLocalSpeakerAtHome ? 'local_home' : 'incoming',
-        dateISO: currentDateISO,
-        speakerName: speakerPair.speakerName,
-        congregation: speakerPair.congregation,
-        outlineNumber,
-        themeTitle,
-        hasMedia: false,
-      });
+      const pushedIdx =
+        arrangements.push({
+          type: isLocalSpeakerAtHome ? 'local_home' : 'incoming',
+          dateISO: currentDateISO,
+          speakerName: speakerPair.speakerName,
+          congregation: speakerPair.congregation,
+          outlineNumber,
+          themeTitle,
+          openingSong: currentWeekOpeningSong,
+          hasMedia: false,
+        }) - 1;
+      currentWeekHomeArrangementIndices.push(pushedIdx);
 
       if (isLocalSpeakerAtHome) {
         registerLocalSpeakerTheme(

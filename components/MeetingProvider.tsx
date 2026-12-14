@@ -18,6 +18,11 @@ import {
   MeetingData,
   MeetingPart,
   MeetingType,
+  PastoreioFamily,
+  PastoreioMemberNote,
+  PastoreioPerson,
+  PastoreioSubTab,
+  PastoreioVisit,
   SavedExtraction,
   SettingsSubSection,
   SidebarTab,
@@ -39,6 +44,47 @@ import {
   createPart,
   DEFAULT_SETTINGS,
 } from '@/lib/meeting-templates';
+import {
+  findS99OutlineNumberByTitle,
+  findS99TitleByOutlineNumber,
+  loadStoredS99Overrides,
+} from '@/lib/s99-talk-themes';
+
+function enrichArrangementWithS99<
+  T extends { outlineNumber: string; themeTitle: string },
+>(item: T, s99Overrides?: Record<string, string>): T {
+  const num = item.outlineNumber.trim();
+  const title = item.themeTitle.trim();
+  const resolvedTitle = title || (num ? findS99TitleByOutlineNumber(num, s99Overrides) : '');
+  const resolvedNum = num || (resolvedTitle ? findS99OutlineNumberByTitle(resolvedTitle, s99Overrides) : '');
+  if (resolvedNum === item.outlineNumber && resolvedTitle === item.themeTitle) {
+    return item;
+  }
+  return {
+    ...item,
+    outlineNumber: resolvedNum,
+    themeTitle: resolvedTitle,
+  };
+}
+
+function enrichSpeakerWithS99(
+  speaker: LocalSpeaker,
+  s99Overrides?: Record<string, string>
+): LocalSpeaker {
+  let changed = false;
+  const themes = speaker.themes.map((t) => {
+    const num = t.outlineNumber.trim();
+    const title = t.title.trim();
+    const resolvedTitle = title || (num ? findS99TitleByOutlineNumber(num, s99Overrides) : '');
+    const resolvedNum = num || (resolvedTitle ? findS99OutlineNumberByTitle(resolvedTitle, s99Overrides) : '');
+    if (resolvedNum !== t.outlineNumber || resolvedTitle !== t.title) {
+      changed = true;
+      return { ...t, outlineNumber: resolvedNum, title: resolvedTitle };
+    }
+    return t;
+  });
+  return changed ? { ...speaker, themes } : speaker;
+}
 
 const STORAGE_KEY = 'gm_works_pro_state_v2';
 
@@ -104,6 +150,9 @@ interface PersistedState {
   homeCongregation: string;
   localSpeakers: LocalSpeaker[];
   talkArrangements: TalkArrangement[];
+  pastoreioFamilies: PastoreioFamily[];
+  pastoreioPeople: PastoreioPerson[];
+  pastoreioVisits: PastoreioVisit[];
 }
 
 interface MeetingContextValue {
@@ -115,6 +164,8 @@ interface MeetingContextValue {
   setSettingsSubSection: (section: SettingsSubSection) => void;
   speakersSubTab: SpeakersCoordinatorSubTab;
   setSpeakersSubTab: (tab: SpeakersCoordinatorSubTab) => void;
+  pastoreioSubTab: PastoreioSubTab;
+  setPastoreioSubTab: (tab: PastoreioSubTab) => void;
   selectedArrangementForAV: string | null;
   setSelectedArrangementForAV: (arrangementId: string | null) => void;
   showMeetingSelector: boolean;
@@ -194,6 +245,29 @@ interface MeetingContextValue {
     localSpeakers: Omit<LocalSpeaker, 'id'>[];
     arrangements: Omit<TalkArrangement, 'id'>[];
   }) => void;
+  refreshTalkThemesFromS99: (overrides?: Record<string, string>) => void;
+  pastoreioFamilies: PastoreioFamily[];
+  pastoreioPeople: PastoreioPerson[];
+  pastoreioVisits: PastoreioVisit[];
+  addPastoreioFamily: (family: Omit<PastoreioFamily, 'id' | 'createdAt'>) => string;
+  updatePastoreioFamily: (id: string, patch: Partial<PastoreioFamily>) => void;
+  deletePastoreioFamily: (id: string) => void;
+  addPastoreioPerson: (person: Omit<PastoreioPerson, 'id' | 'createdAt'>) => string;
+  updatePastoreioPerson: (id: string, patch: Partial<PastoreioPerson>) => void;
+  deletePastoreioPerson: (id: string) => void;
+  setPersonFamily: (personId: string, familyId?: string) => void;
+  addPastoreioVisit: (visit: Omit<PastoreioVisit, 'id' | 'createdAt'>) => string;
+  updatePastoreioVisit: (id: string, patch: Partial<PastoreioVisit>) => void;
+  completePastoreioVisit: (
+    id: string,
+    payload: {
+      completedAt: string;
+      personIds: string[];
+      generalNotes: string;
+      memberNotes: PastoreioMemberNote[];
+    }
+  ) => void;
+  deletePastoreioVisit: (id: string) => void;
   hydrated: boolean;
   nowMs: number;
 }
@@ -232,6 +306,9 @@ function getInitialState(): PersistedState {
     homeCongregation: '',
     localSpeakers: [],
     talkArrangements: [],
+    pastoreioFamilies: [],
+    pastoreioPeople: [],
+    pastoreioVisits: [],
   };
 }
 
@@ -439,7 +516,9 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
   const [settingsSubSection, setSettingsSubSection] =
     useState<SettingsSubSection>('preferencias');
   const [speakersSubTab, setSpeakersSubTab] =
-    useState<SpeakersCoordinatorSubTab>('oradores_locais');
+    useState<SpeakersCoordinatorSubTab>('agenda');
+  const [pastoreioSubTab, setPastoreioSubTab] =
+    useState<PastoreioSubTab>('pessoas');
   const [selectedArrangementForAV, setSelectedArrangementForAV] = useState<
     string | null
   >(null);
@@ -515,10 +594,19 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
                   ? parsed.homeCongregation
                   : '',
               localSpeakers: Array.isArray(parsed.localSpeakers)
-                ? parsed.localSpeakers
+                ? parsed.localSpeakers.map((s) => enrichSpeakerWithS99(s))
                 : [],
               talkArrangements: Array.isArray(parsed.talkArrangements)
-                ? parsed.talkArrangements
+                ? parsed.talkArrangements.map((a) => enrichArrangementWithS99(a))
+                : [],
+              pastoreioFamilies: Array.isArray(parsed.pastoreioFamilies)
+                ? parsed.pastoreioFamilies
+                : [],
+              pastoreioPeople: Array.isArray(parsed.pastoreioPeople)
+                ? parsed.pastoreioPeople
+                : [],
+              pastoreioVisits: Array.isArray(parsed.pastoreioVisits)
+                ? parsed.pastoreioVisits
                 : [],
             };
 
@@ -1841,9 +1929,13 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
   const addTalkArrangement = useCallback(
     (arrangement: Omit<TalkArrangement, 'id'>) => {
       const id = `arr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const enriched = enrichArrangementWithS99(
+        arrangement,
+        loadStoredS99Overrides()
+      );
       setState((prev) => ({
         ...prev,
-        talkArrangements: [...prev.talkArrangements, { ...arrangement, id }].sort(
+        talkArrangements: [...prev.talkArrangements, { ...enriched, id }].sort(
           (a, b) => a.dateISO.localeCompare(b.dateISO)
         ),
       }));
@@ -1853,10 +1945,15 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
 
   const updateTalkArrangement = useCallback(
     (id: string, patch: Partial<TalkArrangement>) => {
+      const s99Overrides = loadStoredS99Overrides();
       setState((prev) => ({
         ...prev,
         talkArrangements: prev.talkArrangements
-          .map((a) => (a.id === id ? { ...a, ...patch } : a))
+          .map((a) =>
+            a.id === id
+              ? enrichArrangementWithS99({ ...a, ...patch }, s99Overrides)
+              : a
+          )
           .sort((a, b) => a.dateISO.localeCompare(b.dateISO)),
       }));
     },
@@ -1869,6 +1966,22 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
       talkArrangements: prev.talkArrangements.filter((a) => a.id !== id),
     }));
   }, []);
+
+  const refreshTalkThemesFromS99 = useCallback(
+    (overrides?: Record<string, string>) => {
+      const activeOverrides = overrides ?? loadStoredS99Overrides();
+      setState((prev) => ({
+        ...prev,
+        localSpeakers: prev.localSpeakers.map((s) =>
+          enrichSpeakerWithS99(s, activeOverrides)
+        ),
+        talkArrangements: prev.talkArrangements.map((a) =>
+          enrichArrangementWithS99(a, activeOverrides)
+        ),
+      }));
+    },
+    []
+  );
 
   const importWeekendCoordinatorData = useCallback(
     (payload: {
@@ -1961,6 +2074,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
               congregation: incArr.congregation || cur.congregation,
               outlineNumber: incArr.outlineNumber || cur.outlineNumber,
               themeTitle: incArr.themeTitle || cur.themeTitle,
+              openingSong: incArr.openingSong || cur.openingSong,
               scheduleNote: incArr.scheduleNote ?? cur.scheduleNote,
             };
           }
@@ -1981,6 +2095,161 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  const addPastoreioFamily = useCallback(
+    (family: Omit<PastoreioFamily, 'id' | 'createdAt'>): string => {
+      const id = `pfam-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const createdAt = new Date().toISOString();
+      setState((prev) => ({
+        ...prev,
+        pastoreioFamilies: [
+          ...prev.pastoreioFamilies,
+          { ...family, id, createdAt },
+        ].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
+      }));
+      return id;
+    },
+    []
+  );
+
+  const updatePastoreioFamily = useCallback(
+    (id: string, patch: Partial<PastoreioFamily>) => {
+      setState((prev) => ({
+        ...prev,
+        pastoreioFamilies: prev.pastoreioFamilies
+          .map((f) => (f.id === id ? { ...f, ...patch } : f))
+          .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
+        pastoreioVisits: patch.name
+          ? prev.pastoreioVisits.map((v) =>
+              v.familyId === id ? { ...v, familyName: patch.name } : v
+            )
+          : prev.pastoreioVisits,
+      }));
+    },
+    []
+  );
+
+  const deletePastoreioFamily = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      pastoreioFamilies: prev.pastoreioFamilies.filter((f) => f.id !== id),
+      pastoreioPeople: prev.pastoreioPeople.map((p) =>
+        p.familyId === id ? { ...p, familyId: undefined } : p
+      ),
+    }));
+  }, []);
+
+  const addPastoreioPerson = useCallback(
+    (person: Omit<PastoreioPerson, 'id' | 'createdAt'>): string => {
+      const id = `pper-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const createdAt = new Date().toISOString();
+      setState((prev) => ({
+        ...prev,
+        pastoreioPeople: [
+          ...prev.pastoreioPeople,
+          { ...person, id, createdAt },
+        ].sort((a, b) => a.fullName.localeCompare(b.fullName, 'pt-BR')),
+      }));
+      return id;
+    },
+    []
+  );
+
+  const updatePastoreioPerson = useCallback(
+    (id: string, patch: Partial<PastoreioPerson>) => {
+      setState((prev) => ({
+        ...prev,
+        pastoreioPeople: prev.pastoreioPeople
+          .map((p) => (p.id === id ? { ...p, ...patch } : p))
+          .sort((a, b) => a.fullName.localeCompare(b.fullName, 'pt-BR')),
+      }));
+    },
+    []
+  );
+
+  const deletePastoreioPerson = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      pastoreioPeople: prev.pastoreioPeople.filter((p) => p.id !== id),
+      pastoreioVisits: prev.pastoreioVisits.map((v) => ({
+        ...v,
+        personIds: v.personIds.filter((pid) => pid !== id),
+      })),
+    }));
+  }, []);
+
+  const setPersonFamily = useCallback((personId: string, familyId?: string) => {
+    setState((prev) => ({
+      ...prev,
+      pastoreioPeople: prev.pastoreioPeople.map((p) =>
+        p.id === personId ? { ...p, familyId: familyId || undefined } : p
+      ),
+    }));
+  }, []);
+
+  const addPastoreioVisit = useCallback(
+    (visit: Omit<PastoreioVisit, 'id' | 'createdAt'>): string => {
+      const id = `pvis-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const createdAt = new Date().toISOString();
+      setState((prev) => ({
+        ...prev,
+        pastoreioVisits: [
+          ...prev.pastoreioVisits,
+          { ...visit, id, createdAt },
+        ],
+      }));
+      return id;
+    },
+    []
+  );
+
+  const updatePastoreioVisit = useCallback(
+    (id: string, patch: Partial<PastoreioVisit>) => {
+      setState((prev) => ({
+        ...prev,
+        pastoreioVisits: prev.pastoreioVisits.map((v) =>
+          v.id === id ? { ...v, ...patch } : v
+        ),
+      }));
+    },
+    []
+  );
+
+  const completePastoreioVisit = useCallback(
+    (
+      id: string,
+      payload: {
+        completedAt: string;
+        personIds: string[];
+        generalNotes: string;
+        memberNotes: PastoreioMemberNote[];
+      }
+    ) => {
+      setState((prev) => ({
+        ...prev,
+        pastoreioVisits: prev.pastoreioVisits.map((v) =>
+          v.id === id
+            ? {
+                ...v,
+                status: 'completed',
+                completedAt: payload.completedAt,
+                personIds: payload.personIds,
+                generalNotes: payload.generalNotes,
+                memberNotes: payload.memberNotes,
+              }
+            : v
+        ),
+      }));
+    },
+    []
+  );
+
+  const deletePastoreioVisit = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      pastoreioVisits: prev.pastoreioVisits.filter((v) => v.id !== id),
+    }));
+  }, []);
+
   const value: MeetingContextValue = {
     activeSidebarTab,
     setActiveSidebarTab,
@@ -1990,6 +2259,8 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     setSettingsSubSection,
     speakersSubTab,
     setSpeakersSubTab,
+    pastoreioSubTab,
+    setPastoreioSubTab,
     selectedArrangementForAV,
     setSelectedArrangementForAV,
     showMeetingSelector,
@@ -2048,6 +2319,21 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     updateTalkArrangement,
     deleteTalkArrangement,
     importWeekendCoordinatorData,
+    refreshTalkThemesFromS99,
+    pastoreioFamilies: state.pastoreioFamilies,
+    pastoreioPeople: state.pastoreioPeople,
+    pastoreioVisits: state.pastoreioVisits,
+    addPastoreioFamily,
+    updatePastoreioFamily,
+    deletePastoreioFamily,
+    addPastoreioPerson,
+    updatePastoreioPerson,
+    deletePastoreioPerson,
+    setPersonFamily,
+    addPastoreioVisit,
+    updatePastoreioVisit,
+    completePastoreioVisit,
+    deletePastoreioVisit,
     hydrated,
     nowMs,
   };
