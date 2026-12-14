@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Plus,
   Pencil,
@@ -21,6 +21,9 @@ import {
   Loader2,
   Home,
   Clock,
+  FolderOpen,
+  FileArchive,
+  Download,
 } from 'lucide-react';
 import { useMeeting } from './MeetingProvider';
 import {
@@ -32,6 +35,15 @@ import {
 import { parseLocalISODate } from '@/lib/week-utils';
 import { extractTextFromPdf } from '@/lib/pdf-extractor';
 import { parseHourglassWeekendPdfText } from '@/lib/hourglass-weekend-parser';
+import {
+  convertFileListToPlaylists,
+  findBestMatchingPlaylist,
+  loadSavedPlaylistFolder,
+  pickPlaylistDirectoryWithNativeApi,
+  savePlaylistFolderFiles,
+  searchSavedPlaylistFolderOnDemand,
+  StoredPlaylistFile,
+} from '@/lib/playlist-folder-store';
 
 function formatBrazilianDateWithWeekday(dateISO: string): string {
   if (!dateISO) return '';
@@ -158,6 +170,36 @@ export default function SpeakersCoordinatorView() {
       setImportingPdf(false);
     }
   };
+
+  // ---------------- PASTA .JWLPLAYLIST PARA ÁUDIO E VÍDEO ----------------
+  const dirInputRef = useRef<HTMLInputElement | null>(null);
+  const singlePlaylistInputRef = useRef<HTMLInputElement | null>(null);
+  const [playlistFolderName, setPlaylistFolderName] = useState<string>('');
+  const [playlistFiles, setPlaylistFiles] = useState<StoredPlaylistFile[]>([]);
+  const [selectedPlaylistPath, setSelectedPlaylistPath] = useState<string | null>(
+    null
+  );
+  const [selectingPlaylistFolder, setSelectingPlaylistFolder] = useState(false);
+  const [searchingPlaylistFile, setSearchingPlaylistFile] = useState(false);
+  const [playlistFolderFeedback, setPlaylistFolderFeedback] = useState<{
+    kind: 'success' | 'warning' | 'error';
+    message: string;
+  } | null>(null);
+  const [sharePlaylistFeedback, setSharePlaylistFeedback] = useState<
+    string | null
+  >(null);
+
+  useEffect(() => {
+    let active = true;
+    loadSavedPlaylistFolder().then((saved) => {
+      if (!active || !saved) return;
+      setPlaylistFolderName(saved.folderName);
+      setPlaylistFiles(saved.files);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // ---------------- SEÇÃO 1: ORADORES LOCAIS ----------------
   const [speakerFormOpen, setSpeakerFormOpen] = useState(false);
@@ -497,6 +539,152 @@ export default function SpeakersCoordinatorView() {
     }
     setSelectedArrangementForAV(value);
     setAvOverrides(null);
+    setSelectedPlaylistPath(null);
+    setSharePlaylistFeedback(null);
+  };
+
+  const resolvedPlaylistMatch = useMemo(() => {
+    if (!activeAVFields.hasMedia || playlistFiles.length === 0) {
+      return { file: null as StoredPlaylistFile | null, confident: false };
+    }
+    if (selectedPlaylistPath) {
+      const manual = playlistFiles.find(
+        (f) => f.relativePath === selectedPlaylistPath
+      );
+      if (manual) {
+        return { file: manual, confident: true };
+      }
+    }
+    const auto = findBestMatchingPlaylist(playlistFiles, {
+      dateISO: activeAVFields.dateISO,
+      speakerLabel: activeAVFields.speakerLabel,
+      themeLabel: activeAVFields.themeLabel,
+    });
+    return { file: auto.match, confident: auto.confident };
+  }, [activeAVFields, playlistFiles, selectedPlaylistPath]);
+
+  const resolvedPlaylistFile = resolvedPlaylistMatch.file;
+
+  const applyScannedPlaylistFolder = (
+    folderName: string,
+    files: StoredPlaylistFile[],
+    fromMediaButton = false
+  ) => {
+    setPlaylistFolderName(folderName);
+    setPlaylistFiles(files);
+
+    if (files.length === 0) {
+      setSelectedPlaylistPath(null);
+      setPlaylistFolderFeedback({
+        kind: 'warning',
+        message: `Pasta "${folderName}" selecionada, mas nenhum arquivo .jwlplaylist foi encontrado nela.`,
+      });
+      return;
+    }
+
+    const best = findBestMatchingPlaylist(files, {
+      dateISO: activeAVFields.dateISO,
+      speakerLabel: activeAVFields.speakerLabel,
+      themeLabel: activeAVFields.themeLabel,
+    });
+
+    if (best.match) {
+      setSelectedPlaylistPath(best.match.relativePath);
+    }
+
+    setPlaylistFolderFeedback({
+      kind: 'success',
+      message: fromMediaButton && best.match
+        ? `Arquivo encontrado na pasta "${folderName}": ${best.match.name}`
+        : `Pasta "${folderName}" carregada com ${files.length} ${
+            files.length === 1 ? 'arquivo .jwlplaylist' : 'arquivos .jwlplaylist'
+          }.`,
+    });
+  };
+
+  const handleChoosePlaylistFolder = async () => {
+    setSelectingPlaylistFolder(true);
+    setPlaylistFolderFeedback(null);
+    try {
+      const result = await pickPlaylistDirectoryWithNativeApi();
+      if (result.status === 'cancelled') {
+        return;
+      }
+      if (result.status === 'picked') {
+        applyScannedPlaylistFolder(result.folderName, result.files, false);
+        return;
+      }
+      // Fallback para navegador/iframe que não permite showDirectoryPicker
+      dirInputRef.current?.click();
+    } finally {
+      setSelectingPlaylistFolder(false);
+    }
+  };
+
+  const handleFallbackDirectoryPick = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) {
+      e.target.value = '';
+      return;
+    }
+    const { folderName, files: playlists } = convertFileListToPlaylists(files);
+    e.target.value = '';
+    await savePlaylistFolderFiles(folderName, playlists);
+    applyScannedPlaylistFolder(folderName, playlists, activeAVFields.hasMedia);
+  };
+
+  const handleSinglePlaylistFilesPick = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) {
+      e.target.value = '';
+      return;
+    }
+    const { files: playlists } = convertFileListToPlaylists(files);
+    e.target.value = '';
+    const folderLabel = playlistFolderName || 'Arquivos .jwlplaylist';
+    await savePlaylistFolderFiles(folderLabel, playlists);
+    applyScannedPlaylistFolder(folderLabel, playlists, activeAVFields.hasMedia);
+  };
+
+  const handleSelectHasMediaYes = async () => {
+    updateAVField({ hasMedia: true });
+    setSharePlaylistFeedback(null);
+    setSearchingPlaylistFile(true);
+    try {
+      const found = await searchSavedPlaylistFolderOnDemand();
+      if (!found) {
+        setPlaylistFolderFeedback({
+          kind: 'warning',
+          message:
+            'Nenhuma pasta selecionada ainda. Clique em "Escolher Pasta (.jwlplaylist)" para buscar automaticamente.',
+        });
+        return;
+      }
+      applyScannedPlaylistFolder(found.folderName, found.files, true);
+    } finally {
+      setSearchingPlaylistFile(false);
+    }
+  };
+
+  const handleSelectHasMediaNo = () => {
+    updateAVField({ hasMedia: false });
+    setSelectedPlaylistPath(null);
+    setSharePlaylistFeedback(null);
+  };
+
+  const handleDownloadPlaylistFile = (item: StoredPlaylistFile) => {
+    const url = URL.createObjectURL(item.file);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = item.name;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
   };
 
   const avFormattedMessage = useMemo(() => {
@@ -507,7 +695,9 @@ export default function SpeakersCoordinatorView() {
     const themeDisplay = activeAVFields.themeLabel.trim() || 'A definir';
     const songDisplay = activeAVFields.openingSong.trim() || 'A definir';
     const mediaDisplay = activeAVFields.hasMedia
-      ? 'Sim (enviar arquivo de playlist)'
+      ? resolvedPlaylistFile
+        ? `Sim (arquivo anexo: ${resolvedPlaylistFile.name})`
+        : 'Sim (enviar arquivo de playlist)'
       : 'Não possui imagens';
 
     return [
@@ -519,7 +709,7 @@ export default function SpeakersCoordinatorView() {
       `*Cântico escolhido:* ${songDisplay}`,
       `*Mídia/Imagens (JW Library):* ${mediaDisplay}`,
     ].join('\n');
-  }, [activeAVFields]);
+  }, [activeAVFields, resolvedPlaylistFile]);
 
   const handleCopyAVSummary = async () => {
     try {
@@ -529,6 +719,50 @@ export default function SpeakersCoordinatorView() {
     } catch {
       // Clipboard indisponível
     }
+  };
+
+  const handleSendTextAndPlaylist = async () => {
+    if (!resolvedPlaylistFile) {
+      await handleCopyAVSummary();
+      return;
+    }
+
+    setSharePlaylistFeedback(null);
+    const nav = navigator as Navigator & {
+      canShare?: (data?: ShareData) => boolean;
+    };
+
+    if (
+      typeof nav.share === 'function' &&
+      (!nav.canShare || nav.canShare({ files: [resolvedPlaylistFile.file] }))
+    ) {
+      try {
+        await nav.share({
+          title: 'Resumo para Áudio e Vídeo',
+          text: avFormattedMessage,
+          files: [resolvedPlaylistFile.file],
+        });
+        setSharePlaylistFeedback(
+          `Texto e arquivo "${resolvedPlaylistFile.name}" enviados para compartilhamento.`
+        );
+        return;
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') {
+          return;
+        }
+      }
+    }
+
+    // Fallback seguro para desktop/iframe: copia o texto + baixa o .jwlplaylist para anexar
+    try {
+      await navigator.clipboard.writeText(avFormattedMessage);
+    } catch {
+      // ignora erro de clipboard
+    }
+    handleDownloadPlaylistFile(resolvedPlaylistFile);
+    setSharePlaylistFeedback(
+      `Texto copiado e "${resolvedPlaylistFile.name}" baixado! Abra o WhatsApp para colar o texto e anexar o arquivo.`
+    );
   };
 
   const whatsappShareHref = useMemo(
@@ -598,6 +832,107 @@ export default function SpeakersCoordinatorView() {
           <button
             type="button"
             onClick={() => setPdfFeedback(null)}
+            aria-label="Fechar aviso"
+            className="p-1 rounded-md hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+    </section>
+  );
+
+  const playlistFolderBanner = (
+    <section className="rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none p-4 sm:px-5 sm:py-4 space-y-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <h2 className="font-display text-sm sm:text-base font-bold text-[#18171C] dark:text-[#F4F4F6]">
+              Pasta de Playlists (.jwlplaylist)
+            </h2>
+            {playlistFolderName && (
+              <span className="text-xs font-medium text-[#2756CA] dark:text-[#7AA2FF]">
+                · {playlistFolderName} ({playlistFiles.length}{' '}
+                {playlistFiles.length === 1 ? 'arquivo' : 'arquivos'})
+              </span>
+            )}
+          </div>
+          <p className="text-xs text-[#18171C]/65 dark:text-[#F4F4F6]/65 mt-0.5">
+            Escolha a pasta onde ficam os arquivos .jwlplaylist. Sempre que marcar &ldquo;Sim (enviar arquivo de playlist)&rdquo;, o app busca o arquivo nela para enviar junto com o texto.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={handleChoosePlaylistFolder}
+            disabled={selectingPlaylistFolder}
+            className="min-h-[42px] px-4 py-2 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] disabled:opacity-70 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+          >
+            {selectingPlaylistFolder ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                <span>Abrindo pasta...</span>
+              </>
+            ) : (
+              <>
+                <FolderOpen className="w-4 h-4 shrink-0" />
+                <span>
+                  {playlistFolderName
+                    ? 'Alterar Pasta (.jwlplaylist)'
+                    : 'Escolher Pasta (.jwlplaylist)'}
+                </span>
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => singlePlaylistInputRef.current?.click()}
+            className="min-h-[42px] px-3 py-2 rounded-xl bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+          >
+            <FileArchive className="w-4 h-4 text-[#2756CA] dark:text-[#7AA2FF] shrink-0" />
+            <span>Arquivo .jwlplaylist</span>
+          </button>
+        </div>
+
+        <input
+          ref={dirInputRef}
+          type="file"
+          multiple
+          onChange={handleFallbackDirectoryPick}
+          className="sr-only"
+          {...({
+            webkitdirectory: '',
+            directory: '',
+          } as React.InputHTMLAttributes<HTMLInputElement>)}
+        />
+        <input
+          ref={singlePlaylistInputRef}
+          type="file"
+          accept=".jwlplaylist"
+          multiple
+          onChange={handleSinglePlaylistFilesPick}
+          className="sr-only"
+        />
+      </div>
+
+      {playlistFolderFeedback && (
+        <div
+          className={`rounded-xl px-3.5 py-2.5 text-xs flex items-start justify-between gap-3 ${
+            playlistFolderFeedback.kind === 'success'
+              ? 'bg-[#244437]/10 dark:bg-[#244437]/30 text-[#1E3B2F] dark:text-[#86E0B7] border border-[#244437]/20 dark:border-[#5EC498]/25'
+              : playlistFolderFeedback.kind === 'warning'
+                ? 'bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-500/20'
+                : 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/20'
+          }`}
+        >
+          <p className="font-semibold min-w-0">
+            {playlistFolderFeedback.message}
+          </p>
+          <button
+            type="button"
+            onClick={() => setPlaylistFolderFeedback(null)}
             aria-label="Fechar aviso"
             className="p-1 rounded-md hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
           >
@@ -1456,7 +1791,7 @@ export default function SpeakersCoordinatorView() {
   // ---------------- SEÇÃO 3: RESUMO PARA ÁUDIO E VÍDEO ----------------
   return (
     <div className="space-y-5 min-w-0">
-      {importBanner}
+      {playlistFolderBanner}
       <section className="rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none p-4 sm:p-5 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-[#18171C]/10 dark:border-white/[0.07]">
           <div className="min-w-0">
@@ -1576,25 +1911,29 @@ export default function SpeakersCoordinatorView() {
               </div>
             </div>
 
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               <span className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80">
                 Mídia / Imagens no JW Library
               </span>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-1 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08]">
                 <button
                   type="button"
-                  onClick={() => updateAVField({ hasMedia: true })}
-                  className={`min-h-[40px] px-3 rounded-lg text-xs font-semibold transition-colors ${
+                  onClick={handleSelectHasMediaYes}
+                  disabled={searchingPlaylistFile}
+                  className={`min-h-[40px] px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
                     activeAVFields.hasMedia
                       ? 'bg-[#2756CA] text-white'
                       : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:bg-white/70 dark:hover:bg-white/[0.06]'
                   }`}
                 >
-                  Sim (enviar arquivo de playlist)
+                  {searchingPlaylistFile && (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                  )}
+                  <span>Sim (enviar arquivo de playlist)</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => updateAVField({ hasMedia: false })}
+                  onClick={handleSelectHasMediaNo}
                   className={`min-h-[40px] px-3 rounded-lg text-xs font-semibold transition-colors ${
                     !activeAVFields.hasMedia
                       ? 'bg-[#18171C] dark:bg-[#2A2932] text-white'
@@ -1604,6 +1943,81 @@ export default function SpeakersCoordinatorView() {
                   Não possui imagens
                 </button>
               </div>
+
+              {activeAVFields.hasMedia && (
+                <div className="p-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08] space-y-2">
+                  {playlistFiles.length === 0 ? (
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                      <span className="text-[#18171C]/70 dark:text-[#F4F4F6]/70">
+                        {playlistFolderName
+                          ? `Nenhum arquivo .jwlplaylist encontrado em "${playlistFolderName}".`
+                          : 'Escolha a pasta determinada acima para buscar o arquivo .jwlplaylist automaticamente.'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleChoosePlaylistFolder}
+                        className="min-h-[36px] px-3 rounded-lg bg-[#2756CA] hover:bg-[#1E46AD] text-white font-semibold inline-flex items-center justify-center gap-1.5 shrink-0"
+                      >
+                        <FolderOpen className="w-3.5 h-3.5 shrink-0" />
+                        <span>Escolher Pasta</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-[#244437] dark:text-[#5EC498] min-w-0">
+                          <FileArchive className="w-4 h-4 shrink-0" />
+                          <span className="truncate">
+                            {resolvedPlaylistFile
+                              ? resolvedPlaylistFile.name
+                              : 'Selecionar arquivo .jwlplaylist'}
+                          </span>
+                        </span>
+                        {resolvedPlaylistFile && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleDownloadPlaylistFile(resolvedPlaylistFile)
+                            }
+                            className="min-h-[30px] px-2.5 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/10 text-[#18171C] dark:text-[#F4F4F6] font-medium inline-flex items-center gap-1 shrink-0"
+                          >
+                            <Download className="w-3.5 h-3.5 text-[#2756CA] dark:text-[#7AA2FF]" />
+                            <span>Baixar</span>
+                          </button>
+                        )}
+                      </div>
+
+                      {playlistFiles.length > 1 && (
+                        <div className="space-y-1">
+                          <label
+                            htmlFor="av-playlist-file-select"
+                            className="block text-[11px] font-medium text-[#18171C]/65 dark:text-[#F4F4F6]/65"
+                          >
+                            Arquivo da pasta ({playlistFolderName})
+                          </label>
+                          <select
+                            id="av-playlist-file-select"
+                            value={resolvedPlaylistFile?.relativePath ?? ''}
+                            onChange={(e) =>
+                              setSelectedPlaylistPath(e.target.value)
+                            }
+                            className="w-full min-h-[38px] px-2.5 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-xs text-[#18171C] dark:text-[#F4F4F6]"
+                          >
+                            {playlistFiles.map((pf) => (
+                              <option
+                                key={pf.relativePath}
+                                value={pf.relativePath}
+                              >
+                                {pf.name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
@@ -1617,34 +2031,83 @@ export default function SpeakersCoordinatorView() {
               {avFormattedMessage}
             </pre>
 
-            <div className="flex flex-col sm:flex-row gap-2.5">
-              <button
-                type="button"
-                onClick={handleCopyAVSummary}
-                className="flex-1 min-h-[44px] px-4 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
-              >
-                {copiedAVSummary ? (
-                  <>
-                    <Check className="w-4 h-4 shrink-0" />
-                    <span>Texto Copiado</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-4 h-4 shrink-0" />
-                    <span>Copiar Texto para Áudio e Vídeo</span>
-                  </>
-                )}
-              </button>
+            {sharePlaylistFeedback && (
+              <p className="text-xs font-medium text-[#244437] dark:text-[#5EC498] bg-[#244437]/10 dark:bg-[#244437]/25 border border-[#244437]/20 dark:border-[#5EC498]/25 rounded-xl px-3 py-2">
+                {sharePlaylistFeedback}
+              </p>
+            )}
 
-              <a
-                href={whatsappShareHref}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="min-h-[44px] px-4 rounded-xl bg-[#244437] hover:bg-[#1D372C] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
-              >
-                <Send className="w-4 h-4 shrink-0" />
-                <span>Enviar no WhatsApp</span>
-              </a>
+            <div className="flex flex-col sm:flex-row flex-wrap gap-2.5">
+              {activeAVFields.hasMedia && resolvedPlaylistFile ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleSendTextAndPlaylist}
+                    className="flex-1 min-h-[44px] px-4 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <Send className="w-4 h-4 shrink-0" />
+                    <span>Enviar Texto + Playlist</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleCopyAVSummary}
+                    className="min-h-[44px] px-3.5 rounded-xl bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+                  >
+                    {copiedAVSummary ? (
+                      <>
+                        <Check className="w-4 h-4 text-[#244437] dark:text-[#5EC498] shrink-0" />
+                        <span>Copiado</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-4 h-4 text-[#2756CA] dark:text-[#7AA2FF] shrink-0" />
+                        <span>Copiar Texto</span>
+                      </>
+                    )}
+                  </button>
+
+                  <a
+                    href={whatsappShareHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[44px] px-4 rounded-xl bg-[#244437] hover:bg-[#1D372C] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+                  >
+                    <Send className="w-4 h-4 shrink-0" />
+                    <span>Abrir WhatsApp</span>
+                  </a>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleCopyAVSummary}
+                    className="flex-1 min-h-[44px] px-4 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+                  >
+                    {copiedAVSummary ? (
+                      <>
+                        <Check className="w-4 h-4 shrink-0" />
+                        <span>Texto Copiado</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-4 h-4 shrink-0" />
+                        <span>Copiar Texto para Áudio e Vídeo</span>
+                      </>
+                    )}
+                  </button>
+
+                  <a
+                    href={whatsappShareHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[44px] px-4 rounded-xl bg-[#244437] hover:bg-[#1D372C] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+                  >
+                    <Send className="w-4 h-4 shrink-0" />
+                    <span>Enviar no WhatsApp</span>
+                  </a>
+                </>
+              )}
             </div>
           </div>
         </div>
