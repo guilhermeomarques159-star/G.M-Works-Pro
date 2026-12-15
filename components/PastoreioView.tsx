@@ -35,6 +35,10 @@ import {
   PastoreioVisit,
 } from '@/lib/types';
 import { parseLocalISODate } from '@/lib/week-utils';
+import {
+  formatBrazilianPhoneDisplay,
+  formatBrazilianPhoneInput,
+} from '@/lib/phone-utils';
 
 function getTodayISODate(nowMs?: number): string {
   const d = nowMs && nowMs > 0 ? new Date(nowMs) : new Date();
@@ -303,7 +307,7 @@ export default function PastoreioView() {
   const openEditPersonModal = (person: PastoreioPerson) => {
     setEditingPersonId(person.id);
     setPersonFullName(person.fullName);
-    setPersonPhone(person.phone ?? '');
+    setPersonPhone(formatBrazilianPhoneDisplay(person.phone));
     setPersonAddress(person.address ?? '');
     setPersonFamilyChoice(person.familyId ?? 'none');
     setNewInlineFamilyName('');
@@ -892,10 +896,10 @@ export default function PastoreioView() {
                     rel="noopener noreferrer"
                     className="hover:text-[#2756CA] dark:hover:text-[#7AA2FF] underline-offset-2 hover:underline"
                   >
-                    {person.phone}
+                    {formatBrazilianPhoneDisplay(person.phone)}
                   </a>
                 ) : (
-                  <span>{person.phone}</span>
+                  <span>{formatBrazilianPhoneDisplay(person.phone)}</span>
                 )}
               </span>
             )}
@@ -1880,10 +1884,14 @@ export default function PastoreioView() {
                   <input
                     id="p-phone"
                     type="tel"
+                    inputMode="tel"
+                    maxLength={15}
                     value={personPhone}
-                    onChange={(e) => setPersonPhone(e.target.value)}
-                    placeholder="Ex: (35) 99999-9999"
-                    className="w-full min-h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                    onChange={(e) =>
+                      setPersonPhone(formatBrazilianPhoneInput(e.target.value))
+                    }
+                    placeholder="(00) 00000-0000"
+                    className="w-full min-h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
                   />
                 </div>
 
@@ -2483,7 +2491,9 @@ export default function PastoreioView() {
                   {profilePerson.fullName}
                 </h3>
                 <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#18171C]/70 dark:text-[#F4F4F6]/70">
-                  {profilePerson.phone && <span>{profilePerson.phone}</span>}
+                  {profilePerson.phone && (
+                    <span>{formatBrazilianPhoneDisplay(profilePerson.phone)}</span>
+                  )}
                   {profilePerson.phone && profilePerson.address && <span>·</span>}
                   {profilePerson.address && <span>{profilePerson.address}</span>}
                 </div>

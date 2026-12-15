@@ -14,6 +14,8 @@ import {
   Check,
   Sparkles,
   Users,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { isSameTalkInSpreadsheet, useMeeting } from './MeetingProvider';
 import {
@@ -29,6 +31,10 @@ import {
   findS99TitleByOutlineNumber,
   loadStoredS99Overrides,
 } from '@/lib/s99-talk-themes';
+import {
+  formatBrazilianPhoneDisplay,
+  formatBrazilianPhoneInput,
+} from '@/lib/phone-utils';
 
 const MONTH_ABBR_PT = [
   'jan',
@@ -164,6 +170,7 @@ export default function SpeakersSpreadsheetView() {
     talkArrangements,
     addSpreadsheetRow,
     updateSpreadsheetRow,
+    updateSpreadsheetRowsByIds,
     deleteSpreadsheetRow,
     addSpreadsheetYear,
     syncSpreadsheetFromArrangements,
@@ -202,6 +209,16 @@ export default function SpeakersSpreadsheetView() {
   };
 
   const [showCoordSummary, setShowCoordSummary] = useState(false);
+  const [confirmClearAllCoords, setConfirmClearAllCoords] = useState(false);
+  const [editingCoordKey, setEditingCoordKey] = useState<string | null>(null);
+  const [coordEditCong, setCoordEditCong] = useState('');
+  const [coordEditName, setCoordEditName] = useState('');
+  const [coordEditPhone, setCoordEditPhone] = useState('');
+  const [coordEditArrangementText, setCoordEditArrangementText] = useState('');
+  const [coordEditRating, setCoordEditRating] = useState<
+    SpeakerPerformanceRating | ''
+  >('');
+  const [coordEditNotes, setCoordEditNotes] = useState('');
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
 
   // Year creation inline state
@@ -382,9 +399,14 @@ export default function SpeakersSpreadsheetView() {
     const map = new Map<
       string,
       {
+        key: string;
+        rowIds: string[];
         congregation: string;
+        rawCongregation: string;
         coordinatorName: string;
+        rawCoordinatorName: string;
         phone: string;
+        arrangementText: string;
         latestRating?: SpeakerPerformanceRating;
         notesCount: number;
         talksCount: number;
@@ -396,37 +418,55 @@ export default function SpeakersSpreadsheetView() {
       if (row.kind !== 'talk') continue;
       const cong = row.congregationCity.trim();
       const coord = (row.coordinatorName ?? '').trim();
-      if (!cong && !coord) continue;
+      const phone = (row.coordinatorPhone ?? '').trim();
+      const arrText = (row.coordinatorArrangementText ?? '').trim();
+      const notes = (row.coordinatorNotes ?? '').trim();
+      const hasCoordData = Boolean(
+        coord || phone || row.coordinatorRating || notes || arrText
+      );
+      if (!hasCoordData) continue;
+
       const key = `${normalizeText(cong)}::${normalizeText(coord)}`;
       const existing = map.get(key);
       if (!existing) {
         map.set(key, {
+          key,
+          rowIds: [row.id],
           congregation: cong || 'Congregação não informada',
+          rawCongregation: cong,
           coordinatorName: coord || 'Sem nome registrado',
-          phone: row.coordinatorPhone?.trim() || '',
+          rawCoordinatorName: coord,
+          phone,
+          arrangementText: arrText,
           latestRating: row.coordinatorRating,
-          notesCount: row.coordinatorNotes?.trim() ? 1 : 0,
+          notesCount: notes ? 1 : 0,
           talksCount: 1,
-          latestNotes: row.coordinatorNotes?.trim() || '',
+          latestNotes: notes,
         });
       } else {
+        existing.rowIds.push(row.id);
         existing.talksCount += 1;
-        if (row.coordinatorPhone?.trim()) {
-          existing.phone = row.coordinatorPhone.trim();
+        if (phone) {
+          existing.phone = phone;
+        }
+        if (arrText) {
+          existing.arrangementText = arrText;
         }
         if (row.coordinatorRating) {
           existing.latestRating = row.coordinatorRating;
         }
-        if (row.coordinatorNotes?.trim()) {
+        if (notes) {
           existing.notesCount += 1;
-          existing.latestNotes = row.coordinatorNotes.trim();
+          existing.latestNotes = notes;
         }
       }
     }
 
-    return Array.from(map.values()).sort((a, b) =>
-      a.congregation.localeCompare(b.congregation, 'pt-BR')
-    );
+    return Array.from(map.values()).sort((a, b) => {
+      const congCmp = a.congregation.localeCompare(b.congregation, 'pt-BR');
+      if (congCmp !== 0) return congCmp;
+      return a.coordinatorName.localeCompare(b.coordinatorName, 'pt-BR');
+    });
   }, [speakerSpreadsheetRows]);
 
   const yearStats = useMemo(() => {
@@ -591,7 +631,7 @@ export default function SpeakersSpreadsheetView() {
     setFormSpeakerRating(row.speakerRating ?? '');
     setFormTalkNotes(row.talkNotes ?? '');
     setFormCoordName(row.coordinatorName ?? '');
-    setFormCoordPhone(row.coordinatorPhone ?? '');
+    setFormCoordPhone(formatBrazilianPhoneDisplay(row.coordinatorPhone));
     setFormCoordArrangementText(row.coordinatorArrangementText ?? '');
     setFormCoordRating(row.coordinatorRating ?? '');
     setFormCoordNotes(row.coordinatorNotes ?? '');
@@ -613,7 +653,7 @@ export default function SpeakersSpreadsheetView() {
       setFormCoordName(item.coordinatorName);
     }
     if (item.coordinatorPhone) {
-      setFormCoordPhone(item.coordinatorPhone);
+      setFormCoordPhone(formatBrazilianPhoneDisplay(item.coordinatorPhone));
     }
     if (item.coordinatorRating) {
       setFormCoordRating(item.coordinatorRating);
@@ -634,7 +674,9 @@ export default function SpeakersSpreadsheetView() {
     );
     if (exact) {
       if (exact.coordinatorName) setFormCoordName(exact.coordinatorName);
-      if (exact.coordinatorPhone) setFormCoordPhone(exact.coordinatorPhone);
+      if (exact.coordinatorPhone) {
+        setFormCoordPhone(formatBrazilianPhoneDisplay(exact.coordinatorPhone));
+      }
       if (exact.coordinatorRating) setFormCoordRating(exact.coordinatorRating);
       if (exact.coordinatorNotes && !formCoordNotes.trim()) {
         setFormCoordNotes(exact.coordinatorNotes);
@@ -653,7 +695,7 @@ export default function SpeakersSpreadsheetView() {
       setFormCoordName(known.coordinatorName);
     }
     if (!formCoordPhone.trim() && known.coordinatorPhone) {
-      setFormCoordPhone(known.coordinatorPhone);
+      setFormCoordPhone(formatBrazilianPhoneDisplay(known.coordinatorPhone));
     }
     if (!formCoordRating && known.coordinatorRating) {
       setFormCoordRating(known.coordinatorRating);
@@ -836,6 +878,88 @@ export default function SpeakersSpreadsheetView() {
     }
   };
 
+  const handleStepYear = (delta: -1 | 1) => {
+    const targetYear = activeYear + delta;
+    if (targetYear < 2020 || targetYear > 2100) return;
+    if (!spreadsheetYears.includes(targetYear)) {
+      addSpreadsheetYear(targetYear);
+    }
+    setSelectedYear(targetYear);
+  };
+
+  const handleStartEditCoordinator = (item: (typeof coordinatorDirectory)[number]) => {
+    setEditingCoordKey(item.key);
+    setCoordEditCong(item.rawCongregation);
+    setCoordEditName(item.rawCoordinatorName);
+    setCoordEditPhone(formatBrazilianPhoneDisplay(item.phone));
+    setCoordEditArrangementText(item.arrangementText);
+    setCoordEditRating(item.latestRating ?? '');
+    setCoordEditNotes(item.latestNotes);
+    setConfirmClearAllCoords(false);
+  };
+
+  const handleSaveCoordinatorEdit = (
+    e: React.FormEvent,
+    rowIds: string[]
+  ) => {
+    e.preventDefault();
+    const derivedColor: CoordinatorStatusColor = !coordEditRating
+      ? 'none'
+      : coordEditRating === 'ruim'
+        ? 'red'
+        : coordEditRating === 'medio'
+          ? 'yellow'
+          : 'green';
+
+    updateSpreadsheetRowsByIds(rowIds, {
+      ...(coordEditCong.trim()
+        ? { congregationCity: coordEditCong.trim() }
+        : {}),
+      coordinatorName: coordEditName.trim() || undefined,
+      coordinatorPhone: coordEditPhone.trim() || undefined,
+      coordinatorArrangementText: coordEditArrangementText.trim() || undefined,
+      coordinatorRating: coordEditRating || undefined,
+      coordinatorStatusColor: derivedColor,
+      coordinatorNotes: coordEditNotes.trim() || undefined,
+    });
+    setEditingCoordKey(null);
+  };
+
+  const handleDeleteCoordinatorCard = (
+    item: (typeof coordinatorDirectory)[number]
+  ) => {
+    updateSpreadsheetRowsByIds(item.rowIds, {
+      coordinatorName: undefined,
+      coordinatorPhone: undefined,
+      coordinatorArrangementText: undefined,
+      coordinatorStatusColor: 'none',
+      coordinatorRating: undefined,
+      coordinatorNotes: undefined,
+    });
+    if (editingCoordKey === item.key) {
+      setEditingCoordKey(null);
+    }
+    setConfirmClearAllCoords(false);
+  };
+
+  const handleDeleteAllCoordinators = () => {
+    const allRowIds = Array.from(
+      new Set(coordinatorDirectory.flatMap((item) => item.rowIds))
+    );
+    if (allRowIds.length > 0) {
+      updateSpreadsheetRowsByIds(allRowIds, {
+        coordinatorName: undefined,
+        coordinatorPhone: undefined,
+        coordinatorArrangementText: undefined,
+        coordinatorStatusColor: 'none',
+        coordinatorRating: undefined,
+        coordinatorNotes: undefined,
+      });
+    }
+    setEditingCoordKey(null);
+    setConfirmClearAllCoords(false);
+  };
+
   return (
     <div className="space-y-4 min-w-0">
       {/* Barra superior de ações e filtros */}
@@ -1008,7 +1132,7 @@ export default function SpeakersSpreadsheetView() {
       {/* Painel resumido de Coordenadores de outras congregações */}
       {showCoordSummary && (
         <section className="rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none p-4 space-y-3">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <h3 className="font-display text-sm sm:text-base font-bold text-[#18171C] dark:text-[#F4F4F6]">
                 Avaliação de Coordenadores de Outras Congregações
@@ -1017,50 +1141,245 @@ export default function SpeakersSpreadsheetView() {
                 Histórico consolidado de contato, nota e observações por congregação.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setShowCoordSummary(false)}
-              aria-label="Fechar resumo de coordenadores"
-              className="min-h-[34px] min-w-[34px] rounded-lg flex items-center justify-center text-[#18171C]/60 dark:text-[#F4F4F6]/60 hover:bg-black/5 dark:hover:bg-white/[0.06]"
-            >
-              <X className="w-4 h-4" />
-            </button>
+
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+              {coordinatorDirectory.length > 0 &&
+                (confirmClearAllCoords ? (
+                  <div className="inline-flex items-center gap-1.5 rounded-lg bg-rose-500/10 dark:bg-rose-500/15 border border-rose-500/25 px-2 py-1">
+                    <span className="text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+                      Apagar todos?
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleDeleteAllCoordinators}
+                      className="px-2 py-1 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold transition-colors"
+                    >
+                      Confirmar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmClearAllCoords(false)}
+                      className="px-2 py-1 rounded-md bg-black/10 hover:bg-black/15 dark:bg-white/10 dark:hover:bg-white/15 text-[#18171C] dark:text-[#F4F4F6] text-[11px] font-semibold transition-colors"
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClearAllCoords(true)}
+                    className="min-h-[34px] px-2.5 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/18 dark:bg-rose-500/15 dark:hover:bg-rose-500/25 text-rose-700 dark:text-rose-300 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>Apagar todos</span>
+                  </button>
+                ))}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowCoordSummary(false);
+                  setConfirmClearAllCoords(false);
+                  setEditingCoordKey(null);
+                }}
+                aria-label="Fechar resumo de coordenadores"
+                className="min-h-[34px] min-w-[34px] rounded-lg flex items-center justify-center text-[#18171C]/60 dark:text-[#F4F4F6]/60 hover:bg-black/5 dark:hover:bg-white/[0.06]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
           </div>
 
           {coordinatorDirectory.length === 0 ? (
             <p className="text-xs text-[#18171C]/60 dark:text-[#F4F4F6]/60 py-2">
-              Nenhum coordenador registrado na planilha ainda. Adicione linhas para avaliar outros coordenadores.
+              Nenhum coordenador registrado na planilha ainda. Adicione linhas ou edite os dados do coordenador na planilha para avaliar outros coordenadores.
             </p>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
-              {coordinatorDirectory.map((item, idx) => (
-                <div
-                  key={`${item.congregation}-${item.coordinatorName}-${idx}`}
-                  className="p-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08] space-y-1"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="text-xs font-bold text-[#18171C] dark:text-[#F4F4F6] truncate">
-                      {item.coordinatorName}
-                    </p>
-                    <span
-                      className={`text-[11px] shrink-0 ${getRatingTextTone(item.latestRating)}`}
+              {coordinatorDirectory.map((item) => {
+                const isEditing = editingCoordKey === item.key;
+
+                if (isEditing) {
+                  return (
+                    <form
+                      key={item.key}
+                      onSubmit={(e) => handleSaveCoordinatorEdit(e, item.rowIds)}
+                      className="p-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#2756CA]/40 dark:border-[#7AA2FF]/40 space-y-2"
                     >
-                      {item.latestRating
-                        ? RATING_LABEL[item.latestRating]
-                        : 'Sem nota'}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-[#18171C]/70 dark:text-[#F4F4F6]/70 truncate">
-                    {item.congregation}
-                    {item.phone ? ` · ${item.phone}` : ''}
-                  </p>
-                  {item.latestNotes && (
-                    <p className="text-[11px] text-[#18171C]/60 dark:text-[#F4F4F6]/60 line-clamp-2 pt-0.5">
-                      {item.latestNotes}
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold uppercase tracking-wide text-[#2756CA] dark:text-[#7AA2FF]">
+                          Editar Coordenador
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setEditingCoordKey(null)}
+                          aria-label="Cancelar edição do coordenador"
+                          className="p-1 rounded-md text-[#18171C]/60 dark:text-[#F4F4F6]/60 hover:bg-black/5 dark:hover:bg-white/10"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <input
+                          type="text"
+                          value={coordEditName}
+                          onChange={(e) => setCoordEditName(e.target.value)}
+                          placeholder="Nome do coordenador"
+                          aria-label="Nome do coordenador"
+                          className="w-full min-h-[34px] px-2.5 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/12 text-xs text-[#18171C] dark:text-[#F4F4F6]"
+                        />
+                        <input
+                          type="text"
+                          value={coordEditCong}
+                          onChange={(e) => setCoordEditCong(e.target.value)}
+                          placeholder="Congregação e cidade"
+                          aria-label="Congregação e cidade"
+                          className="w-full min-h-[34px] px-2.5 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/12 text-xs text-[#18171C] dark:text-[#F4F4F6]"
+                        />
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <input
+                            type="tel"
+                            inputMode="tel"
+                            maxLength={15}
+                            value={coordEditPhone}
+                            onChange={(e) =>
+                              setCoordEditPhone(
+                                formatBrazilianPhoneInput(e.target.value)
+                              )
+                            }
+                            placeholder="(00) 00000-0000"
+                            aria-label="Telefone do coordenador"
+                            className="w-full min-h-[34px] px-2.5 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/12 text-xs tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
+                          />
+                          <select
+                            aria-label="Nota do coordenador"
+                            value={coordEditRating}
+                            onChange={(e) =>
+                              setCoordEditRating(
+                                e.target.value as SpeakerPerformanceRating | ''
+                              )
+                            }
+                            className="w-full min-h-[34px] px-2 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/12 text-xs text-[#18171C] dark:text-[#F4F4F6]"
+                          >
+                            <option value="">Sem nota</option>
+                            {RATING_OPTIONS.map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <input
+                          type="text"
+                          value={coordEditArrangementText}
+                          onChange={(e) =>
+                            setCoordEditArrangementText(e.target.value)
+                          }
+                          placeholder="Texto de arranjo / status (opcional)"
+                          aria-label="Texto de arranjo do coordenador"
+                          className="w-full min-h-[34px] px-2.5 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/12 text-xs text-[#18171C] dark:text-[#F4F4F6]"
+                        />
+                        <textarea
+                          rows={2}
+                          value={coordEditNotes}
+                          onChange={(e) => setCoordEditNotes(e.target.value)}
+                          placeholder="Observações sobre o coordenador..."
+                          aria-label="Observações sobre o coordenador"
+                          className="w-full p-2 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/12 text-xs text-[#18171C] dark:text-[#F4F4F6]"
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between gap-1.5 pt-0.5">
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteCoordinatorCard(item)}
+                          className="min-h-[32px] px-2.5 rounded-lg bg-rose-500/12 hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 text-[11px] font-semibold inline-flex items-center gap-1"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          <span>Apagar</span>
+                        </button>
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setEditingCoordKey(null)}
+                            className="min-h-[32px] px-2.5 rounded-lg bg-black/8 hover:bg-black/12 dark:bg-white/10 dark:hover:bg-white/15 text-[#18171C] dark:text-[#F4F4F6] text-[11px] font-semibold"
+                          >
+                            Cancelar
+                          </button>
+                          <button
+                            type="submit"
+                            className="min-h-[32px] px-3 rounded-lg bg-[#2756CA] hover:bg-[#1E46AD] text-white text-[11px] font-semibold inline-flex items-center gap-1"
+                          >
+                            <Check className="w-3 h-3" />
+                            <span>Salvar</span>
+                          </button>
+                        </div>
+                      </div>
+                    </form>
+                  );
+                }
+
+                return (
+                  <div
+                    key={item.key}
+                    className="p-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08] space-y-1.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-[#18171C] dark:text-[#F4F4F6] truncate">
+                          {item.coordinatorName}
+                        </p>
+                        <span
+                          className={`text-[11px] inline-block ${getRatingTextTone(item.latestRating)}`}
+                        >
+                          {item.latestRating
+                            ? RATING_LABEL[item.latestRating]
+                            : 'Sem nota'}
+                        </span>
+                      </div>
+
+                      <div className="inline-flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleStartEditCoordinator(item)}
+                          aria-label={`Editar coordenador ${item.coordinatorName}`}
+                          title="Editar coordenador"
+                          className="p-1.5 rounded-md hover:bg-[#2756CA]/12 text-[#2756CA] dark:text-[#7AA2FF] transition-colors"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteCoordinatorCard(item)}
+                          aria-label={`Apagar coordenador ${item.coordinatorName}`}
+                          title="Apagar coordenador"
+                          className="p-1.5 rounded-md hover:bg-rose-500/15 text-rose-600 dark:text-rose-400 transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <p className="text-[11px] text-[#18171C]/70 dark:text-[#F4F4F6]/70 truncate">
+                      {item.congregation}
+                      {item.phone
+                        ? ` · ${formatBrazilianPhoneDisplay(item.phone)}`
+                        : ''}
                     </p>
-                  )}
-                </div>
-              ))}
+                    {item.arrangementText && (
+                      <p className="text-[11px] font-medium text-[#18171C]/75 dark:text-[#F4F4F6]/75 truncate">
+                        {item.arrangementText}
+                      </p>
+                    )}
+                    {item.latestNotes && (
+                      <p className="text-[11px] text-[#18171C]/60 dark:text-[#F4F4F6]/60 line-clamp-2 pt-0.5">
+                        {item.latestNotes}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
         </section>
@@ -1077,10 +1396,30 @@ export default function SpeakersSpreadsheetView() {
                   Arranjo de Oradores
                 </span>
               </div>
-              <div className="col-span-4 px-4 py-3 sm:py-4 flex items-center justify-center">
-                <span className="font-display text-2xl sm:text-3xl font-bold tracking-tight tabular-nums text-[#2B579A] dark:text-[#6DA2F5]">
+              <div className="col-span-4 px-4 py-3 sm:py-4 flex items-center justify-center gap-2 sm:gap-4">
+                <button
+                  type="button"
+                  onClick={() => handleStepYear(-1)}
+                  disabled={activeYear <= 2020}
+                  aria-label="Ano anterior"
+                  title={`Ir para ${activeYear - 1}`}
+                  className="min-h-[38px] min-w-[38px] rounded-xl flex items-center justify-center text-[#2B579A] dark:text-[#6DA2F5] hover:bg-[#2B579A]/10 dark:hover:bg-[#6DA2F5]/15 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                >
+                  <ChevronLeft className="w-6 h-6" />
+                </button>
+                <span className="font-display text-2xl sm:text-3xl font-bold tracking-tight tabular-nums text-[#2B579A] dark:text-[#6DA2F5] min-w-[72px] text-center select-none">
                   {activeYear}
                 </span>
+                <button
+                  type="button"
+                  onClick={() => handleStepYear(1)}
+                  disabled={activeYear >= 2100}
+                  aria-label="Próximo ano"
+                  title={`Ir para ${activeYear + 1}`}
+                  className="min-h-[38px] min-w-[38px] rounded-xl flex items-center justify-center text-[#2B579A] dark:text-[#6DA2F5] hover:bg-[#2B579A]/10 dark:hover:bg-[#6DA2F5]/15 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                >
+                  <ChevronRight className="w-6 h-6" />
+                </button>
               </div>
             </div>
 
@@ -1121,52 +1460,63 @@ export default function SpeakersSpreadsheetView() {
               </div>
             ) : (
               <table className="w-full border-collapse text-xs">
-                <thead>
-                  <tr className="bg-[#F9FAFB] dark:bg-[#1F1E25] text-[#18171C] dark:text-[#F4F4F6] border-b border-[#18171C]/20 dark:border-white/15">
-                    <th className="w-[96px] px-2 py-2 text-center font-bold border-r border-[#18171C]/15 dark:border-white/12">
-                      Data
-                    </th>
-                    <th className="w-[210px] px-2.5 py-2 text-center font-bold border-r border-[#18171C]/15 dark:border-white/12">
-                      Congregação e Cidade
-                    </th>
-                    <th className="w-[155px] px-2.5 py-2 text-center font-bold border-r border-[#18171C]/15 dark:border-white/12">
-                      Orador
-                    </th>
-                    <th className="min-w-[270px] px-3 py-2 text-center font-bold border-r border-[#18171C]/15 dark:border-white/12">
-                      Tema do Discurso
-                    </th>
-                    <th className="w-[148px] px-2 py-2 text-center font-bold border-r border-[#18171C]/15 dark:border-white/12">
-                      Oratória
-                    </th>
-                    <th className="w-[215px] px-2.5 py-2 text-center font-bold border-r border-[#18171C]/15 dark:border-white/12">
-                      Coordenador e Arranjo
-                    </th>
-                    <th className="w-[68px] px-1.5 py-2 text-center font-bold">
-                      Ações
-                    </th>
-                  </tr>
-                </thead>
+                <colgroup>
+                  <col className="w-[96px]" />
+                  <col className="w-[210px]" />
+                  <col className="w-[155px]" />
+                  <col className="min-w-[270px]" />
+                  <col className="w-[148px]" />
+                  <col className="w-[215px]" />
+                  <col className="w-[68px]" />
+                </colgroup>
 
                 <tbody>
                   {groupedBlocks.map((block) => (
                     <React.Fragment key={`${activeYear}-${block.monthIdx}`}>
                       {/* Faixa divisória escura entre meses igual ao Excel */}
                       <tr className="bg-[#232730] dark:bg-[#0D0D12] text-white border-b border-[#18171C]/25 dark:border-white/15">
-                        <td
-                          colSpan={4}
-                          className="px-3 py-1 text-[11px] font-semibold tracking-wide text-white/85 border-r border-white/15"
+                        <th
+                          scope="col"
+                          className="w-[96px] px-2 py-1.5 text-center text-[11px] font-bold tracking-wide text-white/95 border-r border-white/15 whitespace-nowrap"
                         >
                           {block.monthLabel}
-                        </td>
-                        <td className="px-2 py-1 text-center text-[11px] font-bold border-r border-white/15">
+                        </th>
+                        <th
+                          scope="col"
+                          className="w-[210px] px-2.5 py-1.5 text-center text-[11px] font-bold border-r border-white/15"
+                        >
+                          Congregação e Cidade
+                        </th>
+                        <th
+                          scope="col"
+                          className="w-[155px] px-2.5 py-1.5 text-center text-[11px] font-bold border-r border-white/15"
+                        >
+                          Orador
+                        </th>
+                        <th
+                          scope="col"
+                          className="min-w-[270px] px-3 py-1.5 text-center text-[11px] font-bold border-r border-white/15"
+                        >
+                          Tema do Discurso
+                        </th>
+                        <th
+                          scope="col"
+                          className="w-[148px] px-2 py-1.5 text-center text-[11px] font-bold border-r border-white/15"
+                        >
                           Oratória
-                        </td>
-                        <td className="px-2 py-1 text-center text-[11px] font-bold border-r border-white/15">
+                        </th>
+                        <th
+                          scope="col"
+                          className="w-[215px] px-2.5 py-1.5 text-center text-[11px] font-bold border-r border-white/15"
+                        >
                           Coordenador e Arranjo
-                        </td>
-                        <td className="px-1 py-1 text-center text-[11px] font-medium text-white/70">
+                        </th>
+                        <th
+                          scope="col"
+                          className="w-[68px] px-1.5 py-1.5 text-center text-[11px] font-bold text-white/85"
+                        >
                           Editar
-                        </td>
+                        </th>
                       </tr>
 
                       {block.rows.map((row) => {
@@ -1316,7 +1666,7 @@ export default function SpeakersSpreadsheetView() {
                                 )}
                                 {row.coordinatorPhone && (
                                   <div className="text-[11px] tabular-nums leading-tight opacity-90">
-                                    {row.coordinatorPhone}
+                                    {formatBrazilianPhoneDisplay(row.coordinatorPhone)}
                                   </div>
                                 )}
                                 {row.coordinatorArrangementText && (
@@ -1596,7 +1946,7 @@ export default function SpeakersSpreadsheetView() {
                     required
                     value={formDateISO}
                     onChange={(e) => setFormDateISO(e.target.value)}
-                    className="w-full min-h-[40px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
+                    className="w-[300px] max-w-full min-h-[40px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
                   />
                 </div>
 
@@ -1617,7 +1967,7 @@ export default function SpeakersSpreadsheetView() {
                         ? 'Ex: 28-30/08/2026 ou 10 à 15 nov'
                         : 'Ex: 2-ago (automático se vazio)'
                     }
-                    className="w-full min-h-[40px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                    className="w-[300px] max-w-full min-h-[40px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
                   />
                 </div>
 
@@ -1884,10 +2234,16 @@ export default function SpeakersSpreadsheetView() {
                           </label>
                           <input
                             id="spr-coord-phone"
-                            type="text"
+                            type="tel"
+                            inputMode="tel"
+                            maxLength={15}
                             value={formCoordPhone}
-                            onChange={(e) => setFormCoordPhone(e.target.value)}
-                            placeholder="Ex: (16) 99318-6389"
+                            onChange={(e) =>
+                              setFormCoordPhone(
+                                formatBrazilianPhoneInput(e.target.value)
+                              )
+                            }
+                            placeholder="(00) 00000-0000"
                             className="w-full min-h-[40px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
                           />
                         </div>

@@ -349,6 +349,10 @@ interface MeetingContextValue {
     id: string,
     patch: Partial<SpeakerSpreadsheetRow>
   ) => void;
+  updateSpreadsheetRowsByIds: (
+    ids: string[],
+    patch: Partial<SpeakerSpreadsheetRow>
+  ) => void;
   deleteSpreadsheetRow: (id: string) => void;
   addSpreadsheetYear: (year: number) => void;
   syncSpreadsheetFromArrangements: (targetYear?: number) => number;
@@ -2988,6 +2992,37 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  const updateSpreadsheetRowsByIds = useCallback(
+    (ids: string[], patch: Partial<SpeakerSpreadsheetRow>) => {
+      if (ids.length === 0) return;
+      const idSet = new Set(ids);
+      const s99Overrides = loadStoredS99Overrides();
+      setState((prev) => {
+        let changed = false;
+        const nextRows = prev.speakerSpreadsheetRows
+          .map((r) => {
+            if (!idSet.has(r.id)) return r;
+            changed = true;
+            return enrichArrangementWithS99({ ...r, ...patch }, s99Overrides);
+          })
+          .sort((a, b) => a.dateISO.localeCompare(b.dateISO));
+        if (!changed) return prev;
+        const patchedYear = patch.year;
+        const nextYears =
+          typeof patchedYear === 'number' &&
+          !prev.spreadsheetYears.includes(patchedYear)
+            ? [...prev.spreadsheetYears, patchedYear].sort((a, b) => a - b)
+            : prev.spreadsheetYears;
+        return {
+          ...prev,
+          spreadsheetYears: nextYears,
+          speakerSpreadsheetRows: nextRows,
+        };
+      });
+    },
+    []
+  );
+
   const deleteSpreadsheetRow = useCallback((id: string) => {
     setState((prev) => ({
       ...prev,
@@ -3333,6 +3368,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     spreadsheetYears: state.spreadsheetYears,
     addSpreadsheetRow,
     updateSpreadsheetRow,
+    updateSpreadsheetRowsByIds,
     deleteSpreadsheetRow,
     addSpreadsheetYear,
     syncSpreadsheetFromArrangements,
