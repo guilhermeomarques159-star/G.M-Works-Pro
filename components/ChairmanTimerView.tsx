@@ -19,6 +19,7 @@ import {
   CalendarOff,
   Music,
 } from 'lucide-react';
+import ConfirmDialog from './ConfirmDialog';
 import { getWeekBlockKey, useMeeting } from './MeetingProvider';
 import { SECTION_ACCENTS, SECTION_LABELS } from '@/lib/meeting-templates';
 import { formatCleanMeetingHeader } from '@/lib/hourglass-parser';
@@ -401,6 +402,10 @@ export default function ChairmanTimerView() {
 
   const [swipedPartId, setSwipedPartId] = useState<string | null>(null);
   const [editingPartId, setEditingPartId] = useState<string | null>(null);
+  const [confirmDeletePart, setConfirmDeletePart] = useState<{
+    id: string;
+    title: string;
+  } | null>(null);
   const [editDraft, setEditDraft] = useState<{
     title: string;
     assignee: string;
@@ -609,8 +614,11 @@ export default function ChairmanTimerView() {
     </form>
   );
 
+  const showFixedBottomBar =
+    !meetings[activeMeetingType].noTimedParts && hasTimedParts;
+
   return (
-    <div className="space-y-5">
+    <div className={`space-y-5 ${showFixedBottomBar ? 'pb-[68px]' : ''}`}>
       {/* Top Meeting Bar: organizado em todas as larguras */}
       <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-[#18171C]/10 dark:border-white/[0.08]">
         <div className="flex items-center gap-2 text-sm sm:text-base text-[#18171C]/80 dark:text-[#F4F4F6]/80 shrink-0">
@@ -936,10 +944,12 @@ export default function ChairmanTimerView() {
                           <div className="flex items-center gap-1">
                             <button
                               type="button"
-                              onClick={() => {
-                                removePart(activeMeetingType, part.id);
-                                setEditingPartId(null);
-                              }}
+                              onClick={() =>
+                                setConfirmDeletePart({
+                                  id: part.id,
+                                  title: part.title,
+                                })
+                              }
                               aria-label="Remover parte"
                               className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg bg-rose-500/15 text-rose-600 dark:text-rose-400 hover:bg-rose-500/25"
                             >
@@ -1176,6 +1186,25 @@ export default function ChairmanTimerView() {
         </div>
       </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(confirmDeletePart)}
+        title="Excluir parte da reunião"
+        description={
+          confirmDeletePart
+            ? `Tem certeza que deseja excluir a parte "${confirmDeletePart.title}"?`
+            : ''
+        }
+        onConfirm={() => {
+          if (confirmDeletePart) {
+            removePart(activeMeetingType, confirmDeletePart.id);
+            setEditingPartId(null);
+            setEditDraft(null);
+            setConfirmDeletePart(null);
+          }
+        }}
+        onCancel={() => setConfirmDeletePart(null)}
+      />
     </div>
   );
 }

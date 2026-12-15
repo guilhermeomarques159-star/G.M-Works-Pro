@@ -25,6 +25,7 @@ import {
   RotateCcw,
   Table2,
 } from 'lucide-react';
+import ConfirmDialog from './ConfirmDialog';
 import { useMeeting } from './MeetingProvider';
 import SpeakersSpreadsheetView from './SpeakersSpreadsheetView';
 import {
@@ -141,6 +142,10 @@ export default function SpeakersCoordinatorView() {
   } = useMeeting();
 
   const [importingPdf, setImportingPdf] = useState(false);
+  const [confirmDeleteArrangement, setConfirmDeleteArrangement] = useState<{
+    id: string;
+    label: string;
+  } | null>(null);
   const [pdfFeedback, setPdfFeedback] = useState<{
     kind: 'success' | 'error';
     message: string;
@@ -1599,7 +1604,12 @@ export default function SpeakersCoordinatorView() {
 
                     <button
                       type="button"
-                      onClick={() => deleteTalkArrangement(item.id)}
+                      onClick={() =>
+                        setConfirmDeleteArrangement({
+                          id: item.id,
+                          label: item.speakerName || item.congregation,
+                        })
+                      }
                       aria-label={`Excluir arranjo de ${item.speakerName}`}
                       className="min-h-[38px] min-w-[38px] rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 inline-flex items-center justify-center"
                     >
@@ -1611,6 +1621,23 @@ export default function SpeakersCoordinatorView() {
             </div>
           )}
         </section>
+
+        <ConfirmDialog
+          open={Boolean(confirmDeleteArrangement)}
+          title="Excluir arranjo"
+          description={
+            confirmDeleteArrangement
+              ? `Tem certeza que deseja excluir o arranjo de "${confirmDeleteArrangement.label}"?`
+              : ''
+          }
+          onConfirm={() => {
+            if (confirmDeleteArrangement) {
+              deleteTalkArrangement(confirmDeleteArrangement.id);
+              setConfirmDeleteArrangement(null);
+            }
+          }}
+          onCancel={() => setConfirmDeleteArrangement(null)}
+        />
       </div>
     );
   }

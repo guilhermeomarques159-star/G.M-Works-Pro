@@ -11,6 +11,7 @@ import {
   CalendarOff,
   CheckCircle2,
 } from 'lucide-react';
+import ConfirmDialog from './ConfirmDialog';
 import { getWeekBlockKey, useMeeting } from './MeetingProvider';
 import { extractTextFromPdf } from '@/lib/pdf-extractor';
 import {
@@ -52,6 +53,12 @@ export default function HourglassImportView() {
   const [lastExtractedCount, setLastExtractedCount] = useState<number>(0);
   const [lastAppliedMeetingType, setLastAppliedMeetingType] =
     useState<MeetingType>('midweek');
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    title: string;
+    description: string;
+    confirmLabel?: string;
+    onConfirm: () => void;
+  } | null>(null);
 
   const runLocalPdfExtraction = async (fileToProcess: File) => {
     setErrorMsg(null);
@@ -121,23 +128,39 @@ export default function HourglassImportView() {
     selectMeeting(block.meetingType);
   };
 
-  const handleDeleteSavedWeek = (weekKey: string) => {
-    const isLast = savedWeeks.length <= 1;
-    deleteSavedWeek(weekKey);
-    if (isLast) {
-      setSelectedFile(null);
-      setInfoMsg(null);
-      setErrorMsg(null);
-      setLastExtractedCount(0);
-    }
+  const handleDeleteSavedWeek = (weekKey: string, label: string) => {
+    setPendingConfirm({
+      title: 'Excluir semana salva',
+      description: `Tem certeza que deseja excluir a semana "${label}"?`,
+      confirmLabel: 'Excluir',
+      onConfirm: () => {
+        const isLast = savedWeeks.length <= 1;
+        deleteSavedWeek(weekKey);
+        if (isLast) {
+          setSelectedFile(null);
+          setInfoMsg(null);
+          setErrorMsg(null);
+          setLastExtractedCount(0);
+        }
+        setPendingConfirm(null);
+      },
+    });
   };
 
   const handleDeleteAllSavedWeeks = () => {
-    deleteAllSavedWeeks();
-    setSelectedFile(null);
-    setInfoMsg(null);
-    setErrorMsg(null);
-    setLastExtractedCount(0);
+    setPendingConfirm({
+      title: 'Excluir todas as semanas',
+      description: `Tem certeza que deseja excluir todas as ${savedWeeks.length} semanas salvas no aparelho?`,
+      confirmLabel: 'Excluir todas',
+      onConfirm: () => {
+        deleteAllSavedWeeks();
+        setSelectedFile(null);
+        setInfoMsg(null);
+        setErrorMsg(null);
+        setLastExtractedCount(0);
+        setPendingConfirm(null);
+      },
+    });
   };
 
   return (
@@ -308,7 +331,14 @@ export default function HourglassImportView() {
 
                       <button
                         type="button"
-                        onClick={() => handleDeleteSavedWeek(key)}
+                        onClick={() =>
+                          handleDeleteSavedWeek(
+                            key,
+                            week.datePart ||
+                              week.dateLabel.split('|')[0]?.trim() ||
+                              'Semana'
+                          )
+                        }
                         aria-label={`Remover semana ${week.datePart || week.dateLabel.split('|')[0]?.trim()}`}
                         className="p-1.5 rounded-lg text-[#18171C]/45 dark:text-[#F4F4F6]/45 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10 transition-colors shrink-0"
                       >
@@ -388,6 +418,15 @@ export default function HourglassImportView() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(pendingConfirm)}
+        title={pendingConfirm?.title}
+        description={pendingConfirm?.description || ''}
+        confirmLabel={pendingConfirm?.confirmLabel || 'Excluir'}
+        onConfirm={() => pendingConfirm?.onConfirm()}
+        onCancel={() => setPendingConfirm(null)}
+      />
     </div>
   );
 }

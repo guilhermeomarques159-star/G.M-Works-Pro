@@ -298,8 +298,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      {/* Independent Scrollable Main Content Area (header scrolls with page; only bottom bar stays fixed) */}
-      <main className="flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden overscroll-contain pb-main-safe">
+      {/* Independent Scrollable Main Content Area (header scrolls with page; only bottom timer bar stays fixed) */}
+      <main className="flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden overscroll-contain pb-safe">
         <header className="w-full pt-safe-header bg-white/95 dark:bg-[#18171C]/95 border-b border-[#18171C]/10 dark:border-white/[0.08]">
           <div className="h-[56px] sm:h-[60px] px-3 sm:px-6 flex items-center justify-between gap-2">
             <button
@@ -321,7 +321,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <div className="mx-auto w-full max-w-6xl px-3 sm:px-6 lg:px-8 py-4 sm:py-6">
+        <div className="mx-auto w-full max-w-6xl px-3 sm:px-6 lg:px-8 pt-4 sm:pt-6 pb-3 sm:pb-4">
           {children}
         </div>
       </main>

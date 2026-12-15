@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Plus,
   Search,
@@ -16,7 +17,9 @@ import {
   Users,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
 } from 'lucide-react';
+import ConfirmDialog from './ConfirmDialog';
 import { isSameTalkInSpreadsheet, useMeeting } from './MeetingProvider';
 import {
   CoordinatorStatusColor,
@@ -168,6 +171,211 @@ function getRatingTextTone(rating?: SpeakerPerformanceRating): string {
   }
 }
 
+function getSpeakerRatingTextTone(rating?: SpeakerPerformanceRating): string {
+  switch (rating) {
+    case 'acima_media':
+      return 'font-semibold text-[#1A5D3A] dark:text-[#6EE7B7]';
+    case 'bom':
+      return 'font-semibold text-[#2756CA] dark:text-[#7AA2FF]';
+    case 'medio':
+      return 'font-medium text-[#8B5E1A] dark:text-[#FBBF24]';
+    case 'ruim':
+      return 'font-semibold text-[#B91C1C] dark:text-[#FCA5A5]';
+    default:
+      return 'text-[#18171C]/50 dark:text-[#F4F4F6]/45';
+  }
+}
+
+function OratoriaRatingSelect({
+  id,
+  value,
+  onChange,
+  ariaLabel,
+  variant = 'cell',
+}: {
+  id?: string;
+  value?: SpeakerPerformanceRating | '';
+  onChange: (next: SpeakerPerformanceRating | undefined) => void;
+  ariaLabel?: string;
+  variant?: 'cell' | 'modal';
+}) {
+  const [open, setOpen] = useState(false);
+  const [menuPosition, setMenuPosition] = useState<{
+    top: number;
+    left: number;
+    width: number;
+    openUpward: boolean;
+  } | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  const selectedLabel = value ? RATING_LABEL[value] : 'Avaliar';
+
+  const updatePosition = () => {
+    const trigger = triggerRef.current;
+    if (!trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    const estimatedHeight = 220;
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const openUpward =
+      spaceBelow < estimatedHeight && rect.top > estimatedHeight;
+    const menuWidth = Math.max(rect.width, 168);
+    const clampedLeft = Math.min(
+      Math.max(8, rect.left + rect.width / 2 - menuWidth / 2),
+      window.innerWidth - menuWidth - 8
+    );
+
+    setMenuPosition({
+      top: openUpward ? rect.top - 4 : rect.bottom + 4,
+      left: variant === 'modal' ? rect.left : clampedLeft,
+      width: variant === 'modal' ? rect.width : menuWidth,
+      openUpward,
+    });
+  };
+
+  useEffect(() => {
+    if (!open) return;
+
+    const handlePointerDown = (event: MouseEvent | TouchEvent) => {
+      const target = event.target as Node | null;
+      if (
+        triggerRef.current?.contains(target) ||
+        menuRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setOpen(false);
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+
+    const handleScrollOrResize = (event: Event) => {
+      const target = event.target as Node | null;
+      if (target && menuRef.current?.contains(target)) {
+        return;
+      }
+      setOpen(false);
+    };
+
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('touchstart', handlePointerDown, { passive: true });
+    document.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('scroll', handleScrollOrResize, true);
+    window.addEventListener('resize', handleScrollOrResize);
+
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('touchstart', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('scroll', handleScrollOrResize, true);
+      window.removeEventListener('resize', handleScrollOrResize);
+    };
+  }, [open]);
+
+  const toggleOpen = () => {
+    if (open) {
+      setOpen(false);
+      return;
+    }
+    updatePosition();
+    setOpen(true);
+  };
+
+  const triggerClassName =
+    variant === 'modal'
+      ? `w-full min-h-[40px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 inline-flex items-center justify-between gap-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#2756CA]/40 cursor-pointer transition-colors ${
+          value
+            ? getSpeakerRatingTextTone(value)
+            : 'text-[#18171C]/65 dark:text-[#F4F4F6]/65'
+        }`
+      : `w-full min-h-[32px] px-1.5 rounded-md bg-transparent hover:bg-black/[0.04] dark:hover:bg-white/[0.06] inline-flex items-center justify-center gap-1 text-xs focus:outline-none focus:ring-2 focus:ring-[#2756CA]/40 cursor-pointer transition-colors ${getSpeakerRatingTextTone(
+          value || undefined
+        )}`;
+
+  const allOptions: {
+    value: SpeakerPerformanceRating | '';
+    label: string;
+  }[] = [{ value: '', label: 'Avaliar' }, ...SPEAKER_RATING_OPTIONS];
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        id={id}
+        type="button"
+        aria-label={ariaLabel}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={toggleOpen}
+        className={triggerClassName}
+      >
+        <span className="truncate">{selectedLabel}</span>
+        <ChevronDown className="w-3.5 h-3.5 opacity-60 shrink-0" />
+      </button>
+
+      {open &&
+        menuPosition &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="listbox"
+            aria-label={ariaLabel || 'Lista de avaliação de oratória'}
+            style={{
+              position: 'fixed',
+              top: menuPosition.top,
+              left: menuPosition.left,
+              width: menuPosition.width,
+              transform: menuPosition.openUpward
+                ? 'translateY(-100%)'
+                : undefined,
+            }}
+            className="z-[90] rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/15 shadow-xl p-1 space-y-0.5"
+          >
+            {allOptions.map((opt) => {
+              const isSelected = (value || '') === opt.value;
+              const isBom = opt.value === 'bom';
+              return (
+                <button
+                  key={opt.value || 'empty'}
+                  type="button"
+                  role="option"
+                  aria-selected={isSelected}
+                  onClick={() => {
+                    onChange(opt.value ? opt.value : undefined);
+                    setOpen(false);
+                  }}
+                  className={`w-full min-h-[34px] px-2.5 py-1.5 rounded-lg text-xs text-left inline-flex items-center justify-between gap-2 transition-colors ${
+                    isSelected
+                      ? isBom
+                        ? 'bg-[#2756CA]/10 dark:bg-[#7AA2FF]/15'
+                        : 'bg-black/[0.06] dark:bg-white/[0.1]'
+                      : isBom
+                        ? 'hover:bg-[#2756CA]/8 dark:hover:bg-[#7AA2FF]/12'
+                        : 'hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
+                  } ${
+                    opt.value
+                      ? getSpeakerRatingTextTone(opt.value)
+                      : 'text-[#18171C]/65 dark:text-[#F4F4F6]/60'
+                  }`}
+                >
+                  <span className="truncate">{opt.label}</span>
+                  {isSelected && <Check className="w-3.5 h-3.5 shrink-0" />}
+                </button>
+              );
+            })}
+          </div>,
+          document.body
+        )}
+    </>
+  );
+}
+
 function normalizeText(value: string): string {
   return value
     .normalize('NFD')
@@ -244,12 +452,15 @@ export default function SpeakersSpreadsheetView() {
   const [coordEditNotes, setCoordEditNotes] = useState('');
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
 
-  // Year creation & deletion inline state
+  // Year creation & deletion + confirmation modal state
   const [addingYear, setAddingYear] = useState(false);
   const [newYearInput, setNewYearInput] = useState('2030');
-  const [confirmDeleteYear, setConfirmDeleteYear] = useState<number | null>(
-    null
-  );
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    title: string;
+    description: string;
+    confirmLabel?: string;
+    onConfirm: () => void;
+  } | null>(null);
 
   const isOutgoingScope = activeScopeFilter === 'outgoing';
 
@@ -1014,6 +1225,23 @@ export default function SpeakersSpreadsheetView() {
     setEditingRowId(null);
   };
 
+  const handleDeleteEditingRow = () => {
+    if (!editingRowId) return;
+    const rowIdToDelete = editingRowId;
+    setPendingConfirm({
+      title: 'Excluir registro da planilha',
+      description:
+        'Tem certeza que deseja excluir este registro da planilha? Todas as informações desta linha serão removidas.',
+      confirmLabel: 'Excluir',
+      onConfirm: () => {
+        deleteSpreadsheetRow(rowIdToDelete);
+        setPendingConfirm(null);
+        setModalOpen(false);
+        setEditingRowId(null);
+      },
+    });
+  };
+
   const handleSyncFromArrangements = () => {
     const countBefore = pendingSyncCount;
     syncSpreadsheetFromArrangements(activeYear);
@@ -1107,7 +1335,6 @@ export default function SpeakersSpreadsheetView() {
     const targetYear = delta === -1 ? prevExistingYear : nextExistingYear;
     if (targetYear === null) return;
     setSelectedYear(targetYear);
-    setConfirmDeleteYear(null);
   };
 
   const handleConfirmDeleteYear = (yr: number) => {
@@ -1121,17 +1348,23 @@ export default function SpeakersSpreadsheetView() {
       }
     }
     deleteSpreadsheetYear(yr);
-    setConfirmDeleteYear(null);
+    setPendingConfirm(null);
   };
 
   const handleRequestDeleteYear = (yr: number) => {
     if (spreadsheetYears.length <= 1) return;
-    const rowsInYear = speakerSpreadsheetRows.some((r) => r.year === yr);
-    if (!rowsInYear) {
-      handleConfirmDeleteYear(yr);
-      return;
-    }
-    setConfirmDeleteYear((prev) => (prev === yr ? null : yr));
+    const rowsInYearCount = speakerSpreadsheetRows.filter(
+      (r) => r.year === yr
+    ).length;
+    setPendingConfirm({
+      title: `Excluir ano ${yr}`,
+      description:
+        rowsInYearCount > 0
+          ? `Tem certeza que deseja excluir o ano ${yr} e todos os seus ${rowsInYearCount} registro(s) da planilha?`
+          : `Tem certeza que deseja excluir o ano ${yr} da planilha?`,
+      confirmLabel: 'Excluir',
+      onConfirm: () => handleConfirmDeleteYear(yr),
+    });
   };
 
   const handleStartEditCoordinator = (item: (typeof coordinatorDirectory)[number]) => {
@@ -1175,18 +1408,26 @@ export default function SpeakersSpreadsheetView() {
   const handleDeleteCoordinatorCard = (
     item: (typeof coordinatorDirectory)[number]
   ) => {
-    updateSpreadsheetRowsByIds(item.rowIds, {
-      coordinatorName: undefined,
-      coordinatorPhone: undefined,
-      coordinatorArrangementText: undefined,
-      coordinatorStatusColor: 'none',
-      coordinatorRating: undefined,
-      coordinatorNotes: undefined,
+    setPendingConfirm({
+      title: 'Excluir avaliação de coordenador',
+      description: `Tem certeza que deseja apagar os dados e a avaliação de ${item.coordinatorName}?`,
+      confirmLabel: 'Excluir',
+      onConfirm: () => {
+        updateSpreadsheetRowsByIds(item.rowIds, {
+          coordinatorName: undefined,
+          coordinatorPhone: undefined,
+          coordinatorArrangementText: undefined,
+          coordinatorStatusColor: 'none',
+          coordinatorRating: undefined,
+          coordinatorNotes: undefined,
+        });
+        if (editingCoordKey === item.key) {
+          setEditingCoordKey(null);
+        }
+        setConfirmClearAllCoords(false);
+        setPendingConfirm(null);
+      },
     });
-    if (editingCoordKey === item.key) {
-      setEditingCoordKey(null);
-    }
-    setConfirmClearAllCoords(false);
   };
 
   const handleDeleteAllCoordinators = () => {
@@ -1331,13 +1572,37 @@ export default function SpeakersSpreadsheetView() {
                   e.target.value as 'all' | 'pending' | SpeakerPerformanceRating
                 )
               }
-              className="w-full min-h-[40px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08] text-xs text-[#18171C] dark:text-[#F4F4F6]"
+              className={`w-full min-h-[40px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08] text-xs ${
+                speakerRatingFilter === 'bom'
+                  ? 'font-semibold text-[#2756CA] dark:text-[#7AA2FF]'
+                  : 'text-[#18171C] dark:text-[#F4F4F6]'
+              }`}
             >
               <option value="all">Oratória: Todas as notas</option>
-              <option value="acima_media">Orador: Acima da Média</option>
-              <option value="bom">Orador: Bom</option>
-              <option value="medio">Orador: Médio</option>
-              <option value="ruim">Orador: Ruim</option>
+              <option
+                value="acima_media"
+                className="font-semibold text-[#1A5D3A] dark:text-[#6EE7B7]"
+              >
+                Orador: Acima da Média
+              </option>
+              <option
+                value="bom"
+                className="font-semibold text-[#2756CA] dark:text-[#7AA2FF]"
+              >
+                Orador: Bom
+              </option>
+              <option
+                value="medio"
+                className="font-medium text-[#8B5E1A] dark:text-[#FBBF24]"
+              >
+                Orador: Médio
+              </option>
+              <option
+                value="ruim"
+                className="font-semibold text-[#B91C1C] dark:text-[#FCA5A5]"
+              >
+                Orador: Ruim
+              </option>
               <option value="pending">Orador: Futuros / Sem nota</option>
             </select>
           </div>
@@ -1485,7 +1750,7 @@ export default function SpeakersSpreadsheetView() {
                           aria-label="Congregação e cidade"
                           className="w-full min-h-[34px] px-2.5 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/12 text-xs text-[#18171C] dark:text-[#F4F4F6]"
                         />
-                        <div className="grid grid-cols-2 gap-1.5">
+                        <div className="space-y-1.5">
                           <input
                             type="tel"
                             inputMode="tel"
@@ -1500,27 +1765,36 @@ export default function SpeakersSpreadsheetView() {
                             aria-label="Telefone do coordenador"
                             className="w-full min-h-[34px] px-2.5 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/12 text-xs tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
                           />
-                          <select
-                            aria-label="Nota do coordenador"
-                            value={
-                              coordEditRating === 'acima_media'
-                                ? 'bom'
-                                : coordEditRating
-                            }
-                            onChange={(e) =>
-                              setCoordEditRating(
-                                e.target.value as SpeakerPerformanceRating | ''
-                              )
-                            }
-                            className="w-full min-h-[34px] px-2 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/12 text-xs text-[#18171C] dark:text-[#F4F4F6]"
-                          >
-                            <option value="">Sem Nota</option>
-                            {COORDINATOR_RATING_OPTIONS.map((opt) => (
-                              <option key={opt.value} value={opt.value}>
-                                {opt.label}
-                              </option>
-                            ))}
-                          </select>
+                          <div className="flex items-center gap-1.5">
+                            <select
+                              aria-label="Nota do coordenador"
+                              value={
+                                coordEditRating === 'acima_media'
+                                  ? 'bom'
+                                  : coordEditRating
+                              }
+                              onChange={(e) =>
+                                setCoordEditRating(
+                                  e.target.value as SpeakerPerformanceRating | ''
+                                )
+                              }
+                              className="w-full min-h-[34px] px-2 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/12 text-xs text-[#18171C] dark:text-[#F4F4F6]"
+                            >
+                              <option value="">Sem Nota</option>
+                              {COORDINATOR_RATING_OPTIONS.map((opt) => (
+                                <option key={opt.value} value={opt.value}>
+                                  {opt.label}
+                                </option>
+                              ))}
+                            </select>
+                            <span
+                              className={`min-h-[34px] px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center justify-center shrink-0 ${getRatingColorBadgeClass(coordEditRating)}`}
+                            >
+                              {coordEditRating
+                                ? RATING_LABEL[coordEditRating]
+                                : 'Padrão'}
+                            </span>
+                          </div>
                         </div>
                         <input
                           type="text"
@@ -1578,12 +1852,12 @@ export default function SpeakersSpreadsheetView() {
                     className="p-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08] space-y-1.5"
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
+                      <div className="min-w-0 space-y-1">
                         <p className="text-xs font-bold text-[#18171C] dark:text-[#F4F4F6] truncate">
                           {item.coordinatorName}
                         </p>
                         <span
-                          className={`text-[11px] inline-block ${getRatingTextTone(item.latestRating)}`}
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold inline-block ${getRatingColorBadgeClass(item.latestRating)}`}
                         >
                           {item.latestRating
                             ? RATING_LABEL[item.latestRating]
@@ -1596,17 +1870,18 @@ export default function SpeakersSpreadsheetView() {
                           type="button"
                           onClick={() => handleStartEditCoordinator(item)}
                           aria-label={`Editar coordenador ${item.coordinatorName}`}
-                          title="Editar coordenador"
-                          className="p-1.5 rounded-md hover:bg-[#2756CA]/12 text-[#2756CA] dark:text-[#7AA2FF] transition-colors"
+                          title="Editar Coordenador"
+                          className="min-h-[30px] px-2 py-1 rounded-md bg-[#2756CA]/10 hover:bg-[#2756CA]/18 text-[#2756CA] dark:text-[#7AA2FF] text-[11px] font-semibold inline-flex items-center gap-1 transition-colors"
                         >
-                          <Pencil className="w-3.5 h-3.5" />
+                          <Pencil className="w-3 h-3 shrink-0" />
+                          <span>Editar Coordenador</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => handleDeleteCoordinatorCard(item)}
                           aria-label={`Apagar coordenador ${item.coordinatorName}`}
                           title="Apagar coordenador"
-                          className="p-1.5 rounded-md hover:bg-rose-500/15 text-rose-600 dark:text-rose-400 transition-colors"
+                          className="min-h-[30px] min-w-[30px] p-1.5 rounded-md hover:bg-rose-500/15 text-rose-600 dark:text-rose-400 inline-flex items-center justify-center transition-colors"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -1639,8 +1914,8 @@ export default function SpeakersSpreadsheetView() {
 
       {/* Planilha estilo Excel */}
       <section className="rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/[0.12] shadow-xs dark:shadow-none overflow-hidden">
-        <div className="overflow-x-auto">
-          <div className="w-full min-w-[1162px]">
+        <div className="overflow-x-auto lg:landscape:overflow-x-visible xl:overflow-x-visible">
+          <div className="w-full min-w-[820px] lg:landscape:min-w-0 xl:min-w-0">
             {/* Cabeçalho principal idêntico ao banner do Excel: "Arranjo de Oradores" | "2026" */}
             <div className="grid grid-cols-12 border-b-2 border-[#18171C]/25 dark:border-white/20 bg-white dark:bg-[#18171C]">
               <div className="col-span-8 px-4 py-3 sm:py-4 flex items-center justify-center border-r border-[#18171C]/15 dark:border-white/15">
@@ -1687,57 +1962,50 @@ export default function SpeakersSpreadsheetView() {
               <div className="min-h-[420px] flex flex-col bg-[#F4F4F6]/50 dark:bg-[#111015]/50">
                 <table className="w-full table-fixed border-collapse text-xs">
                   <colgroup>
-                    <col className="w-[96px]" />
-                    <col className="w-[210px]" />
-                    <col className="w-[155px]" />
-                    <col />
-                    <col className="w-[148px]" />
-                    <col className="w-[215px]" />
-                    <col className="w-[68px]" />
+                    <col className="w-[88px] lg:landscape:w-[9%] xl:w-[9%]" />
+                    <col className="w-[175px] lg:landscape:w-[20%] xl:w-[20%]" />
+                    <col className="w-[135px] lg:landscape:w-[15%] xl:w-[15%]" />
+                    <col className="lg:landscape:w-[27%] xl:w-[27%]" />
+                    <col className="w-[125px] lg:landscape:w-[13%] xl:w-[13%]" />
+                    <col className="w-[162px] lg:landscape:w-[16%] xl:w-[16%]" />
                   </colgroup>
                   <thead>
                     <tr className="bg-[#232730] dark:bg-[#0D0D12] text-white border-b border-[#18171C]/25 dark:border-white/15">
                       <th
                         scope="col"
-                        className="w-[96px] px-2 py-1.5 text-center text-[11px] font-bold tracking-wide text-white/95 border-r border-white/15 whitespace-nowrap"
+                        className="px-2 py-1.5 text-center text-[11px] font-bold tracking-wide text-white/95 border-r border-white/15 whitespace-nowrap"
                       >
                         {activeYear}
                       </th>
                       <th
                         scope="col"
-                        className="w-[210px] px-2.5 py-1.5 text-center text-[11px] font-bold border-r border-white/15"
+                        className="px-2 py-1.5 text-center text-[11px] font-bold border-r border-white/15"
                       >
                         Congregação e Cidade
                       </th>
                       <th
                         scope="col"
-                        className="w-[155px] px-2.5 py-1.5 text-center text-[11px] font-bold border-r border-white/15"
+                        className="px-2 py-1.5 text-center text-[11px] font-bold border-r border-white/15"
                       >
                         Orador
                       </th>
                       <th
                         scope="col"
-                        className="px-3 py-1.5 text-center text-[11px] font-bold border-r border-white/15"
+                        className="px-2.5 py-1.5 text-center text-[11px] font-bold border-r border-white/15"
                       >
                         Tema do Discurso
                       </th>
                       <th
                         scope="col"
-                        className="w-[148px] px-2 py-1.5 text-center text-[11px] font-bold border-r border-white/15"
+                        className="px-2 py-1.5 text-center text-[11px] font-bold border-r border-white/15"
                       >
                         Oratória
                       </th>
                       <th
                         scope="col"
-                        className="w-[215px] px-2.5 py-1.5 text-center text-[11px] font-bold border-r border-white/15"
+                        className="px-2 py-1.5 text-center text-[11px] font-bold"
                       >
                         {isOutgoingScope ? '' : 'Coordenador e Arranjo'}
-                      </th>
-                      <th
-                        scope="col"
-                        className="w-[68px] px-1.5 py-1.5 text-center text-[11px] font-bold text-white/85"
-                      >
-                        Editar
                       </th>
                     </tr>
                   </thead>
@@ -1782,13 +2050,12 @@ export default function SpeakersSpreadsheetView() {
               <div className="min-h-[420px]">
                 <table className="w-full table-fixed border-collapse text-xs">
                   <colgroup>
-                    <col className="w-[96px]" />
-                    <col className="w-[210px]" />
-                    <col className="w-[155px]" />
-                    <col />
-                    <col className="w-[148px]" />
-                    <col className="w-[215px]" />
-                    <col className="w-[68px]" />
+                    <col className="w-[88px] lg:landscape:w-[9%] xl:w-[9%]" />
+                    <col className="w-[175px] lg:landscape:w-[20%] xl:w-[20%]" />
+                    <col className="w-[135px] lg:landscape:w-[15%] xl:w-[15%]" />
+                    <col className="lg:landscape:w-[27%] xl:w-[27%]" />
+                    <col className="w-[125px] lg:landscape:w-[13%] xl:w-[13%]" />
+                    <col className="w-[162px] lg:landscape:w-[16%] xl:w-[16%]" />
                   </colgroup>
 
                   <tbody>
@@ -1798,45 +2065,39 @@ export default function SpeakersSpreadsheetView() {
                         <tr className="bg-[#232730] dark:bg-[#0D0D12] text-white border-b border-[#18171C]/25 dark:border-white/15">
                           <th
                             scope="col"
-                            className="w-[96px] px-2 py-1.5 text-center text-[11px] font-bold tracking-wide text-white/95 border-r border-white/15 whitespace-nowrap"
+                            className="px-2 py-1.5 text-center text-[11px] font-bold tracking-wide text-white/95 border-r border-white/15 whitespace-nowrap"
                           >
                             {block.monthLabel}
                           </th>
                           <th
                             scope="col"
-                            className="w-[210px] px-2.5 py-1.5 text-center text-[11px] font-bold border-r border-white/15"
+                            className="px-2 py-1.5 text-center text-[11px] font-bold border-r border-white/15"
                           >
                             Congregação e Cidade
                           </th>
                           <th
                             scope="col"
-                            className="w-[155px] px-2.5 py-1.5 text-center text-[11px] font-bold border-r border-white/15"
+                            className="px-2 py-1.5 text-center text-[11px] font-bold border-r border-white/15"
                           >
                             Orador
                           </th>
                           <th
                             scope="col"
-                            className="px-3 py-1.5 text-center text-[11px] font-bold border-r border-white/15"
+                            className="px-2.5 py-1.5 text-center text-[11px] font-bold border-r border-white/15"
                           >
                             Tema do Discurso
                           </th>
                           <th
                             scope="col"
-                            className="w-[148px] px-2 py-1.5 text-center text-[11px] font-bold border-r border-white/15"
+                            className="px-2 py-1.5 text-center text-[11px] font-bold border-r border-white/15"
                           >
                             Oratória
                           </th>
                           <th
                             scope="col"
-                            className="w-[215px] px-2.5 py-1.5 text-center text-[11px] font-bold border-r border-white/15"
+                            className="px-2 py-1.5 text-center text-[11px] font-bold"
                           >
                             {isOutgoingScope ? '' : 'Coordenador e Arranjo'}
-                          </th>
-                          <th
-                            scope="col"
-                            className="w-[68px] px-1.5 py-1.5 text-center text-[11px] font-bold text-white/85"
-                          >
-                            Editar
                           </th>
                         </tr>
 
@@ -1849,34 +2110,28 @@ export default function SpeakersSpreadsheetView() {
                           return (
                             <tr
                               key={placeholder.id}
+                              role="button"
+                              tabIndex={0}
                               onClick={() =>
                                 openNewRowModalForDate(placeholder.dateISO)
                               }
-                              title={`Semana sem orador preenchido (${shortDate}) — clique para preencher`}
-                              className="bg-white dark:bg-[#18171C] hover:bg-[#F4F6FB] dark:hover:bg-[#1E1D24] border-b border-[#18171C]/15 dark:border-white/12 transition-colors cursor-pointer align-middle"
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  openNewRowModalForDate(placeholder.dateISO);
+                                }
+                              }}
+                              title={`Semana sem orador preenchido (${shortDate}) — clique para criar um novo registro`}
+                              className="bg-white dark:bg-[#18171C] hover:bg-[#2756CA]/[0.05] dark:hover:bg-[#7AA2FF]/[0.08] border-b border-[#18171C]/15 dark:border-white/12 transition-colors cursor-pointer align-middle"
                             >
-                              <td className="px-2 py-2 text-center font-medium tabular-nums text-[#18171C] dark:text-[#F4F4F6] border-r border-[#18171C]/15 dark:border-white/12 whitespace-nowrap">
+                              <td className="px-2 py-2.5 text-center font-medium tabular-nums text-[#18171C] dark:text-[#F4F4F6] border-r border-[#18171C]/15 dark:border-white/12 whitespace-nowrap">
                                 {shortDate}
                               </td>
-                              <td className="px-2.5 py-2 border-r border-[#18171C]/15 dark:border-white/12" />
-                              <td className="px-2.5 py-2 border-r border-[#18171C]/15 dark:border-white/12" />
-                              <td className="px-3 py-2 border-r border-[#18171C]/15 dark:border-white/12" />
-                              <td className="px-1.5 py-2 border-r border-[#18171C]/15 dark:border-white/12" />
-                              <td className="px-2 py-2 border-r border-[#18171C]/15 dark:border-white/12" />
-                              <td className="px-1.5 py-1.5 text-center">
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    openNewRowModalForDate(placeholder.dateISO);
-                                  }}
-                                  aria-label={`Preencher orador para ${shortDate}`}
-                                  title={`Preencher orador para ${shortDate}`}
-                                  className="p-1.5 rounded-md hover:bg-[#2756CA]/12 text-[#2756CA]/75 hover:text-[#2756CA] dark:text-[#7AA2FF]/75 dark:hover:text-[#7AA2FF] transition-colors"
-                                >
-                                  <Plus className="w-3.5 h-3.5" />
-                                </button>
-                              </td>
+                              <td className="px-2 py-2.5 border-r border-[#18171C]/15 dark:border-white/12" />
+                              <td className="px-2 py-2.5 border-r border-[#18171C]/15 dark:border-white/12" />
+                              <td className="px-2.5 py-2.5 border-r border-[#18171C]/15 dark:border-white/12" />
+                              <td className="px-1.5 py-2.5 border-r border-[#18171C]/15 dark:border-white/12" />
+                              <td className="px-2 py-2.5" />
                             </tr>
                           );
                         }
@@ -1894,7 +2149,8 @@ export default function SpeakersSpreadsheetView() {
                               <td
                                 colSpan={5}
                                 onClick={() => openEditRowModal(row)}
-                                className="px-3 py-2 text-center font-bold text-[#1E3F96] dark:text-[#D5E3FF] border-r border-[#2756CA]/15 dark:border-[#6DA2F5]/20 cursor-pointer"
+                                title="Clique para editar ou excluir este evento"
+                                className="px-3 py-2 text-center font-bold text-[#1E3F96] dark:text-[#D5E3FF] cursor-pointer"
                               >
                                 <span>{row.congregationCity}</span>
                                 {row.talkNotes && (
@@ -1902,26 +2158,6 @@ export default function SpeakersSpreadsheetView() {
                                     · {row.talkNotes}
                                   </span>
                                 )}
-                              </td>
-                              <td className="px-1.5 py-1.5 text-center">
-                                <div className="inline-flex items-center gap-1">
-                                  <button
-                                    type="button"
-                                    onClick={() => openEditRowModal(row)}
-                                    aria-label={`Editar ${row.congregationCity}`}
-                                    className="p-1.5 rounded-md hover:bg-[#2756CA]/15 text-[#2756CA] dark:text-[#89A8FF]"
-                                  >
-                                    <Pencil className="w-3.5 h-3.5" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => deleteSpreadsheetRow(row.id)}
-                                    aria-label={`Excluir ${row.congregationCity}`}
-                                    className="p-1.5 rounded-md hover:bg-rose-500/15 text-rose-600 dark:text-rose-400"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
                               </td>
                             </tr>
                           );
@@ -1934,8 +2170,6 @@ export default function SpeakersSpreadsheetView() {
                         const coordColorClass = isOutgoingScope
                           ? ''
                           : getCoordinatorCellClass(row.coordinatorRating);
-                        const hasColoredCoordBg =
-                          !isOutgoingScope && Boolean(row.coordinatorRating);
 
                         return (
                           <tr
@@ -1948,22 +2182,31 @@ export default function SpeakersSpreadsheetView() {
                             </td>
 
                             {/* Congregação e Cidade */}
-                            <td className="px-2.5 py-2 text-center break-words text-[#18171C] dark:text-[#F4F4F6] border-r border-[#18171C]/15 dark:border-white/12">
+                            <td className="px-2 py-2 text-center break-words text-[#18171C] dark:text-[#F4F4F6] border-r border-[#18171C]/15 dark:border-white/12">
                               {row.congregationCity}
                             </td>
 
                             {/* Orador */}
-                            <td className="px-2.5 py-2 text-center break-words font-medium text-[#18171C] dark:text-[#F4F4F6] border-r border-[#18171C]/15 dark:border-white/12">
+                            <td className="px-2 py-2 text-center break-words font-medium text-[#18171C] dark:text-[#F4F4F6] border-r border-[#18171C]/15 dark:border-white/12">
                               <div>{row.speakerName || '—'}</div>
                               <div className="text-[10px] font-normal text-[#18171C]/60 dark:text-[#F4F4F6]/55 mt-0.5">
                                 {ARRANGEMENT_TYPE_SHORT[resolveRowType(row)]}
                               </div>
                             </td>
 
-                            {/* Tema do Discurso + Anotações atuais/futuras */}
+                            {/* Tema do Discurso + Anotações atuais/futuras (único ponto de clique para editar) */}
                             <td
+                              role="button"
+                              tabIndex={0}
                               onClick={() => openEditRowModal(row)}
-                              className="px-3 py-2 text-left break-words text-[#18171C] dark:text-[#F4F4F6] border-r border-[#18171C]/15 dark:border-white/12 cursor-pointer"
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  openEditRowModal(row);
+                                }
+                              }}
+                              title="Clique para editar ou excluir este registro"
+                              className="px-2.5 py-2 text-left break-words text-[#18171C] dark:text-[#F4F4F6] border-r border-[#18171C]/15 dark:border-white/12 cursor-pointer hover:bg-[#2756CA]/[0.06] dark:hover:bg-[#7AA2FF]/[0.08] transition-colors"
                             >
                               <div className="flex flex-wrap items-center gap-1.5">
                                 {row.highlightRow && (
@@ -1986,155 +2229,55 @@ export default function SpeakersSpreadsheetView() {
 
                             {/* Oratória (Nota do Orador) */}
                             <td className="px-1.5 py-1.5 text-center border-r border-[#18171C]/15 dark:border-white/12">
-                              <select
-                                aria-label={`Nota de oratória para ${row.speakerName || 'orador'}`}
+                              <OratoriaRatingSelect
+                                ariaLabel={`Nota de oratória para ${row.speakerName || 'orador'}`}
                                 value={row.speakerRating ?? ''}
-                                onChange={(e) =>
+                                onChange={(nextRating) =>
                                   updateSpreadsheetRow(row.id, {
-                                    speakerRating:
-                                      (e.target
-                                        .value as SpeakerPerformanceRating) ||
-                                      undefined,
+                                    speakerRating: nextRating,
                                   })
                                 }
-                                className={`w-full min-h-[32px] px-1.5 rounded-md bg-transparent hover:bg-black/[0.04] dark:hover:bg-white/[0.06] text-center text-xs focus:outline-none focus:ring-2 focus:ring-[#2756CA]/40 cursor-pointer ${getRatingTextTone(row.speakerRating)}`}
-                              >
-                                <option
-                                  value=""
-                                  className="bg-white dark:bg-[#18171C] text-[#18171C] dark:text-[#F4F4F6]"
-                                >
-                                  Avaliar
-                                </option>
-                                {SPEAKER_RATING_OPTIONS.map((opt) => (
-                                  <option
-                                    key={opt.value}
-                                    value={opt.value}
-                                    className="bg-white dark:bg-[#18171C] text-[#18171C] dark:text-[#F4F4F6]"
-                                  >
-                                    {opt.label}
-                                  </option>
-                                ))}
-                              </select>
+                              />
                             </td>
 
-                            {/* Coordenador e Arranjo (em branco quando aba Oradores Saindo está ativa) */}
+                            {/* Coordenador e Arranjo (apenas cor indicativa Bom=verde, Médio=amarelo, Ruim=vermelho; nota editada apenas em Editar Coordenador) */}
                             {isOutgoingScope ? (
-                              <td className="px-2 py-1.5 border-r border-[#18171C]/15 dark:border-white/12" />
+                              <td className="px-2 py-2" />
                             ) : (
                               <td
-                                className={`px-2 py-1.5 text-center break-words border-r border-[#18171C]/15 dark:border-white/12 ${coordColorClass}`}
+                                className={`px-2 py-2 text-center break-words ${coordColorClass}`}
                               >
-                                <div className="space-y-0.5">
-                                  {row.coordinatorName && (
-                                    <div className="font-semibold leading-tight">
-                                      {row.coordinatorName}
-                                    </div>
-                                  )}
-                                  {row.coordinatorPhone && (
-                                    <div className="text-[11px] tabular-nums leading-tight opacity-90">
-                                      {formatBrazilianPhoneDisplay(
-                                        row.coordinatorPhone
-                                      )}
-                                    </div>
-                                  )}
-                                  {row.coordinatorArrangementText && (
-                                    <div className="text-[11px] font-medium leading-tight">
-                                      {row.coordinatorArrangementText}
-                                    </div>
-                                  )}
-                                  {!row.coordinatorName &&
-                                    !row.coordinatorPhone &&
-                                    !row.coordinatorArrangementText && (
-                                      <button
-                                        type="button"
-                                        onClick={() => openEditRowModal(row)}
-                                        className="text-[11px] underline opacity-75 hover:opacity-100"
-                                      >
-                                        + Dados do coordenador
-                                      </button>
+                                {(row.coordinatorName ||
+                                  row.coordinatorPhone ||
+                                  row.coordinatorArrangementText ||
+                                  row.coordinatorNotes) && (
+                                  <div className="space-y-0.5">
+                                    {row.coordinatorName && (
+                                      <div className="font-semibold leading-tight">
+                                        {row.coordinatorName}
+                                      </div>
                                     )}
-
-                                  {/* Seletor de Nota para o Coordenador (Bom/Médio/Ruim define a cor automaticamente) */}
-                                  <div className="pt-0.5">
-                                    <select
-                                      aria-label={`Nota do coordenador ${row.coordinatorName || row.congregationCity}`}
-                                      value={
-                                        row.coordinatorRating === 'acima_media'
-                                          ? 'bom'
-                                          : (row.coordinatorRating ?? '')
-                                      }
-                                      onChange={(e) => {
-                                        const nextRating =
-                                          (e.target
-                                            .value as SpeakerPerformanceRating) ||
-                                          undefined;
-                                        const nextColor: CoordinatorStatusColor =
-                                          !nextRating
-                                            ? 'none'
-                                            : nextRating === 'ruim'
-                                              ? 'red'
-                                              : nextRating === 'medio'
-                                                ? 'yellow'
-                                                : 'green';
-                                        updateSpreadsheetRow(row.id, {
-                                          coordinatorRating: nextRating,
-                                          coordinatorStatusColor: nextColor,
-                                        });
-                                      }}
-                                      className={`w-full min-h-[26px] px-1 rounded text-center text-[11px] font-semibold focus:outline-none focus:ring-2 focus:ring-black/30 cursor-pointer ${
-                                        hasColoredCoordBg
-                                          ? 'bg-black/10 hover:bg-black/15 text-current'
-                                          : `bg-[#F4F4F6]/80 dark:bg-[#111015]/80 ${getRatingTextTone(row.coordinatorRating)}`
-                                      }`}
-                                    >
-                                      <option
-                                        value=""
-                                        className="bg-white dark:bg-[#18171C] text-[#18171C] dark:text-[#F4F4F6]"
-                                      >
-                                        Sem Nota
-                                      </option>
-                                      {COORDINATOR_RATING_OPTIONS.map((opt) => (
-                                        <option
-                                          key={opt.value}
-                                          value={opt.value}
-                                          className="bg-white dark:bg-[#18171C] text-[#18171C] dark:text-[#F4F4F6]"
-                                        >
-                                          {opt.label}
-                                        </option>
-                                      ))}
-                                    </select>
+                                    {row.coordinatorPhone && (
+                                      <div className="text-[11px] tabular-nums leading-tight opacity-90">
+                                        {formatBrazilianPhoneDisplay(
+                                          row.coordinatorPhone
+                                        )}
+                                      </div>
+                                    )}
+                                    {row.coordinatorArrangementText && (
+                                      <div className="text-[11px] font-medium leading-tight">
+                                        {row.coordinatorArrangementText}
+                                      </div>
+                                    )}
+                                    {row.coordinatorNotes && (
+                                      <p className="text-[10px] leading-snug opacity-90 line-clamp-2">
+                                        {row.coordinatorNotes}
+                                      </p>
+                                    )}
                                   </div>
-
-                                  {row.coordinatorNotes && (
-                                    <p className="text-[10px] leading-snug opacity-90 line-clamp-2">
-                                      {row.coordinatorNotes}
-                                    </p>
-                                  )}
-                                </div>
+                                )}
                               </td>
                             )}
-
-                            {/* Ações */}
-                            <td className="px-1.5 py-1.5 text-center">
-                              <div className="inline-flex items-center gap-0.5">
-                                <button
-                                  type="button"
-                                  onClick={() => openEditRowModal(row)}
-                                  aria-label={`Editar linha de ${row.speakerName || row.congregationCity}`}
-                                  className="p-1.5 rounded-md hover:bg-[#2756CA]/10 text-[#2756CA] dark:text-[#7AA2FF]"
-                                >
-                                  <Pencil className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => deleteSpreadsheetRow(row.id)}
-                                  aria-label={`Excluir linha de ${row.speakerName || row.congregationCity}`}
-                                  className="p-1.5 rounded-md hover:bg-rose-500/15 text-rose-600 dark:text-rose-400"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-                            </td>
                           </tr>
                         );
                       })}
@@ -2165,7 +2308,6 @@ export default function SpeakersSpreadsheetView() {
                   type="button"
                   onClick={() => {
                     setSelectedYear(yr);
-                    setConfirmDeleteYear(null);
                   }}
                   className={`min-h-[34px] py-1 text-left ${
                     canDelete ? 'pl-3.5 pr-1.5' : 'px-3.5'
@@ -2191,28 +2333,6 @@ export default function SpeakersSpreadsheetView() {
               </div>
             );
           })}
-
-          {confirmDeleteYear !== null && (
-            <div className="inline-flex items-center gap-1.5 rounded-lg bg-rose-500/12 dark:bg-rose-500/18 border border-rose-500/30 px-2.5 py-1">
-              <span className="text-[11px] font-semibold text-rose-700 dark:text-rose-300">
-                Apagar {confirmDeleteYear} e seus registros?
-              </span>
-              <button
-                type="button"
-                onClick={() => handleConfirmDeleteYear(confirmDeleteYear)}
-                className="px-2 py-0.5 rounded bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold transition-colors"
-              >
-                Apagar
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmDeleteYear(null)}
-                className="px-2 py-0.5 rounded bg-black/10 hover:bg-black/15 dark:bg-white/10 dark:hover:bg-white/15 text-[#18171C] dark:text-[#F4F4F6] text-[11px] font-semibold transition-colors"
-              >
-                Cancelar
-              </button>
-            </div>
-          )}
 
           {addingYear ? (
             <form
@@ -2548,23 +2668,15 @@ export default function SpeakersSpreadsheetView() {
                       >
                         Oratória (Nota do Orador)
                       </label>
-                      <select
+                      <OratoriaRatingSelect
                         id="spr-speaker-rating"
+                        variant="modal"
+                        ariaLabel="Oratória (Nota do Orador)"
                         value={formSpeakerRating}
-                        onChange={(e) =>
-                          setFormSpeakerRating(
-                            e.target.value as SpeakerPerformanceRating | ''
-                          )
+                        onChange={(nextRating) =>
+                          setFormSpeakerRating(nextRating ?? '')
                         }
-                        className="w-full min-h-[40px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
-                      >
-                        <option value="">Avaliar</option>
-                        {SPEAKER_RATING_OPTIONS.map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </select>
+                      />
                     </div>
 
                     <div className="sm:col-span-2 space-y-1">
@@ -2672,7 +2784,7 @@ export default function SpeakersSpreadsheetView() {
                           />
                         </div>
 
-                        <div className="space-y-1">
+                        <div className="sm:col-span-2 space-y-1">
                           <label
                             htmlFor="spr-coord-arrangement"
                             className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
@@ -2689,45 +2801,6 @@ export default function SpeakersSpreadsheetView() {
                             placeholder="Ex: Substituição para... / (Falta o Contato)"
                             className="w-full min-h-[40px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
                           />
-                        </div>
-
-                        <div className="space-y-1">
-                          <label
-                            htmlFor="spr-coord-rating"
-                            className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
-                          >
-                            Nota do Coordenador (define a cor na planilha)
-                          </label>
-                          <div className="flex items-center gap-2">
-                            <select
-                              id="spr-coord-rating"
-                              value={
-                                formCoordRating === 'acima_media'
-                                  ? 'bom'
-                                  : formCoordRating
-                              }
-                              onChange={(e) =>
-                                setFormCoordRating(
-                                  e.target.value as SpeakerPerformanceRating | ''
-                                )
-                              }
-                              className="w-full min-h-[40px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
-                            >
-                              <option value="">Sem Nota</option>
-                              {COORDINATOR_RATING_OPTIONS.map((opt) => (
-                                <option key={opt.value} value={opt.value}>
-                                  {opt.label}
-                                </option>
-                              ))}
-                            </select>
-                            <span
-                              className={`min-h-[40px] px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center shrink-0 ${getRatingColorBadgeClass(formCoordRating)}`}
-                            >
-                              {formCoordRating
-                                ? RATING_LABEL[formCoordRating]
-                                : 'Padrão'}
-                            </span>
-                          </div>
                         </div>
                       </div>
 
@@ -2758,25 +2831,51 @@ export default function SpeakersSpreadsheetView() {
                 </p>
               )}
 
-              <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[#18171C]/10 dark:border-white/10">
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="min-h-[42px] px-4 rounded-xl bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] text-xs sm:text-sm font-semibold"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="min-h-[42px] px-5 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold"
-                >
-                  {editingRowId ? 'Salvar Alterações' : 'Adicionar à Planilha'}
-                </button>
+              <div
+                className={`flex flex-wrap items-center gap-2 pt-2 border-t border-[#18171C]/10 dark:border-white/10 ${
+                  editingRowId ? 'justify-between' : 'justify-end'
+                }`}
+              >
+                {editingRowId && (
+                  <button
+                    type="button"
+                    onClick={handleDeleteEditingRow}
+                    className="min-h-[42px] px-4 rounded-xl bg-rose-500/12 hover:bg-rose-500/20 dark:bg-rose-500/15 dark:hover:bg-rose-500/25 border border-rose-500/25 text-rose-700 dark:text-rose-300 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors"
+                  >
+                    <Trash2 className="w-4 h-4 shrink-0" />
+                    <span>Excluir</span>
+                  </button>
+                )}
+
+                <div className="flex flex-wrap items-center justify-end gap-2 ml-auto">
+                  <button
+                    type="button"
+                    onClick={() => setModalOpen(false)}
+                    className="min-h-[42px] px-4 rounded-xl bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] text-xs sm:text-sm font-semibold"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    className="min-h-[42px] px-5 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold"
+                  >
+                    {editingRowId ? 'Salvar Alterações' : 'Adicionar à Planilha'}
+                  </button>
+                </div>
               </div>
             </form>
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(pendingConfirm)}
+        title={pendingConfirm?.title}
+        description={pendingConfirm?.description || ''}
+        confirmLabel={pendingConfirm?.confirmLabel || 'Excluir'}
+        onConfirm={() => pendingConfirm?.onConfirm()}
+        onCancel={() => setPendingConfirm(null)}
+      />
     </div>
   );
 }

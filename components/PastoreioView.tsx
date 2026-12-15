@@ -27,6 +27,7 @@ import {
   ClipboardCheck,
   Home,
 } from 'lucide-react';
+import ConfirmDialog from './ConfirmDialog';
 import { useMeeting } from './MeetingProvider';
 import {
   PastoreioFamily,
@@ -110,6 +111,11 @@ export default function PastoreioView() {
   } = useMeeting();
 
   const todayISO = useMemo(() => getTodayISODate(nowMs), [nowMs]);
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    title: string;
+    description: string;
+    onConfirm: () => void;
+  } | null>(null);
 
   const peopleById = useMemo(() => {
     const map = new Map<string, PastoreioPerson>();
@@ -1034,7 +1040,16 @@ export default function PastoreioView() {
 
           <button
             type="button"
-            onClick={() => deletePastoreioPerson(person.id)}
+            onClick={() =>
+              setPendingConfirm({
+                title: 'Excluir cadastro',
+                description: `Tem certeza que deseja excluir "${person.fullName}"?`,
+                onConfirm: () => {
+                  deletePastoreioPerson(person.id);
+                  setPendingConfirm(null);
+                },
+              })
+            }
             aria-label={`Excluir ${person.fullName}`}
             className="min-h-[38px] min-w-[38px] rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 inline-flex items-center justify-center"
           >
@@ -1352,7 +1367,16 @@ export default function PastoreioView() {
 
                         <button
                           type="button"
-                          onClick={() => deletePastoreioFamily(fam.id)}
+                          onClick={() =>
+                            setPendingConfirm({
+                              title: 'Excluir família',
+                              description: `Tem certeza que deseja excluir o grupo familiar "${fam.name}"?`,
+                              onConfirm: () => {
+                                deletePastoreioFamily(fam.id);
+                                setPendingConfirm(null);
+                              },
+                            })
+                          }
                           aria-label={`Excluir ${fam.name}`}
                           className="min-h-[38px] min-w-[38px] rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 inline-flex items-center justify-center"
                         >
@@ -1648,7 +1672,16 @@ export default function PastoreioView() {
                             </button>
                             <button
                               type="button"
-                              onClick={() => deletePastoreioVisit(v.id)}
+                              onClick={() =>
+                                setPendingConfirm({
+                                  title: 'Excluir visita',
+                                  description: `Tem certeza que deseja excluir a visita de "${formatVisitTitle(v)}"?`,
+                                  onConfirm: () => {
+                                    deletePastoreioVisit(v.id);
+                                    setPendingConfirm(null);
+                                  },
+                                })
+                              }
                               aria-label="Excluir visita"
                               className="min-h-[38px] min-w-[38px] rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 inline-flex items-center justify-center"
                             >
@@ -1730,7 +1763,16 @@ export default function PastoreioView() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => deletePastoreioVisit(v.id)}
+                            onClick={() =>
+                              setPendingConfirm({
+                                title: 'Excluir visita',
+                                description: `Tem certeza que deseja excluir a visita agendada para "${formatVisitTitle(v)}"?`,
+                                onConfirm: () => {
+                                  deletePastoreioVisit(v.id);
+                                  setPendingConfirm(null);
+                                },
+                              })
+                            }
                             aria-label="Excluir visita"
                             className="min-h-[38px] min-w-[38px] rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 inline-flex items-center justify-center"
                           >
@@ -1792,7 +1834,16 @@ export default function PastoreioView() {
                             </button>
                             <button
                               type="button"
-                              onClick={() => deletePastoreioVisit(v.id)}
+                              onClick={() =>
+                                setPendingConfirm({
+                                  title: 'Excluir registro de visita',
+                                  description: `Tem certeza que deseja excluir o registro concluído de "${formatVisitTitle(v)}"?`,
+                                  onConfirm: () => {
+                                    deletePastoreioVisit(v.id);
+                                    setPendingConfirm(null);
+                                  },
+                                })
+                              }
                               aria-label="Excluir registro"
                               className="min-h-[34px] min-w-[34px] rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 inline-flex items-center justify-center"
                             >
@@ -2764,6 +2815,14 @@ export default function PastoreioView() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(pendingConfirm)}
+        title={pendingConfirm?.title}
+        description={pendingConfirm?.description || ''}
+        onConfirm={() => pendingConfirm?.onConfirm()}
+        onCancel={() => setPendingConfirm(null)}
+      />
     </div>
   );
 }

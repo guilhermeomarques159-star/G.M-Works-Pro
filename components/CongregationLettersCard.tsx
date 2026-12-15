@@ -10,6 +10,7 @@ import {
   ArrowRight,
   RotateCcw,
 } from 'lucide-react';
+import ConfirmDialog from './ConfirmDialog';
 import { createPdfLoadingTask } from '@/lib/pdf-extractor';
 import {
   CongregationLetterRecord,
@@ -163,6 +164,7 @@ export default function CongregationLettersCard() {
   const [activeIndex, setActiveIndex] = useState<number>(0);
   const [isLoadingFiles, setIsLoadingFiles] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [confirmClearLetters, setConfirmClearLetters] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const sectionRef = useRef<HTMLElement | null>(null);
   const preservedScrollRef = useRef<number | null>(null);
@@ -310,7 +312,7 @@ export default function CongregationLettersCard() {
           {letters.length > 0 && (
             <button
               type="button"
-              onClick={handleClearAll}
+              onClick={() => setConfirmClearLetters(true)}
               className="flex-auto sm:flex-initial max-w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
             >
               <Trash2 className="w-4 h-4 shrink-0" />
@@ -406,6 +408,18 @@ export default function CongregationLettersCard() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={confirmClearLetters}
+        title="Excluir todas as cartas"
+        description={`Tem certeza que deseja excluir todas as ${letters.length} carta(s) em PDF carregadas?`}
+        confirmLabel="Excluir tudo"
+        onConfirm={() => {
+          setConfirmClearLetters(false);
+          void handleClearAll();
+        }}
+        onCancel={() => setConfirmClearLetters(false)}
+      />
     </section>
   );
 }

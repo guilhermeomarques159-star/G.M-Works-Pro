@@ -11,6 +11,7 @@ import {
   AlertTriangle,
   FileDown,
 } from 'lucide-react';
+import ConfirmDialog from './ConfirmDialog';
 import { useMeeting } from './MeetingProvider';
 import { formatCountdown, formatElapsedForward } from '@/lib/timer-utils';
 import { exportAllReportsToPdf, exportReportToPdf } from '@/lib/pdf-report';
@@ -31,6 +32,10 @@ export default function ReportView() {
 
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [confirmDeleteReport, setConfirmDeleteReport] = useState<{
+    id: string;
+    label: string;
+  } | null>(null);
 
   const formatReportText = (rep: CompletedMeetingReport): string => {
     const typeLabel = 'Reunião do Meio de Semana';
@@ -263,7 +268,13 @@ export default function ReportView() {
 
                     <button
                       type="button"
-                      onClick={() => deleteReport(rep.id)}
+                      onClick={() =>
+                        setConfirmDeleteReport({
+                          id: rep.id,
+                          label: formatCleanMeetingHeader(rep.dateLabel)
+                            .headerText,
+                        })
+                      }
                       aria-label="Excluir relatório"
                       className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl bg-[#F4F4F6] dark:bg-[#23222A] hover:bg-rose-500/20 text-[#18171C]/60 dark:text-[#F4F4F6]/60 hover:text-rose-600 dark:hover:text-rose-400 transition-colors shrink-0"
                     >
@@ -369,6 +380,23 @@ export default function ReportView() {
           })}
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteReport)}
+        title="Excluir relatório"
+        description={
+          confirmDeleteReport
+            ? `Tem certeza que deseja excluir o relatório de "${confirmDeleteReport.label}"?`
+            : ''
+        }
+        onConfirm={() => {
+          if (confirmDeleteReport) {
+            deleteReport(confirmDeleteReport.id);
+            setConfirmDeleteReport(null);
+          }
+        }}
+        onCancel={() => setConfirmDeleteReport(null)}
+      />
     </div>
   );
 }
