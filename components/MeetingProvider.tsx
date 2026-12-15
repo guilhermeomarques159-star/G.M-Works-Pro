@@ -356,6 +356,7 @@ interface MeetingContextValue {
   ) => void;
   deleteSpreadsheetRow: (id: string) => void;
   addSpreadsheetYear: (year: number) => void;
+  deleteSpreadsheetYear: (year: number) => void;
   syncSpreadsheetFromArrangements: (targetYear?: number) => number;
   pastoreioFamilies: PastoreioFamily[];
   pastoreioPeople: PastoreioPerson[];
@@ -3046,6 +3047,19 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const deleteSpreadsheetYear = useCallback((year: number) => {
+    setState((prev) => {
+      if (prev.spreadsheetYears.length <= 1) return prev;
+      return {
+        ...prev,
+        spreadsheetYears: prev.spreadsheetYears.filter((y) => y !== year),
+        speakerSpreadsheetRows: prev.speakerSpreadsheetRows.filter(
+          (r) => r.year !== year
+        ),
+      };
+    });
+  }, []);
+
   const syncSpreadsheetFromArrangements = useCallback(
     (targetYear?: number): number => {
       let addedCount = 0;
@@ -3378,6 +3392,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     updateSpreadsheetRowsByIds,
     deleteSpreadsheetRow,
     addSpreadsheetYear,
+    deleteSpreadsheetYear,
     syncSpreadsheetFromArrangements,
     pastoreioFamilies: state.pastoreioFamilies,
     pastoreioPeople: state.pastoreioPeople,
