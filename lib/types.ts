@@ -11,7 +11,7 @@ export type MeetingSection =
 
 export type SidebarTab = 'presidente' | 'coordenador_oradores' | 'pastoreio';
 
-export type SpeakersCoordinatorSubTab = 'agenda' | 'audio_video';
+export type SpeakersCoordinatorSubTab = 'agenda' | 'planilha' | 'audio_video';
 
 export type PastoreioSubTab = 'pessoas' | 'agenda';
 
@@ -187,6 +187,39 @@ export interface TalkArrangement {
   hasMedia: boolean;
 }
 
+export type SpeakerPerformanceRating =
+  | 'acima_media'
+  | 'bom'
+  | 'medio'
+  | 'ruim';
+
+export type CoordinatorStatusColor = 'none' | 'green' | 'yellow' | 'red';
+
+export type SpreadsheetRowKind = 'talk' | 'event';
+
+export interface SpeakerSpreadsheetRow {
+  id: string;
+  year: number;
+  kind: SpreadsheetRowKind;
+  arrangementType?: TalkArrangementType;
+  dateISO: string;
+  dateDisplay?: string;
+  congregationCity: string;
+  speakerName: string;
+  outlineNumber: string;
+  themeTitle: string;
+  speakerRating?: SpeakerPerformanceRating;
+  talkNotes?: string;
+  coordinatorName?: string;
+  coordinatorPhone?: string;
+  coordinatorArrangementText?: string;
+  coordinatorStatusColor?: CoordinatorStatusColor;
+  coordinatorRating?: SpeakerPerformanceRating;
+  coordinatorNotes?: string;
+  highlightRow?: boolean;
+  linkedArrangementId?: string;
+}
+
 export interface PastoreioFamily {
   id: string;
   name: string;
@@ -227,4 +260,13 @@ export interface PastoreioVisit {
   generalNotes?: string;
   memberNotes: PastoreioMemberNote[];
   createdAt: string;
+}
+
+export type CloudSyncStatus = 'idle' | 'syncing' | 'synced' | 'error';
+
+export interface CloudUserInfo {
+  uid: string;
+  email: string;
+  displayName: string;
+  photoURL: string;
 }

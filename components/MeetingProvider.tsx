@@ -26,6 +26,7 @@ import {
   SavedExtraction,
   SettingsSubSection,
   SidebarTab,
+  SpeakerSpreadsheetRow,
   SpeakersCoordinatorSubTab,
   TalkArrangement,
   TimerSettings,
@@ -48,7 +49,31 @@ import {
   findS99OutlineNumberByTitle,
   findS99TitleByOutlineNumber,
   loadStoredS99Overrides,
+  saveStoredS99Overrides,
 } from '@/lib/s99-talk-themes';
+import { onAuthStateChanged, type User } from 'firebase/auth';
+import { collection, limit, onSnapshot, query, where } from 'firebase/firestore';
+import {
+  auth,
+  db,
+  handleFirestoreError,
+  logOutFromGoogle,
+  OperationType,
+  signInWithGoogle,
+} from '@/lib/firebase';
+import {
+  buildSectionPayloads,
+  computeSectionSignatures,
+  ensureUserProfileDoc,
+  fetchRemoteSyncSections,
+  hasMeaningfulLocalData,
+  mergeSectionPayloads,
+  SYNC_SECTION_IDS,
+  type SyncSectionId,
+  type SyncStateSlice,
+  writeRemoteSyncSection,
+} from '@/lib/cloud-sync';
+import type { CloudSyncStatus, CloudUserInfo } from '@/lib/types';
 
 function enrichArrangementWithS99<
   T extends { outlineNumber: string; themeTitle: string },
@@ -87,9 +112,78 @@ function enrichSpeakerWithS99(
 }
 
 const STORAGE_KEY = 'gm_works_pro_state_v2';
+const AV_CUSTOM_TEXTS_KEY = 'gm_works_pro_av_custom_texts_v1';
+const AV_MEETING_TIME_KEY = 'gm_works_pro_av_meeting_time_v1';
+const LAST_SYNCED_UID_KEY = 'gm_works_pro_last_uid_v1';
 
 export function getWeekBlockKey(block: ExtractedMeetingBlock): string {
   return `${block.meetingType}::${block.meetingDateISO || block.weekStartISO || block.dateLabel}`;
+}
+
+export function isSameTalkInSpreadsheet(
+  row: Pick<
+    SpeakerSpreadsheetRow,
+    | 'linkedArrangementId'
+    | 'dateISO'
+    | 'speakerName'
+    | 'congregationCity'
+    | 'outlineNumber'
+    | 'themeTitle'
+  >,
+  arr: Pick<
+    TalkArrangement,
+    | 'id'
+    | 'dateISO'
+    | 'speakerName'
+    | 'congregation'
+    | 'outlineNumber'
+    | 'themeTitle'
+  >
+): boolean {
+  if (row.linkedArrangementId && row.linkedArrangementId === arr.id) {
+    return true;
+  }
+
+  const normalize = (val: string) =>
+    val
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+
+  if (row.dateISO.trim() !== arr.dateISO.trim()) return false;
+
+  const rowSpeaker = normalize(row.speakerName);
+  const arrSpeaker = normalize(arr.speakerName);
+  if (!rowSpeaker || !arrSpeaker || rowSpeaker !== arrSpeaker) return false;
+
+  const rowOutline = row.outlineNumber.trim().replace(/^0+/, '');
+  const arrOutline = arr.outlineNumber.trim().replace(/^0+/, '');
+  const rowTheme = normalize(row.themeTitle);
+  const arrTheme = normalize(arr.themeTitle);
+  const rowCong = normalize(row.congregationCity);
+  const arrCong = normalize(arr.congregation);
+
+  const sameOutline = Boolean(
+    rowOutline && arrOutline && rowOutline === arrOutline
+  );
+  const sameTheme = Boolean(rowTheme && arrTheme && rowTheme === arrTheme);
+  const sameCong = Boolean(
+    rowCong &&
+      arrCong &&
+      (rowCong === arrCong ||
+        rowCong.includes(arrCong) ||
+        arrCong.includes(rowCong))
+  );
+
+  return (
+    sameOutline ||
+    sameTheme ||
+    sameCong ||
+    (!rowOutline && !rowTheme) ||
+    (!arrOutline && !arrTheme)
+  );
 }
 
 function findClosestWeekBlock(
@@ -150,6 +244,8 @@ interface PersistedState {
   homeCongregation: string;
   localSpeakers: LocalSpeaker[];
   talkArrangements: TalkArrangement[];
+  speakerSpreadsheetRows: SpeakerSpreadsheetRow[];
+  spreadsheetYears: number[];
   pastoreioFamilies: PastoreioFamily[];
   pastoreioPeople: PastoreioPerson[];
   pastoreioVisits: PastoreioVisit[];
@@ -246,6 +342,16 @@ interface MeetingContextValue {
     arrangements: Omit<TalkArrangement, 'id'>[];
   }) => void;
   refreshTalkThemesFromS99: (overrides?: Record<string, string>) => void;
+  speakerSpreadsheetRows: SpeakerSpreadsheetRow[];
+  spreadsheetYears: number[];
+  addSpreadsheetRow: (row: Omit<SpeakerSpreadsheetRow, 'id'>) => string;
+  updateSpreadsheetRow: (
+    id: string,
+    patch: Partial<SpeakerSpreadsheetRow>
+  ) => void;
+  deleteSpreadsheetRow: (id: string) => void;
+  addSpreadsheetYear: (year: number) => void;
+  syncSpreadsheetFromArrangements: (targetYear?: number) => number;
   pastoreioFamilies: PastoreioFamily[];
   pastoreioPeople: PastoreioPerson[];
   pastoreioVisits: PastoreioVisit[];
@@ -268,6 +374,22 @@ interface MeetingContextValue {
     }
   ) => void;
   deletePastoreioVisit: (id: string) => void;
+  avCustomTexts: Record<string, string>;
+  setAvCustomTexts: (next: Record<string, string>) => void;
+  avMeetingTime: string | null;
+  setAvMeetingTime: (nextTime: string) => void;
+  s99Overrides: Record<string, string>;
+  cloudUser: CloudUserInfo | null;
+  authReady: boolean;
+  authLoading: boolean;
+  authError: string | null;
+  syncStatus: CloudSyncStatus;
+  lastSyncedAt: number | null;
+  lastSavedAt: number | null;
+  syncError: string | null;
+  connectGoogleAccount: () => Promise<void>;
+  disconnectGoogleAccount: () => Promise<void>;
+  syncNow: () => Promise<void>;
   hydrated: boolean;
   nowMs: number;
 }
@@ -306,6 +428,8 @@ function getInitialState(): PersistedState {
     homeCongregation: '',
     localSpeakers: [],
     talkArrangements: [],
+    speakerSpreadsheetRows: [],
+    spreadsheetYears: [2026, 2027, 2028, 2029],
     pastoreioFamilies: [],
     pastoreioPeople: [],
     pastoreioVisits: [],
@@ -527,9 +651,37 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
   const [nowMs, setNowMs] = useState<number>(0);
   const [wakeLockActive, setWakeLockActive] = useState(false);
   const [wakeLockSupported, setWakeLockSupported] = useState(false);
+  const [avCustomTexts, setAvCustomTextsState] = useState<
+    Record<string, string>
+  >({});
+  const [avMeetingTime, setAvMeetingTimeState] = useState<string | null>(null);
+  const [s99Overrides, setS99OverridesState] = useState<
+    Record<string, string>
+  >({});
+  const [cloudUser, setCloudUser] = useState<CloudUserInfo | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [syncStatus, setSyncStatus] = useState<CloudSyncStatus>('idle');
+  const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
+  const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [profileReady, setProfileReady] = useState(false);
+  const [fatalSyncError, setFatalSyncError] = useState<Error | null>(null);
 
   const wakeLockRef = useRef<WakeLockSentinel | null>(null);
   const expiredChimedPartRef = useRef<string | null>(null);
+  const initializedLocalSigsRef = useRef(false);
+  const lastLocalSigsRef = useRef<Record<SyncSectionId, string> | null>(null);
+  const lastRemoteSigsRef = useRef<Record<SyncSectionId, string> | null>(null);
+  const knownRemoteSectionsRef = useRef<Set<SyncSectionId>>(new Set());
+  const clientRevRef = useRef<number>(1);
+  const syncDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activeUidRef = useRef<string | null>(null);
+
+  if (fatalSyncError) {
+    throw fatalSyncError;
+  }
 
   // Hydrate from localStorage on mount without stopping any active timer
   useEffect(() => {
@@ -599,6 +751,38 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
               talkArrangements: Array.isArray(parsed.talkArrangements)
                 ? parsed.talkArrangements.map((a) => enrichArrangementWithS99(a))
                 : [],
+              speakerSpreadsheetRows: Array.isArray(parsed.speakerSpreadsheetRows)
+                ? parsed.speakerSpreadsheetRows.map((row) => {
+                    const enrichedRow = enrichArrangementWithS99(row);
+                    if (
+                      !enrichedRow.arrangementType &&
+                      enrichedRow.linkedArrangementId &&
+                      Array.isArray(parsed.talkArrangements)
+                    ) {
+                      const matchedArr = parsed.talkArrangements.find(
+                        (a) => a.id === enrichedRow.linkedArrangementId
+                      );
+                      if (matchedArr) {
+                        return {
+                          ...enrichedRow,
+                          arrangementType: matchedArr.type,
+                        };
+                      }
+                    }
+                    return enrichedRow;
+                  })
+                : [],
+              spreadsheetYears:
+                Array.isArray(parsed.spreadsheetYears) &&
+                parsed.spreadsheetYears.length > 0
+                  ? Array.from(
+                      new Set(
+                        parsed.spreadsheetYears.filter(
+                          (y) => typeof y === 'number' && y >= 2020 && y <= 2100
+                        )
+                      )
+                    ).sort((a, b) => a - b)
+                  : [2026, 2027, 2028, 2029],
               pastoreioFamilies: Array.isArray(parsed.pastoreioFamilies)
                 ? parsed.pastoreioFamilies
                 : [],
@@ -656,6 +840,26 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // ignore corrupted storage
       }
+      try {
+        const rawAv = localStorage.getItem(AV_CUSTOM_TEXTS_KEY);
+        if (rawAv) {
+          const parsedAv = JSON.parse(rawAv);
+          if (parsedAv && typeof parsedAv === 'object') {
+            setAvCustomTextsState(parsedAv as Record<string, string>);
+          }
+        }
+      } catch {
+        // ignore AV text storage error
+      }
+      try {
+        const savedAvTime = localStorage.getItem(AV_MEETING_TIME_KEY);
+        if (savedAvTime !== null) {
+          setAvMeetingTimeState(savedAvTime);
+        }
+      } catch {
+        // ignore AV time storage error
+      }
+      setS99OverridesState(loadStoredS99Overrides());
       setWakeLockSupported(
         typeof navigator !== 'undefined' && 'wakeLock' in navigator
       );
@@ -674,6 +878,644 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
       // ignore quota errors
     }
   }, [state, hydrated]);
+
+  const setAvCustomTexts = useCallback((next: Record<string, string>) => {
+    setAvCustomTextsState(next);
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem(AV_CUSTOM_TEXTS_KEY, JSON.stringify(next));
+      } catch {
+        // ignore quota errors
+      }
+    }
+  }, []);
+
+  const setAvMeetingTime = useCallback((nextTime: string) => {
+    setAvMeetingTimeState(nextTime);
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem(AV_MEETING_TIME_KEY, nextTime);
+      } catch {
+        // ignore quota errors
+      }
+    }
+  }, []);
+
+  const currentSyncSlice = useMemo<SyncStateSlice>(
+    () => ({
+      meetings: state.meetings,
+      reports: state.reports,
+      selectedWeekKey: state.selectedWeekKey,
+      lastAutoAppliedWeekMondayISO: state.lastAutoAppliedWeekMondayISO,
+      lastCheckedWeekMondayISO: state.lastCheckedWeekMondayISO,
+      savedWeeks: state.savedWeeks,
+      savedExtractions: state.savedExtractions,
+      homeCongregation: state.homeCongregation,
+      localSpeakers: state.localSpeakers,
+      talkArrangements: state.talkArrangements,
+      speakerSpreadsheetRows: state.speakerSpreadsheetRows,
+      spreadsheetYears: state.spreadsheetYears,
+      pastoreioFamilies: state.pastoreioFamilies,
+      pastoreioPeople: state.pastoreioPeople,
+      pastoreioVisits: state.pastoreioVisits,
+      settings: state.settings,
+      avCustomTexts,
+      avMeetingTime,
+      s99Overrides,
+    }),
+    [
+      state.meetings,
+      state.reports,
+      state.selectedWeekKey,
+      state.lastAutoAppliedWeekMondayISO,
+      state.lastCheckedWeekMondayISO,
+      state.savedWeeks,
+      state.savedExtractions,
+      state.homeCongregation,
+      state.localSpeakers,
+      state.talkArrangements,
+      state.speakerSpreadsheetRows,
+      state.spreadsheetYears,
+      state.pastoreioFamilies,
+      state.pastoreioPeople,
+      state.pastoreioVisits,
+      state.settings,
+      avCustomTexts,
+      avMeetingTime,
+      s99Overrides,
+    ]
+  );
+
+  const sectionPayloads = useMemo(
+    () => buildSectionPayloads(currentSyncSlice),
+    [currentSyncSlice]
+  );
+
+  const sectionSignatures = useMemo(
+    () => computeSectionSignatures(sectionPayloads),
+    [sectionPayloads]
+  );
+
+  const sectionPayloadsRef = useRef(sectionPayloads);
+  const sectionSignaturesRef = useRef(sectionSignatures);
+  useEffect(() => {
+    sectionPayloadsRef.current = sectionPayloads;
+    sectionSignaturesRef.current = sectionSignatures;
+  }, [sectionPayloads, sectionSignatures]);
+
+  const applySectionPayloadsToLocal = useCallback(
+    (incomingSections: Partial<Record<SyncSectionId, Record<string, unknown>>>) => {
+      const nextRemoteSigs = {
+        ...(lastRemoteSigsRef.current ?? sectionSignaturesRef.current),
+      };
+
+      for (const sec of SYNC_SECTION_IDS) {
+        const p = incomingSections[sec];
+        if (p) {
+          nextRemoteSigs[sec] = JSON.stringify(p);
+        }
+      }
+      lastRemoteSigsRef.current = nextRemoteSigs;
+      lastLocalSigsRef.current = nextRemoteSigs;
+
+      const prefPayload = incomingSections.preferencias;
+      if (prefPayload) {
+        if (
+          prefPayload.avCustomTexts &&
+          typeof prefPayload.avCustomTexts === 'object'
+        ) {
+          const texts = prefPayload.avCustomTexts as Record<string, string>;
+          setAvCustomTextsState(texts);
+          try {
+            localStorage.setItem(AV_CUSTOM_TEXTS_KEY, JSON.stringify(texts));
+          } catch {
+            // ignore
+          }
+        }
+        if (
+          prefPayload.avMeetingTime === null ||
+          typeof prefPayload.avMeetingTime === 'string'
+        ) {
+          const mt = prefPayload.avMeetingTime as string | null;
+          setAvMeetingTimeState(mt);
+          try {
+            if (mt !== null) {
+              localStorage.setItem(AV_MEETING_TIME_KEY, mt);
+            } else {
+              localStorage.removeItem(AV_MEETING_TIME_KEY);
+            }
+          } catch {
+            // ignore
+          }
+        }
+        if (
+          prefPayload.s99Overrides &&
+          typeof prefPayload.s99Overrides === 'object'
+        ) {
+          const s99 = prefPayload.s99Overrides as Record<string, string>;
+          setS99OverridesState(s99);
+          saveStoredS99Overrides(s99);
+        }
+      }
+
+      setState((prev) => {
+        let next = prev;
+        const pres = incomingSections.presidente;
+        if (pres) {
+          next = {
+            ...next,
+            meetings: (pres.meetings as MeetingData) ?? next.meetings,
+            reports: Array.isArray(pres.reports)
+              ? (pres.reports as CompletedMeetingReport[])
+              : next.reports,
+            selectedWeekKey:
+              pres.selectedWeekKey !== undefined
+                ? (pres.selectedWeekKey as string | null)
+                : next.selectedWeekKey,
+            lastAutoAppliedWeekMondayISO:
+              pres.lastAutoAppliedWeekMondayISO !== undefined
+                ? (pres.lastAutoAppliedWeekMondayISO as string | null)
+                : next.lastAutoAppliedWeekMondayISO,
+            lastCheckedWeekMondayISO:
+              pres.lastCheckedWeekMondayISO !== undefined
+                ? (pres.lastCheckedWeekMondayISO as string | null)
+                : next.lastCheckedWeekMondayISO,
+          };
+        }
+
+        const prog = incomingSections.programacoes;
+        if (prog) {
+          next = {
+            ...next,
+            savedWeeks: Array.isArray(prog.savedWeeks)
+              ? (prog.savedWeeks as ExtractedMeetingBlock[])
+              : next.savedWeeks,
+            savedExtractions: Array.isArray(prog.savedExtractions)
+              ? (prog.savedExtractions as SavedExtraction[])
+              : next.savedExtractions,
+          };
+        }
+
+        const orad = incomingSections.oradores;
+        if (orad) {
+          next = {
+            ...next,
+            homeCongregation:
+              typeof orad.homeCongregation === 'string'
+                ? orad.homeCongregation
+                : next.homeCongregation,
+            localSpeakers: Array.isArray(orad.localSpeakers)
+              ? (orad.localSpeakers as LocalSpeaker[])
+              : next.localSpeakers,
+            talkArrangements: Array.isArray(orad.talkArrangements)
+              ? (orad.talkArrangements as TalkArrangement[])
+              : next.talkArrangements,
+            speakerSpreadsheetRows: Array.isArray(orad.speakerSpreadsheetRows)
+              ? (orad.speakerSpreadsheetRows as SpeakerSpreadsheetRow[])
+              : next.speakerSpreadsheetRows,
+            spreadsheetYears:
+              Array.isArray(orad.spreadsheetYears) &&
+              orad.spreadsheetYears.length > 0
+                ? (orad.spreadsheetYears as number[])
+                : next.spreadsheetYears,
+          };
+        }
+
+        const past = incomingSections.pastoreio;
+        if (past) {
+          next = {
+            ...next,
+            pastoreioFamilies: Array.isArray(past.pastoreioFamilies)
+              ? (past.pastoreioFamilies as PastoreioFamily[])
+              : next.pastoreioFamilies,
+            pastoreioPeople: Array.isArray(past.pastoreioPeople)
+              ? (past.pastoreioPeople as PastoreioPerson[])
+              : next.pastoreioPeople,
+            pastoreioVisits: Array.isArray(past.pastoreioVisits)
+              ? (past.pastoreioVisits as PastoreioVisit[])
+              : next.pastoreioVisits,
+          };
+        }
+
+        if (prefPayload && prefPayload.settings) {
+          next = {
+            ...next,
+            settings: {
+              ...DEFAULT_SETTINGS,
+              ...(prefPayload.settings as Partial<TimerSettings>),
+              warningThresholdSeconds: 10,
+            },
+          };
+        }
+
+        return next;
+      });
+    },
+    []
+  );
+
+  const handleSyncFailure = useCallback((err: unknown) => {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (
+      msg.includes('Missing or insufficient permissions') ||
+      msg.includes('PERMISSION_DENIED')
+    ) {
+      setSyncStatus('error');
+      setSyncError('Permissão negada na nuvem.');
+      setFatalSyncError(err instanceof Error ? err : new Error(msg));
+      return;
+    }
+    setSyncStatus('error');
+    setSyncError('Falha momentânea ao sincronizar. Tentaremos novamente.');
+  }, []);
+
+  const pushChangedSections = useCallback(
+    async (forceAll = false) => {
+      const uid = activeUidRef.current;
+      if (!uid || !profileReady) return;
+
+      const currentPayloads = sectionPayloadsRef.current;
+      const currentSigs = sectionSignaturesRef.current;
+      const remoteSigs = lastRemoteSigsRef.current;
+
+      const changedSections = SYNC_SECTION_IDS.filter(
+        (sec) => forceAll || !remoteSigs || remoteSigs[sec] !== currentSigs[sec]
+      );
+
+      if (changedSections.length === 0) {
+        setSyncStatus('synced');
+        return;
+      }
+
+      setSyncStatus('syncing');
+      setSyncError(null);
+
+      try {
+        clientRevRef.current += 1;
+        const nextRev = clientRevRef.current;
+
+        for (const sec of changedSections) {
+          const existsRemotely = knownRemoteSectionsRef.current.has(sec);
+          await writeRemoteSyncSection(
+            uid,
+            sec,
+            currentPayloads[sec],
+            nextRev,
+            existsRemotely
+          );
+          knownRemoteSectionsRef.current.add(sec);
+        }
+
+        lastRemoteSigsRef.current = {
+          ...(lastRemoteSigsRef.current ?? currentSigs),
+          ...Object.fromEntries(changedSections.map((s) => [s, currentSigs[s]])),
+        } as Record<SyncSectionId, string>;
+
+        setSyncStatus('synced');
+        setLastSyncedAt(Date.now());
+      } catch (err) {
+        handleSyncFailure(err);
+      }
+    },
+    [profileReady, handleSyncFailure]
+  );
+
+  // Firebase Auth listener + initial bidirectional reconciliation
+  useEffect(() => {
+    if (!hydrated) return;
+
+    let cancelled = false;
+    const unsubscribeAuth = onAuthStateChanged(
+      auth,
+      async (firebaseUser: User | null) => {
+        if (cancelled) return;
+
+        if (!firebaseUser) {
+          activeUidRef.current = null;
+          profileReadyRefReset();
+          setCloudUser(null);
+          setProfileReady(false);
+          setSyncStatus('idle');
+          setSyncError(null);
+          setAuthReady(true);
+          return;
+        }
+
+        const userInfo: CloudUserInfo = {
+          uid: firebaseUser.uid,
+          email: firebaseUser.email || '',
+          displayName:
+            firebaseUser.displayName ||
+            (firebaseUser.email ? firebaseUser.email.split('@')[0] : 'Conta Google'),
+          photoURL: firebaseUser.photoURL || '',
+        };
+
+        activeUidRef.current = firebaseUser.uid;
+        setCloudUser(userInfo);
+        setAuthReady(true);
+        setSyncStatus('syncing');
+        setSyncError(null);
+
+        try {
+          await ensureUserProfileDoc(firebaseUser);
+          if (cancelled || activeUidRef.current !== firebaseUser.uid) return;
+
+          const remoteMap = await fetchRemoteSyncSections(firebaseUser.uid);
+          if (cancelled || activeUidRef.current !== firebaseUser.uid) return;
+
+          knownRemoteSectionsRef.current = new Set(remoteMap.keys());
+
+          let maxRemoteRev = 1;
+          remoteMap.forEach((rec) => {
+            if (rec.clientRev > maxRemoteRev) maxRemoteRev = rec.clientRev;
+          });
+          clientRevRef.current = maxRemoteRev;
+
+          let lastSyncedUid: string | null = null;
+          try {
+            lastSyncedUid = localStorage.getItem(LAST_SYNCED_UID_KEY);
+          } catch {
+            // ignore
+          }
+          const isSameUid = lastSyncedUid === firebaseUser.uid;
+
+          const localPayloads = sectionPayloadsRef.current;
+          const sectionsToApplyLocally: Partial<
+            Record<SyncSectionId, Record<string, unknown>>
+          > = {};
+          const sectionsToPushRemotely: SyncSectionId[] = [];
+          const nextRemoteSigs = { ...sectionSignaturesRef.current };
+
+          for (const sec of SYNC_SECTION_IDS) {
+            const remoteRec = remoteMap.get(sec);
+            const localPayload = localPayloads[sec];
+            const localHasData = hasMeaningfulLocalData(
+              sec,
+              localPayload,
+              DEFAULT_SETTINGS
+            );
+
+            if (remoteRec) {
+              const remoteSig = JSON.stringify(remoteRec.payload);
+              nextRemoteSigs[sec] = remoteSig;
+
+              if (isSameUid || !localHasData) {
+                sectionsToApplyLocally[sec] = remoteRec.payload;
+              } else {
+                const merged = mergeSectionPayloads(
+                  sec,
+                  localPayload,
+                  remoteRec.payload,
+                  false
+                );
+                sectionsToApplyLocally[sec] = merged;
+                if (JSON.stringify(merged) !== remoteSig) {
+                  sectionsToPushRemotely.push(sec);
+                }
+              }
+            } else if (localHasData) {
+              sectionsToPushRemotely.push(sec);
+            }
+          }
+
+          if (Object.keys(sectionsToApplyLocally).length > 0) {
+            lastRemoteSigsRef.current = nextRemoteSigs;
+            applySectionPayloadsToLocal(sectionsToApplyLocally);
+          } else {
+            lastRemoteSigsRef.current = nextRemoteSigs;
+          }
+
+          if (sectionsToPushRemotely.length > 0) {
+            clientRevRef.current += 1;
+            const pushRev = clientRevRef.current;
+            for (const sec of sectionsToPushRemotely) {
+              const payloadToPush =
+                sectionsToApplyLocally[sec] ?? localPayloads[sec];
+              await writeRemoteSyncSection(
+                firebaseUser.uid,
+                sec,
+                payloadToPush,
+                pushRev,
+                knownRemoteSectionsRef.current.has(sec)
+              );
+              knownRemoteSectionsRef.current.add(sec);
+              if (lastRemoteSigsRef.current) {
+                lastRemoteSigsRef.current[sec] = JSON.stringify(payloadToPush);
+              }
+            }
+          }
+
+          try {
+            localStorage.setItem(LAST_SYNCED_UID_KEY, firebaseUser.uid);
+          } catch {
+            // ignore
+          }
+
+          if (!cancelled && activeUidRef.current === firebaseUser.uid) {
+            setProfileReady(true);
+            setSyncStatus('synced');
+            setLastSyncedAt(Date.now());
+          }
+        } catch (err) {
+          if (!cancelled) {
+            handleSyncFailure(err);
+          }
+        }
+      }
+    );
+
+    function profileReadyRefReset() {
+      knownRemoteSectionsRef.current = new Set();
+      lastRemoteSigsRef.current = null;
+    }
+
+    return () => {
+      cancelled = true;
+      unsubscribeAuth();
+    };
+  }, [hydrated, applySectionPayloadsToLocal, handleSyncFailure]);
+
+  // Real-time cross-device onSnapshot listener (only when authReady && cloudUser && profileReady)
+  useEffect(() => {
+    const uid = cloudUser?.uid;
+    if (!authReady || !uid || !profileReady) return;
+
+    const colPath = `users/${uid}/syncSections`;
+    const liveQuery = query(
+      collection(db, 'users', uid, 'syncSections'),
+      where('ownerId', '==', uid),
+      limit(10)
+    );
+
+    const unsubscribe = onSnapshot(
+      liveQuery,
+      (snapshot) => {
+        if (snapshot.metadata.hasPendingWrites) return;
+
+        const updatesToApply: Partial<
+          Record<SyncSectionId, Record<string, unknown>>
+        > = {};
+        let foundRemoteUpdate = false;
+
+        snapshot.forEach((docSnap) => {
+          const sec = docSnap.id as SyncSectionId;
+          if (!SYNC_SECTION_IDS.includes(sec)) return;
+          knownRemoteSectionsRef.current.add(sec);
+
+          const data = docSnap.data();
+          if (!data || typeof data.payload !== 'object' || data.payload === null) {
+            return;
+          }
+          const remoteRev =
+            typeof data.clientRev === 'number' ? data.clientRev : 0;
+          if (remoteRev > clientRevRef.current) {
+            clientRevRef.current = remoteRev;
+          }
+
+          const remotePayload = data.payload as Record<string, unknown>;
+          const remoteSig = JSON.stringify(remotePayload);
+          const knownRemoteSig = lastRemoteSigsRef.current?.[sec];
+          const currentLocalSig = sectionSignaturesRef.current[sec];
+
+          if (remoteSig !== knownRemoteSig && remoteSig !== currentLocalSig) {
+            updatesToApply[sec] = remotePayload;
+            foundRemoteUpdate = true;
+          } else if (lastRemoteSigsRef.current) {
+            lastRemoteSigsRef.current[sec] = remoteSig;
+          }
+        });
+
+        if (foundRemoteUpdate) {
+          applySectionPayloadsToLocal(updatesToApply);
+          setSyncStatus('synced');
+          setLastSyncedAt(Date.now());
+        }
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.LIST, colPath);
+        } catch (wrappedErr) {
+          handleSyncFailure(wrappedErr);
+        }
+      }
+    );
+
+    return unsubscribe;
+  }, [
+    authReady,
+    cloudUser?.uid,
+    profileReady,
+    applySectionPayloadsToLocal,
+    handleSyncFailure,
+  ]);
+
+  // Detect meaningful local edits across ALL pages -> pulse top-bar sync icon + debounced Firestore sync
+  useEffect(() => {
+    if (!hydrated) return;
+
+    if (!initializedLocalSigsRef.current) {
+      initializedLocalSigsRef.current = true;
+      lastLocalSigsRef.current = sectionSignatures;
+      return;
+    }
+
+    const prevSigs = lastLocalSigsRef.current;
+    const anyChanged =
+      !prevSigs ||
+      SYNC_SECTION_IDS.some((sec) => prevSigs[sec] !== sectionSignatures[sec]);
+
+    if (!anyChanged) return;
+
+    lastLocalSigsRef.current = sectionSignatures;
+    const isCloudReady = Boolean(cloudUser?.uid && profileReady);
+    const notifyId = setTimeout(() => {
+      setLastSavedAt(Date.now());
+      if (isCloudReady) {
+        setSyncStatus('syncing');
+      }
+    }, 0);
+
+    if (!isCloudReady) {
+      return () => {
+        clearTimeout(notifyId);
+      };
+    }
+
+    if (syncDebounceRef.current) {
+      clearTimeout(syncDebounceRef.current);
+    }
+    syncDebounceRef.current = setTimeout(() => {
+      syncDebounceRef.current = null;
+      void pushChangedSections(false);
+    }, 900);
+
+    return () => {
+      clearTimeout(notifyId);
+      if (syncDebounceRef.current) {
+        clearTimeout(syncDebounceRef.current);
+      }
+    };
+  }, [
+    hydrated,
+    sectionSignatures,
+    cloudUser?.uid,
+    profileReady,
+    pushChangedSections,
+  ]);
+
+  const connectGoogleAccount = useCallback(async () => {
+    setAuthLoading(true);
+    setAuthError(null);
+    try {
+      await signInWithGoogle();
+    } catch (err: unknown) {
+      const code = (err as { code?: string })?.code ?? '';
+      if (
+        code === 'auth/popup-closed-by-user' ||
+        code === 'auth/cancelled-popup-request'
+      ) {
+        setAuthError(null);
+      } else if (code === 'auth/popup-blocked') {
+        setAuthError(
+          'O navegador bloqueou a janela de login. Permita pop-ups e tente novamente.'
+        );
+      } else {
+        setAuthError('Não foi possível conectar a conta Google. Tente novamente.');
+      }
+    } finally {
+      setAuthLoading(false);
+    }
+  }, []);
+
+  const disconnectGoogleAccount = useCallback(async () => {
+    if (syncDebounceRef.current) {
+      clearTimeout(syncDebounceRef.current);
+      syncDebounceRef.current = null;
+    }
+    setAuthLoading(true);
+    setAuthError(null);
+    try {
+      await logOutFromGoogle();
+      try {
+        localStorage.removeItem(LAST_SYNCED_UID_KEY);
+      } catch {
+        // ignore
+      }
+    } catch {
+      setAuthError('Erro ao sair da conta Google.');
+    } finally {
+      setAuthLoading(false);
+    }
+  }, []);
+
+  const syncNow = useCallback(async () => {
+    if (!cloudUser?.uid || !profileReady) return;
+    if (syncDebounceRef.current) {
+      clearTimeout(syncDebounceRef.current);
+      syncDebounceRef.current = null;
+    }
+    await pushChangedSections(true);
+  }, [cloudUser?.uid, profileReady, pushChangedSections]);
 
   // Continuous total meeting stopwatch + active part stopwatch tick (never stops unless Pausar, Próximo, or Fim)
   useEffect(() => {
@@ -1970,6 +2812,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
   const refreshTalkThemesFromS99 = useCallback(
     (overrides?: Record<string, string>) => {
       const activeOverrides = overrides ?? loadStoredS99Overrides();
+      setS99OverridesState(activeOverrides);
       setState((prev) => ({
         ...prev,
         localSpeakers: prev.localSpeakers.map((s) =>
@@ -2091,6 +2934,172 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
           talkArrangements: nextArrangements,
         };
       });
+    },
+    []
+  );
+
+  const addSpreadsheetRow = useCallback(
+    (row: Omit<SpeakerSpreadsheetRow, 'id'>): string => {
+      const id = `spr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const enriched = enrichArrangementWithS99(row, loadStoredS99Overrides());
+      setState((prev) => {
+        const nextYears = prev.spreadsheetYears.includes(enriched.year)
+          ? prev.spreadsheetYears
+          : [...prev.spreadsheetYears, enriched.year].sort((a, b) => a - b);
+        const nextRows = [
+          ...prev.speakerSpreadsheetRows,
+          { ...enriched, id },
+        ].sort((a, b) => a.dateISO.localeCompare(b.dateISO));
+        return {
+          ...prev,
+          spreadsheetYears: nextYears,
+          speakerSpreadsheetRows: nextRows,
+        };
+      });
+      return id;
+    },
+    []
+  );
+
+  const updateSpreadsheetRow = useCallback(
+    (id: string, patch: Partial<SpeakerSpreadsheetRow>) => {
+      const s99Overrides = loadStoredS99Overrides();
+      setState((prev) => {
+        const nextRows = prev.speakerSpreadsheetRows
+          .map((r) =>
+            r.id === id
+              ? enrichArrangementWithS99({ ...r, ...patch }, s99Overrides)
+              : r
+          )
+          .sort((a, b) => a.dateISO.localeCompare(b.dateISO));
+        const patchedYear = patch.year;
+        const nextYears =
+          typeof patchedYear === 'number' &&
+          !prev.spreadsheetYears.includes(patchedYear)
+            ? [...prev.spreadsheetYears, patchedYear].sort((a, b) => a - b)
+            : prev.spreadsheetYears;
+        return {
+          ...prev,
+          spreadsheetYears: nextYears,
+          speakerSpreadsheetRows: nextRows,
+        };
+      });
+    },
+    []
+  );
+
+  const deleteSpreadsheetRow = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      speakerSpreadsheetRows: prev.speakerSpreadsheetRows.filter(
+        (r) => r.id !== id
+      ),
+    }));
+  }, []);
+
+  const addSpreadsheetYear = useCallback((year: number) => {
+    if (!Number.isFinite(year) || year < 2020 || year > 2100) return;
+    setState((prev) => {
+      if (prev.spreadsheetYears.includes(year)) return prev;
+      return {
+        ...prev,
+        spreadsheetYears: [...prev.spreadsheetYears, year].sort(
+          (a, b) => a - b
+        ),
+      };
+    });
+  }, []);
+
+  const syncSpreadsheetFromArrangements = useCallback(
+    (targetYear?: number): number => {
+      let addedCount = 0;
+      const s99Overrides = loadStoredS99Overrides();
+      const normalize = (val: string) =>
+        val
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .trim()
+          .toLowerCase();
+
+      setState((prev) => {
+        // Atualiza arrangementType em linhas já sincronizadas caso esteja ausente
+        let updatedAnyExisting = false;
+        const arrById = new Map(prev.talkArrangements.map((a) => [a.id, a]));
+        const refreshedExistingRows = prev.speakerSpreadsheetRows.map((row) => {
+          if (!row.arrangementType && row.linkedArrangementId) {
+            const linked = arrById.get(row.linkedArrangementId);
+            if (linked) {
+              updatedAnyExisting = true;
+              return { ...row, arrangementType: linked.type };
+            }
+          }
+          return row;
+        });
+
+        const additions: SpeakerSpreadsheetRow[] = [];
+        for (const arr of prev.talkArrangements) {
+          const parsedYear = Number(arr.dateISO.slice(0, 4));
+          if (!Number.isFinite(parsedYear)) continue;
+          if (targetYear && parsedYear !== targetYear) continue;
+
+          const alreadyPresent =
+            refreshedExistingRows.some((r) => isSameTalkInSpreadsheet(r, arr)) ||
+            additions.some((r) => isSameTalkInSpreadsheet(r, arr));
+
+          if (alreadyPresent) continue;
+
+          // Tenta reaproveitar dados de coordenador já preenchidos para a mesma congregação
+          const knownCoordRow = refreshedExistingRows.find(
+            (r) =>
+              normalize(r.congregationCity) === normalize(arr.congregation) &&
+              (r.coordinatorName || r.coordinatorPhone)
+          );
+
+          const enriched = enrichArrangementWithS99(
+            {
+              outlineNumber: arr.outlineNumber,
+              themeTitle: arr.themeTitle,
+            },
+            s99Overrides
+          );
+
+          additions.push({
+            id: `spr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            year: parsedYear,
+            kind: 'talk',
+            arrangementType: arr.type,
+            dateISO: arr.dateISO,
+            congregationCity: arr.congregation,
+            speakerName: arr.speakerName,
+            outlineNumber: enriched.outlineNumber,
+            themeTitle: enriched.themeTitle,
+            talkNotes: arr.scheduleNote || undefined,
+            coordinatorName: knownCoordRow?.coordinatorName,
+            coordinatorPhone: knownCoordRow?.coordinatorPhone,
+            coordinatorStatusColor:
+              knownCoordRow?.coordinatorStatusColor ?? 'none',
+            coordinatorRating: knownCoordRow?.coordinatorRating,
+            linkedArrangementId: arr.id,
+          });
+        }
+
+        addedCount = additions.length;
+        if (additions.length === 0 && !updatedAnyExisting) return prev;
+
+        const yearSet = new Set(prev.spreadsheetYears);
+        for (const a of additions) yearSet.add(a.year);
+
+        return {
+          ...prev,
+          spreadsheetYears: Array.from(yearSet).sort((a, b) => a - b),
+          speakerSpreadsheetRows: [
+            ...refreshedExistingRows,
+            ...additions,
+          ].sort((a, b) => a.dateISO.localeCompare(b.dateISO)),
+        };
+      });
+
+      return addedCount;
     },
     []
   );
@@ -2320,6 +3329,13 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     deleteTalkArrangement,
     importWeekendCoordinatorData,
     refreshTalkThemesFromS99,
+    speakerSpreadsheetRows: state.speakerSpreadsheetRows,
+    spreadsheetYears: state.spreadsheetYears,
+    addSpreadsheetRow,
+    updateSpreadsheetRow,
+    deleteSpreadsheetRow,
+    addSpreadsheetYear,
+    syncSpreadsheetFromArrangements,
     pastoreioFamilies: state.pastoreioFamilies,
     pastoreioPeople: state.pastoreioPeople,
     pastoreioVisits: state.pastoreioVisits,
@@ -2334,6 +3350,22 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     updatePastoreioVisit,
     completePastoreioVisit,
     deletePastoreioVisit,
+    avCustomTexts,
+    setAvCustomTexts,
+    avMeetingTime,
+    setAvMeetingTime,
+    s99Overrides,
+    cloudUser,
+    authReady,
+    authLoading,
+    authError,
+    syncStatus,
+    lastSyncedAt,
+    lastSavedAt,
+    syncError,
+    connectGoogleAccount,
+    disconnectGoogleAccount,
+    syncNow,
     hydrated,
     nowMs,
   };

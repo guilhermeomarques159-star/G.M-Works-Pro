@@ -1,0 +1,140 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function hasParentUser(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId)) &&
+        get(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid;
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['ownerId', 'email', 'displayName', 'photoURL', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'email', 'displayName', 'photoURL', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        data.ownerId == userId &&
+        data.email is string &&
+        data.email.size() >= 3 &&
+        data.email.size() <= 254 &&
+        data.displayName is string &&
+        data.displayName.size() <= 120 &&
+        data.photoURL is string &&
+        data.photoURL.size() <= 500 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSectionName(sectionId) {
+      return sectionId in ['presidente', 'programacoes', 'oradores', 'pastoreio', 'preferencias'];
+    }
+
+    function isValidSyncSection(data, userId, sectionId) {
+      return data.keys().hasAll(['ownerId', 'section', 'clientRev', 'payload', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'section', 'clientRev', 'payload', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string &&
+        isValidId(data.ownerId) &&
+        data.ownerId == request.auth.uid &&
+        data.ownerId == userId &&
+        data.section is string &&
+        data.section.size() <= 32 &&
+        data.section == sectionId &&
+        isValidSectionName(data.section) &&
+        data.clientRev is number &&
+        data.clientRev >= 0 &&
+        data.payload is map &&
+        data.payload.keys().size() <= 20 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // 4. User Profile & Sync Root (PII Isolated to Owner)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'photoURL', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(userId) && isOwner(userId);
+
+      // 5. Per-Section Sync Documents (Master Gate on Parent User)
+      match /syncSections/{sectionId} {
+        allow get: if isSignedIn() &&
+          isValidId(userId) &&
+          isValidId(sectionId) &&
+          isOwner(userId) &&
+          hasParentUser(userId);
+        allow list: if isSignedIn() &&
+          isValidId(userId) &&
+          isOwner(userId) &&
+          resource.data.ownerId == request.auth.uid &&
+          hasParentUser(userId);
+        allow create: if isVerifiedUser() &&
+          isValidId(userId) &&
+          isValidId(sectionId) &&
+          isOwner(userId) &&
+          isValidSyncSection(incoming(), userId, sectionId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          hasParentUser(userId);
+        allow update: if isVerifiedUser() &&
+          isValidId(userId) &&
+          isValidId(sectionId) &&
+          isOwner(userId) &&
+          isValidSyncSection(incoming(), userId, sectionId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().section == existing().section &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['clientRev', 'payload', 'updatedAt']) &&
+          hasParentUser(userId);
+        allow delete: if isVerifiedUser() &&
+          isValidId(userId) &&
+          isValidId(sectionId) &&
+          isOwner(userId) &&
+          hasParentUser(userId);
+      }
+    }
+  }
+}

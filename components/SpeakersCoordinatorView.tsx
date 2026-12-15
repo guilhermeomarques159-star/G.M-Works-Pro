@@ -23,8 +23,10 @@ import {
   Download,
   Save,
   RotateCcw,
+  Table2,
 } from 'lucide-react';
 import { useMeeting } from './MeetingProvider';
+import SpeakersSpreadsheetView from './SpeakersSpreadsheetView';
 import {
   TalkArrangement,
   TalkArrangementType,
@@ -129,6 +131,10 @@ export default function SpeakersCoordinatorView() {
     deleteTalkArrangement,
     importWeekendCoordinatorData,
     refreshTalkThemesFromS99,
+    avCustomTexts: savedCustomAVTexts,
+    setAvCustomTexts,
+    avMeetingTime: savedAVMeetingTime,
+    setAvMeetingTime,
     settings,
     updateSettings,
     nowMs,
@@ -424,70 +430,18 @@ export default function SpeakersCoordinatorView() {
     openingSong: string;
     hasMedia: boolean;
   } | null>(null);
-  const [savedCustomAVTexts, setSavedCustomAVTexts] = useState<
-    Record<string, string>
-  >({});
   const [avDraftEdit, setAvDraftEdit] = useState<{
     sourceId: string;
     text: string;
   } | null>(null);
   const [justSavedAVText, setJustSavedAVText] = useState(false);
-  const [savedAVMeetingTime, setSavedAVMeetingTime] = useState<string | null>(
-    null
-  );
-
-  useEffect(() => {
-    let active = true;
-    Promise.resolve().then(() => {
-      if (!active) return;
-      try {
-        const raw = localStorage.getItem('gm_works_pro_av_custom_texts_v1');
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          if (parsed && typeof parsed === 'object') {
-            setSavedCustomAVTexts(parsed as Record<string, string>);
-          }
-        }
-      } catch {
-        // Ignora erro de leitura do localStorage
-      }
-      try {
-        const savedTime = localStorage.getItem('gm_works_pro_av_meeting_time_v1');
-        if (savedTime !== null) {
-          setSavedAVMeetingTime(savedTime);
-        }
-      } catch {
-        // Ignora erro de leitura do localStorage
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const persistCustomAVTexts = (next: Record<string, string>) => {
-    setSavedCustomAVTexts(next);
-    if (typeof window !== 'undefined') {
-      try {
-        localStorage.setItem(
-          'gm_works_pro_av_custom_texts_v1',
-          JSON.stringify(next)
-        );
-      } catch {
-        // Ignora erro de cota do localStorage
-      }
-    }
+    setAvCustomTexts(next);
   };
 
   const persistSavedAVMeetingTime = (nextTime: string) => {
-    setSavedAVMeetingTime(nextTime);
-    if (typeof window !== 'undefined') {
-      try {
-        localStorage.setItem('gm_works_pro_av_meeting_time_v1', nextTime);
-      } catch {
-        // Ignora erro de cota do localStorage
-      }
-    }
+    setAvMeetingTime(nextTime);
     const hhmm = nextTime.trim().match(/^(\d{1,2}):(\d{2})$/);
     if (hhmm) {
       const normalized = `${hhmm[1].padStart(2, '0')}:${hhmm[2]}`;
@@ -1034,6 +988,10 @@ export default function SpeakersCoordinatorView() {
   );
 
   // ---------------- RENDERIZAÇÃO POR SEÇÃO ----------------
+  if (speakersSubTab === 'planilha') {
+    return <SpeakersSpreadsheetView />;
+  }
+
   if (speakersSubTab === 'agenda') {
     return (
       <div className="space-y-5 min-w-0">
@@ -1050,14 +1008,25 @@ export default function SpeakersCoordinatorView() {
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={openNewArrangementForm}
-              className="min-h-[42px] px-4 py-2 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-            >
-              <Plus className="w-4 h-4 shrink-0" />
-              <span>Registrar Arranjo</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setSpeakersSubTab('planilha')}
+                className="min-h-[42px] px-3.5 py-2 rounded-xl bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+              >
+                <Table2 className="w-4 h-4 shrink-0 text-[#2756CA] dark:text-[#7AA2FF]" />
+                <span>Abrir Planilha</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={openNewArrangementForm}
+                className="min-h-[42px] px-4 py-2 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+              >
+                <Plus className="w-4 h-4 shrink-0" />
+                <span>Registrar Arranjo</span>
+              </button>
+            </div>
           </div>
 
           {arrangementFormOpen && (

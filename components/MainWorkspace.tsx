@@ -8,8 +8,10 @@ import {
   Radio,
   Users,
   CalendarDays,
+  Table2,
 } from 'lucide-react';
 import { MeetingProvider, useMeeting } from './MeetingProvider';
+import FirebaseErrorBoundary from './FirebaseErrorBoundary';
 import AppShell from './AppShell';
 import ChairmanTimerView from './ChairmanTimerView';
 import SettingsView from './SettingsView';
@@ -36,6 +38,7 @@ const SPEAKERS_SUBTABS: {
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
   { id: 'agenda', label: 'Arranjo de Discursos', icon: CalendarRange },
+  { id: 'planilha', label: 'Planilha de Oradores', icon: Table2 },
   { id: 'audio_video', label: 'Áudio e Vídeo', icon: Radio },
 ];
 
@@ -109,7 +112,7 @@ function SpeakersCoordinatorHub() {
           </h1>
         </div>
 
-        <div className="w-full lg:w-auto grid grid-cols-1 sm:grid-cols-2 lg:inline-flex items-center gap-1.5 p-1.5 rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none shrink-0">
+        <div className="w-full lg:w-auto grid grid-cols-1 sm:grid-cols-3 lg:inline-flex items-center gap-1.5 p-1.5 rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none shrink-0">
           {SPEAKERS_SUBTABS.map((tab) => {
             const Icon = tab.icon;
             const isActive = speakersSubTab === tab.id;
@@ -220,8 +223,10 @@ function WorkspaceContent() {
 
 export default function MainWorkspace() {
   return (
-    <MeetingProvider>
-      <WorkspaceContent />
-    </MeetingProvider>
+    <FirebaseErrorBoundary>
+      <MeetingProvider>
+        <WorkspaceContent />
+      </MeetingProvider>
+    </FirebaseErrorBoundary>
   );
 }
