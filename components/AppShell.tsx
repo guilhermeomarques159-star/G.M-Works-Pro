@@ -15,6 +15,11 @@ import {
 import { AnimatePresence, motion } from 'motion/react';
 import { useMeeting } from './MeetingProvider';
 import { usePWAInstall } from '@/hooks/use-pwa-install';
+import {
+  LOGOTIPO_DATA_URI,
+  LOGOTIPO_HEIGHT,
+  LOGOTIPO_WIDTH,
+} from '@/src/assets/logotipo-data';
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const {
@@ -82,29 +87,32 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               animate={{ x: 0 }}
               exit={{ x: -304 }}
               transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-              className="w-[292px] max-w-[84vw] h-full pt-safe-header pb-safe bg-[#18171C] text-[#F4F4F6] border-r border-white/[0.1] flex flex-col shadow-2xl"
+              className="w-[292px] max-w-[84vw] h-full pt-safe-header pb-safe bg-white dark:bg-[#18171C] text-[#18171C] dark:text-[#F4F4F6] border-r border-[#18171C]/10 dark:border-white/[0.1] flex flex-col shadow-2xl"
             >
-              {/* Brand showcase header: Logotipo fills the entire header space */}
-              <div className="relative h-[114px] pl-1 pr-10 flex items-center justify-start overflow-hidden shrink-0 bg-gradient-to-br from-[#2756CA]/25 via-[#18171C] to-[#765528]/20">
-                <div className="w-full flex items-center justify-start structural-media-lock">
+              {/* Brand header: transparent background with enlarged centered GM icon + Works Pro filling the header area */}
+              <div className="relative h-[116px] px-3 pt-3 pb-2 flex items-center justify-center overflow-hidden shrink-0">
+                <div className="w-full flex items-center justify-center gap-2.5 min-w-0 structural-media-lock">
                   <Image
-                    src="/logotipo.webp"
-                    alt="G.M Works Pro Logotipo"
-                    width={960}
-                    height={540}
+                    src={LOGOTIPO_DATA_URI}
+                    alt="Works Pro Logotipo"
+                    width={LOGOTIPO_WIDTH}
+                    height={LOGOTIPO_HEIGHT}
                     unoptimized
                     priority
-                    fetchPriority="high"
                     decoding="sync"
                     draggable={false}
-                    className="w-full h-auto aspect-video scale-[1.14] origin-center structural-media-lock"
+                    className="h-11 min-[380px]:h-[52px] w-auto shrink-0 object-contain structural-media-lock"
                   />
+                  <span className="font-display text-[28px] min-[380px]:text-[34px] font-bold tracking-tight leading-none whitespace-nowrap">
+                    <span className="text-black dark:text-white">Works</span>{' '}
+                    <span className="text-[#0E588C] dark:text-[#2B7EC1]">Pro</span>
+                  </span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setMenuOpen(false)}
                   aria-label="Fechar menu"
-                  className="absolute top-2 right-2 z-10 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#F4F4F6]/80 hover:text-[#F4F4F6] hover:bg-white/[0.1] transition-colors"
+                  className="absolute top-1.5 right-1.5 z-10 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-[#18171C]/70 dark:text-[#F4F4F6]/80 hover:text-[#18171C] dark:hover:text-[#F4F4F6] hover:bg-[#18171C]/[0.06] dark:hover:bg-white/[0.1] transition-colors"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -120,10 +128,16 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                   className={`w-full min-h-[48px] px-3.5 py-2.5 rounded-xl flex items-center gap-3 text-sm font-medium transition-colors ${
                     activeSidebarTab === 'presidente'
                       ? 'bg-[#2756CA] text-white shadow-sm'
-                      : 'text-[#F4F4F6]/75 hover:text-[#F4F4F6] hover:bg-white/[0.07]'
+                      : 'text-[#18171C]/80 dark:text-[#F4F4F6]/75 hover:text-[#18171C] dark:hover:text-[#F4F4F6] hover:bg-[#18171C]/[0.06] dark:hover:bg-white/[0.07]'
                   }`}
                 >
-                  <Timer className="w-5 h-5 shrink-0 text-white" />
+                  <Timer
+                    className={`w-5 h-5 shrink-0 ${
+                      activeSidebarTab === 'presidente'
+                        ? 'text-white'
+                        : 'text-[#2756CA] dark:text-[#7AA2FF]'
+                    }`}
+                  />
                   <span>Presidente</span>
                 </button>
 
@@ -133,10 +147,16 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                   className={`w-full min-h-[48px] px-3.5 py-2.5 rounded-xl flex items-center gap-3 text-sm font-medium transition-colors ${
                     activeSidebarTab === 'coordenador_oradores'
                       ? 'bg-[#2756CA] text-white shadow-sm'
-                      : 'text-[#F4F4F6]/75 hover:text-[#F4F4F6] hover:bg-white/[0.07]'
+                      : 'text-[#18171C]/80 dark:text-[#F4F4F6]/75 hover:text-[#18171C] dark:hover:text-[#F4F4F6] hover:bg-[#18171C]/[0.06] dark:hover:bg-white/[0.07]'
                   }`}
                 >
-                  <Mic className="w-5 h-5 shrink-0 text-white" />
+                  <Mic
+                    className={`w-5 h-5 shrink-0 ${
+                      activeSidebarTab === 'coordenador_oradores'
+                        ? 'text-white'
+                        : 'text-[#2756CA] dark:text-[#7AA2FF]'
+                    }`}
+                  />
                   <span className="text-left leading-snug">
                     Coordenador de Oradores
                   </span>
@@ -148,10 +168,16 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                   className={`w-full min-h-[48px] px-3.5 py-2.5 rounded-xl flex items-center gap-3 text-sm font-medium transition-colors ${
                     activeSidebarTab === 'pastoreio'
                       ? 'bg-[#2756CA] text-white shadow-sm'
-                      : 'text-[#F4F4F6]/75 hover:text-[#F4F4F6] hover:bg-white/[0.07]'
+                      : 'text-[#18171C]/80 dark:text-[#F4F4F6]/75 hover:text-[#18171C] dark:hover:text-[#F4F4F6] hover:bg-[#18171C]/[0.06] dark:hover:bg-white/[0.07]'
                   }`}
                 >
-                  <HeartHandshake className="w-5 h-5 shrink-0 text-white" />
+                  <HeartHandshake
+                    className={`w-5 h-5 shrink-0 ${
+                      activeSidebarTab === 'pastoreio'
+                        ? 'text-white'
+                        : 'text-[#2756CA] dark:text-[#7AA2FF]'
+                    }`}
+                  />
                   <span className="text-left leading-snug">Pastoreio</span>
                   {hasPendingPastoreioToday && (
                     <span
@@ -162,7 +188,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                 </button>
               </nav>
 
-              <div className="p-4 border-t border-white/[0.08] space-y-2.5 shrink-0 bg-[#141318]">
+              <div className="p-4 border-t border-[#18171C]/10 dark:border-white/[0.08] space-y-2.5 shrink-0 bg-[#F4F4F6]/80 dark:bg-[#141318]">
                 {timer.phase !== 'idle' && timer.selectedMeeting && (
                   <button
                     type="button"
@@ -184,21 +210,23 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                         setShowIOSGuide(true);
                       }
                     }}
-                    className="w-full min-h-[48px] px-3.5 py-2 rounded-xl bg-[#2756CA]/20 hover:bg-[#2756CA]/30 border border-[#2756CA]/40 text-[#F4F4F6] text-xs font-semibold flex items-center justify-between gap-2 transition-colors"
+                    className="w-full min-h-[48px] px-3.5 py-2 rounded-xl bg-[#2756CA]/10 dark:bg-[#2756CA]/20 hover:bg-[#2756CA]/15 dark:hover:bg-[#2756CA]/30 border border-[#2756CA]/30 dark:border-[#2756CA]/40 text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold flex items-center justify-between gap-2 transition-colors"
                   >
                     <span className="flex items-center gap-2">
-                      <Download className="w-4 h-4 text-[#89A8FF]" />
+                      <Download className="w-4 h-4 text-[#0E588C] dark:text-[#89A8FF]" />
                       <span>Instalar Web App</span>
                     </span>
-                    <span className="text-[#89A8FF]">G.M</span>
+                    <span className="text-[#0E588C] dark:text-[#89A8FF]">G.M</span>
                   </button>
                 )}
 
-                <div className="flex items-center justify-between text-xs text-[#F4F4F6]/65 pt-0.5">
+                <div className="flex items-center justify-between text-xs text-[#18171C]/65 dark:text-[#F4F4F6]/65 pt-0.5">
                   <span>Tela ativa</span>
                   <span
                     className={`inline-flex items-center gap-1.5 font-medium ${
-                      wakeLockActive ? 'text-[#5EC498]' : 'text-[#F4F4F6]/50'
+                      wakeLockActive
+                        ? 'text-[#244437] dark:text-[#5EC498]'
+                        : 'text-[#18171C]/50 dark:text-[#F4F4F6]/50'
                     }`}
                   >
                     <Lock className="w-3.5 h-3.5" />
