@@ -39,6 +39,7 @@ import {
   parseLocalISODate,
   WeekBounds,
 } from '@/lib/week-utils';
+import { findBestCongregationMatch } from '@/lib/congregation-utils';
 import {
   createBlankMeetingParts,
   createDefaultMidweekParts,
@@ -3049,12 +3050,6 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     (targetYear?: number): number => {
       let addedCount = 0;
       const s99Overrides = loadStoredS99Overrides();
-      const normalize = (val: string) =>
-        val
-          .normalize('NFD')
-          .replace(/[\u0300-\u036f]/g, '')
-          .trim()
-          .toLowerCase();
 
       setState((prev) => {
         // Atualiza arrangementType em linhas já sincronizadas caso esteja ausente
@@ -3071,6 +3066,18 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
           return row;
         });
 
+        const coordRowsWithData = refreshedExistingRows.filter(
+          (r) =>
+            r.kind === 'talk' &&
+            Boolean(
+              r.coordinatorName?.trim() ||
+                r.coordinatorPhone?.trim() ||
+                r.coordinatorRating ||
+                r.coordinatorNotes?.trim() ||
+                r.coordinatorArrangementText?.trim()
+            )
+        );
+
         const additions: SpeakerSpreadsheetRow[] = [];
         for (const arr of prev.talkArrangements) {
           const parsedYear = Number(arr.dateISO.slice(0, 4));
@@ -3083,11 +3090,10 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
 
           if (alreadyPresent) continue;
 
-          // Tenta reaproveitar dados de coordenador já preenchidos para a mesma congregação
-          const knownCoordRow = refreshedExistingRows.find(
-            (r) =>
-              normalize(r.congregationCity) === normalize(arr.congregation) &&
-              (r.coordinatorName || r.coordinatorPhone)
+          // Tenta reaproveitar dados de coordenador já preenchidos para a mesma congregação ou cidade (mesmo abreviada)
+          const knownCoordRow = findBestCongregationMatch(
+            arr.congregation,
+            coordRowsWithData
           );
 
           const enriched = enrichArrangementWithS99(
@@ -3114,6 +3120,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
             coordinatorStatusColor:
               knownCoordRow?.coordinatorStatusColor ?? 'none',
             coordinatorRating: knownCoordRow?.coordinatorRating,
+            coordinatorNotes: knownCoordRow?.coordinatorNotes,
             linkedArrangementId: arr.id,
           });
         }

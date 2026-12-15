@@ -25,7 +25,19 @@ import {
   SpreadsheetRowKind,
   TalkArrangementType,
 } from '@/lib/types';
-import { parseLocalISODate } from '@/lib/week-utils';
+import {
+  getWeekBoundsMondayToSunday,
+  parseLocalISODate,
+  toLocalISODate,
+} from '@/lib/week-utils';
+import {
+  areSameCongregationFull,
+  doesCongregationMatchQuery,
+  findBestCongregationMatch,
+  isCongregationOrCityMatch,
+  normalizeCongregationText,
+  pickMoreCompleteCongregationName,
+} from '@/lib/congregation-utils';
 import {
   findS99OutlineNumberByTitle,
   findS99TitleByOutlineNumber,
@@ -174,6 +186,7 @@ export default function SpeakersSpreadsheetView() {
     deleteSpreadsheetRow,
     addSpreadsheetYear,
     syncSpreadsheetFromArrangements,
+    settings,
     nowMs,
   } = useMeeting();
 
@@ -346,26 +359,188 @@ export default function SpeakersSpreadsheetView() {
     coordRatingFilter,
   ]);
 
-  // Group filtered rows into Excel-like month blocks with repeating dark subheader dividers
+  const isDefaultFilterState =
+    !searchQuery.trim() &&
+    speakerRatingFilter === 'all' &&
+    coordRatingFilter === 'all';
+
+  // Sempre que uma semana for pulada entre datas da planilha, cria uma linha em branco
+  // com apenas a data da semana anterior para lembrar o usuário de preencher o orador.
+  const skippedDateRows = useMemo(() => {
+    if (!isDefaultFilterState) return [];
+
+    const scopeTimelineRows = yearRows.filter((row) => {
+      if (row.kind === 'event') return true;
+      const rowType = resolveRowType(row);
+      if (activeScopeFilter === 'incoming_or_local') {
+        return rowType !== 'outgoing';
+      }
+      return rowType === 'outgoing';
+    });
+
+    if (scopeTimelineRows.length < 2) return [];
+
+    let satCount = 0;
+    let sunCount = 0;
+    for (const row of scopeTimelineRows) {
+      if (row.kind !== 'talk') continue;
+      const dt = parseLocalISODate(row.dateISO);
+      if (!dt) continue;
+      if (dt.getDay() === 6) satCount++;
+      else if (dt.getDay() === 0) sunCount++;
+    }
+    const defaultWeekendOffsetFromMonday =
+      satCount > sunCount
+        ? 5
+        : sunCount > satCount
+          ? 6
+          : normalizeText(settings.weekendDay).includes('sab')
+            ? 5
+            : 6;
+
+    const weekMap = new Map<
+      string,
+      {
+        monday: Date;
+        mondayMs: number;
+        latestDate: Date;
+        hasWeekendTalk: boolean;
+      }
+    >();
+
+    for (const row of scopeTimelineRows) {
+      const dt = parseLocalISODate(row.dateISO);
+      if (!dt) continue;
+      const bounds = getWeekBoundsMondayToSunday(dt);
+      const isWeekendDay = dt.getDay() === 0 || dt.getDay() === 6;
+      const existing = weekMap.get(bounds.mondayISO);
+      if (!existing) {
+        weekMap.set(bounds.mondayISO, {
+          monday: bounds.monday,
+          mondayMs: bounds.monday.getTime(),
+          latestDate: dt,
+          hasWeekendTalk: row.kind === 'talk' && isWeekendDay,
+        });
+      } else if (row.kind === 'talk' && isWeekendDay) {
+        existing.latestDate = dt;
+        existing.hasWeekendTalk = true;
+      } else if (!existing.hasWeekendTalk && dt > existing.latestDate) {
+        existing.latestDate = dt;
+      }
+    }
+
+    const occupiedWeeks = Array.from(weekMap.values()).sort(
+      (a, b) => a.mondayMs - b.mondayMs
+    );
+    if (occupiedWeeks.length < 2) return [];
+
+    const placeholders: {
+      id: string;
+      dateISO: string;
+      year: number;
+    }[] = [];
+
+    for (let i = 0; i < occupiedWeeks.length - 1; i++) {
+      const prevW = occupiedWeeks[i];
+      const nextW = occupiedWeeks[i + 1];
+      const weekDiff = Math.round(
+        (nextW.mondayMs - prevW.mondayMs) / (7 * 86400000)
+      );
+      if (weekDiff <= 1) continue;
+
+      const nextDay = nextW.latestDate.getDay();
+      const offsetFromMonday =
+        nextDay === 6 ? 5 : nextDay === 0 ? 6 : defaultWeekendOffsetFromMonday;
+
+      for (let step = 1; step < weekDiff; step++) {
+        const skippedMidday = new Date(
+          prevW.monday.getFullYear(),
+          prevW.monday.getMonth(),
+          prevW.monday.getDate() + step * 7,
+          12,
+          0,
+          0,
+          0
+        );
+        const skippedBounds = getWeekBoundsMondayToSunday(skippedMidday);
+        if (weekMap.has(skippedBounds.mondayISO)) continue;
+
+        const skippedDate = new Date(
+          skippedBounds.monday.getFullYear(),
+          skippedBounds.monday.getMonth(),
+          skippedBounds.monday.getDate() + offsetFromMonday,
+          12,
+          0,
+          0,
+          0
+        );
+        if (skippedDate.getFullYear() !== activeYear) continue;
+
+        const skippedISO = toLocalISODate(skippedDate);
+        placeholders.push({
+          id: `skipped-${activeYear}-${activeScopeFilter}-${skippedISO}`,
+          dateISO: skippedISO,
+          year: activeYear,
+        });
+      }
+    }
+
+    return placeholders;
+  }, [
+    isDefaultFilterState,
+    yearRows,
+    resolveRowType,
+    activeScopeFilter,
+    settings.weekendDay,
+    activeYear,
+  ]);
+
+  // Group filtered rows + skipped-date reminder rows into Excel-like month blocks
   const groupedBlocks = useMemo(() => {
+    type BlockEntry =
+      | { kindType: 'real'; dateISO: string; row: SpeakerSpreadsheetRow }
+      | {
+          kindType: 'skipped';
+          dateISO: string;
+          placeholder: { id: string; dateISO: string; year: number };
+        };
+
+    const combined: BlockEntry[] = [
+      ...filteredRows.map((row) => ({
+        kindType: 'real' as const,
+        dateISO: row.dateISO,
+        row,
+      })),
+      ...skippedDateRows.map((placeholder) => ({
+        kindType: 'skipped' as const,
+        dateISO: placeholder.dateISO,
+        placeholder,
+      })),
+    ].sort((a, b) => {
+      const cmp = a.dateISO.localeCompare(b.dateISO);
+      if (cmp !== 0) return cmp;
+      if (a.kindType === b.kindType) return 0;
+      return a.kindType === 'real' ? -1 : 1;
+    });
+
     const blocks: {
       monthIdx: number;
       monthLabel: string;
-      rows: SpeakerSpreadsheetRow[];
+      entries: BlockEntry[];
     }[] = [];
 
-    for (const row of filteredRows) {
-      const mIdx = getMonthIndexFromISO(row.dateISO);
+    for (const entry of combined) {
+      const mIdx = getMonthIndexFromISO(entry.dateISO);
       const label = mIdx >= 0 ? MONTH_FULL_PT[mIdx] : 'Sem Mês';
       const last = blocks[blocks.length - 1];
       if (last && last.monthIdx === mIdx) {
-        last.rows.push(row);
+        last.entries.push(entry);
       } else {
-        blocks.push({ monthIdx: mIdx, monthLabel: label, rows: [row] });
+        blocks.push({ monthIdx: mIdx, monthLabel: label, entries: [entry] });
       }
     }
     return blocks;
-  }, [filteredRows]);
+  }, [filteredRows, skippedDateRows]);
 
   const pendingSyncCount = useMemo(() => {
     const matchedArrs: typeof talkArrangements = [];
@@ -394,25 +569,23 @@ export default function SpeakersSpreadsheetView() {
     return matchedArrs.length;
   }, [talkArrangements, speakerSpreadsheetRows, activeYear]);
 
-  // Coordinator summary across all rows (directory + evaluations)
+  // Coordinator summary across all rows (directory + evaluations),
+  // agrupando variações abreviadas e nomes completos da mesma congregação/cidade
   const coordinatorDirectory = useMemo(() => {
-    const map = new Map<
-      string,
-      {
-        key: string;
-        rowIds: string[];
-        congregation: string;
-        rawCongregation: string;
-        coordinatorName: string;
-        rawCoordinatorName: string;
-        phone: string;
-        arrangementText: string;
-        latestRating?: SpeakerPerformanceRating;
-        notesCount: number;
-        talksCount: number;
-        latestNotes: string;
-      }
-    >();
+    const list: {
+      key: string;
+      rowIds: string[];
+      congregation: string;
+      rawCongregation: string;
+      coordinatorName: string;
+      rawCoordinatorName: string;
+      phone: string;
+      arrangementText: string;
+      latestRating?: SpeakerPerformanceRating;
+      notesCount: number;
+      talksCount: number;
+      latestNotes: string;
+    }[] = [];
 
     for (const row of speakerSpreadsheetRows) {
       if (row.kind !== 'talk') continue;
@@ -426,11 +599,22 @@ export default function SpeakersSpreadsheetView() {
       );
       if (!hasCoordData) continue;
 
-      const key = `${normalizeText(cong)}::${normalizeText(coord)}`;
-      const existing = map.get(key);
+      const normCoord = normalizeCongregationText(coord);
+      const existing = list.find((item) => {
+        const itemCoord = normalizeCongregationText(item.rawCoordinatorName);
+        if (normCoord && itemCoord) {
+          if (normCoord !== itemCoord) return false;
+          return isCongregationOrCityMatch(item.rawCongregation, cong);
+        }
+        if (!normCoord && !itemCoord) {
+          return areSameCongregationFull(item.rawCongregation, cong);
+        }
+        return false;
+      });
+
       if (!existing) {
-        map.set(key, {
-          key,
+        list.push({
+          key: `${normalizeText(cong)}::${normalizeText(coord)}`,
           rowIds: [row.id],
           congregation: cong || 'Congregação não informada',
           rawCongregation: cong,
@@ -446,6 +630,13 @@ export default function SpeakersSpreadsheetView() {
       } else {
         existing.rowIds.push(row.id);
         existing.talksCount += 1;
+        if (cong) {
+          existing.rawCongregation = pickMoreCompleteCongregationName(
+            existing.rawCongregation,
+            cong
+          );
+          existing.congregation = existing.rawCongregation;
+        }
         if (phone) {
           existing.phone = phone;
         }
@@ -462,7 +653,7 @@ export default function SpeakersSpreadsheetView() {
       }
     }
 
-    return Array.from(map.values()).sort((a, b) => {
+    return list.sort((a, b) => {
       const congCmp = a.congregation.localeCompare(b.congregation, 'pt-BR');
       if (congCmp !== 0) return congCmp;
       return a.coordinatorName.localeCompare(b.coordinatorName, 'pt-BR');
@@ -493,91 +684,99 @@ export default function SpeakersSpreadsheetView() {
     };
   }, [yearRows, activeScopeFilter, resolveRowType]);
 
-  // Congregações já cadastradas (unindo Planilha e Arranjo de Discursos)
+  // Apenas congregações que possuem coordenador/informações cadastradas
+  // (exclui congregações puxadas de PDF sem dados de coordenador e agrupa abreviações/nomes completos)
   const registeredCongregations = useMemo(() => {
-    const map = new Map<
-      string,
-      {
-        congregationCity: string;
-        coordinatorName: string;
-        coordinatorPhone: string;
-        coordinatorRating?: SpeakerPerformanceRating;
-        coordinatorNotes: string;
-        talksCount: number;
-      }
-    >();
+    const list: {
+      congregationCity: string;
+      coordinatorName: string;
+      coordinatorPhone: string;
+      coordinatorRating?: SpeakerPerformanceRating;
+      coordinatorNotes: string;
+      talksCount: number;
+    }[] = [];
 
     for (const row of speakerSpreadsheetRows) {
       if (row.kind !== 'talk') continue;
       const name = row.congregationCity.trim();
       if (!name) continue;
-      const key = normalizeText(name);
-      const existing = map.get(key);
+
+      const coordName = row.coordinatorName?.trim() || '';
+      const coordPhone = row.coordinatorPhone?.trim() || '';
+      const coordNotes = row.coordinatorNotes?.trim() || '';
+      const coordArrText = row.coordinatorArrangementText?.trim() || '';
+      const hasCoordinatorInfo = Boolean(
+        coordName || coordPhone || row.coordinatorRating || coordNotes || coordArrText
+      );
+      if (!hasCoordinatorInfo) continue;
+
+      const normCoord = normalizeCongregationText(coordName);
+      const existing = list.find((item) => {
+        if (areSameCongregationFull(item.congregationCity, name)) {
+          const itemCoord = normalizeCongregationText(item.coordinatorName);
+          return !normCoord || !itemCoord || normCoord === itemCoord;
+        }
+        if (
+          normCoord &&
+          normalizeCongregationText(item.coordinatorName) === normCoord &&
+          isCongregationOrCityMatch(item.congregationCity, name)
+        ) {
+          return true;
+        }
+        return false;
+      });
+
       if (!existing) {
-        map.set(key, {
+        list.push({
           congregationCity: name,
-          coordinatorName: row.coordinatorName?.trim() || '',
-          coordinatorPhone: row.coordinatorPhone?.trim() || '',
+          coordinatorName: coordName,
+          coordinatorPhone: coordPhone,
           coordinatorRating: row.coordinatorRating,
-          coordinatorNotes: row.coordinatorNotes?.trim() || '',
+          coordinatorNotes: coordNotes,
           talksCount: 1,
         });
       } else {
         existing.talksCount += 1;
-        if (!existing.coordinatorName && row.coordinatorName?.trim()) {
-          existing.coordinatorName = row.coordinatorName.trim();
+        existing.congregationCity = pickMoreCompleteCongregationName(
+          existing.congregationCity,
+          name
+        );
+        if (!existing.coordinatorName && coordName) {
+          existing.coordinatorName = coordName;
         }
-        if (!existing.coordinatorPhone && row.coordinatorPhone?.trim()) {
-          existing.coordinatorPhone = row.coordinatorPhone.trim();
+        if (!existing.coordinatorPhone && coordPhone) {
+          existing.coordinatorPhone = coordPhone;
         }
         if (row.coordinatorRating) {
           existing.coordinatorRating = row.coordinatorRating;
         }
-        if (row.coordinatorNotes?.trim()) {
-          existing.coordinatorNotes = row.coordinatorNotes.trim();
+        if (coordNotes) {
+          existing.coordinatorNotes = coordNotes;
         }
       }
     }
 
-    for (const arr of talkArrangements) {
-      const name = arr.congregation.trim();
-      if (!name) continue;
-      const key = normalizeText(name);
-      const existing = map.get(key);
-      if (!existing) {
-        map.set(key, {
-          congregationCity: name,
-          coordinatorName: '',
-          coordinatorPhone: '',
-          coordinatorRating: undefined,
-          coordinatorNotes: '',
-          talksCount: 1,
-        });
-      }
-    }
-
-    return Array.from(map.values()).sort((a, b) =>
+    return list.sort((a, b) =>
       a.congregationCity.localeCompare(b.congregationCity, 'pt-BR')
     );
-  }, [speakerSpreadsheetRows, talkArrangements]);
+  }, [speakerSpreadsheetRows]);
 
   const matchingCongregations = useMemo(() => {
-    const q = normalizeText(formCongregationCity);
-    if (!q) return registeredCongregations;
-    return registeredCongregations.filter(
-      (c) =>
-        normalizeText(c.congregationCity).includes(q) ||
-        normalizeText(c.coordinatorName).includes(q)
+    if (!formCongregationCity.trim()) return registeredCongregations;
+    return registeredCongregations.filter((c) =>
+      doesCongregationMatchQuery(
+        c.congregationCity,
+        c.coordinatorName,
+        formCongregationCity
+      )
     );
   }, [registeredCongregations, formCongregationCity]);
 
   const matchedExactCongregation = useMemo(() => {
-    const q = normalizeText(formCongregationCity);
-    if (!q) return null;
-    return (
-      registeredCongregations.find(
-        (c) => normalizeText(c.congregationCity) === q
-      ) ?? null
+    if (!formCongregationCity.trim()) return null;
+    return findBestCongregationMatch(
+      formCongregationCity,
+      registeredCongregations
     );
   }, [registeredCongregations, formCongregationCity]);
 
@@ -589,16 +788,18 @@ export default function SpeakersSpreadsheetView() {
     return `${y}-${m}-${d}`;
   };
 
-  const openNewRowModal = (kind: SpreadsheetRowKind = 'talk') => {
-    const todayISO = getTodayISO();
-    const todayYear = Number(todayISO.slice(0, 4)) || activeYear;
+  const openNewRowModalForDate = (
+    dateISO: string,
+    kind: SpreadsheetRowKind = 'talk'
+  ) => {
+    const targetYear = Number(dateISO.slice(0, 4)) || activeYear;
     setEditingRowId(null);
     setFormKind(kind);
     setFormArrangementType(
       activeScopeFilter === 'outgoing' ? 'outgoing' : 'incoming'
     );
-    setFormYear(todayYear);
-    setFormDateISO(todayISO);
+    setFormYear(targetYear);
+    setFormDateISO(dateISO);
     setFormDateDisplay('');
     setFormCongregationCity('');
     setFormSpeakerName('');
@@ -615,6 +816,10 @@ export default function SpeakersSpreadsheetView() {
     setFormError(null);
     setCongDropdownOpen(false);
     setModalOpen(true);
+  };
+
+  const openNewRowModal = (kind: SpreadsheetRowKind = 'talk') => {
+    openNewRowModalForDate(getTodayISO(), kind);
   };
 
   const openEditRowModal = (row: SpeakerSpreadsheetRow) => {
@@ -667,28 +872,25 @@ export default function SpeakersSpreadsheetView() {
   const handleCongregationInputChange = (val: string) => {
     setFormCongregationCity(val);
     setCongDropdownOpen(true);
-    const target = normalizeText(val);
-    if (!target) return;
-    const exact = registeredCongregations.find(
-      (c) => normalizeText(c.congregationCity) === target
-    );
-    if (exact) {
-      if (exact.coordinatorName) setFormCoordName(exact.coordinatorName);
-      if (exact.coordinatorPhone) {
-        setFormCoordPhone(formatBrazilianPhoneDisplay(exact.coordinatorPhone));
+    if (!val.trim()) return;
+    const matched = findBestCongregationMatch(val, registeredCongregations);
+    if (matched) {
+      if (matched.coordinatorName) setFormCoordName(matched.coordinatorName);
+      if (matched.coordinatorPhone) {
+        setFormCoordPhone(formatBrazilianPhoneDisplay(matched.coordinatorPhone));
       }
-      if (exact.coordinatorRating) setFormCoordRating(exact.coordinatorRating);
-      if (exact.coordinatorNotes && !formCoordNotes.trim()) {
-        setFormCoordNotes(exact.coordinatorNotes);
+      if (matched.coordinatorRating) setFormCoordRating(matched.coordinatorRating);
+      if (matched.coordinatorNotes && !formCoordNotes.trim()) {
+        setFormCoordNotes(matched.coordinatorNotes);
       }
     }
   };
 
   const handleCongregationBlur = () => {
-    const target = normalizeText(formCongregationCity);
-    if (!target) return;
-    const known = registeredCongregations.find(
-      (c) => normalizeText(c.congregationCity) === target
+    if (!formCongregationCity.trim()) return;
+    const known = findBestCongregationMatch(
+      formCongregationCity,
+      registeredCongregations
     );
     if (!known) return;
     if (!formCoordName.trim() && known.coordinatorName) {
@@ -1519,7 +1721,48 @@ export default function SpeakersSpreadsheetView() {
                         </th>
                       </tr>
 
-                      {block.rows.map((row) => {
+                      {block.entries.map((entry) => {
+                        if (entry.kindType === 'skipped') {
+                          const { placeholder } = entry;
+                          const shortDate = formatExcelShortDate(
+                            placeholder.dateISO
+                          );
+                          return (
+                            <tr
+                              key={placeholder.id}
+                              onClick={() =>
+                                openNewRowModalForDate(placeholder.dateISO)
+                              }
+                              title={`Semana sem orador preenchido (${shortDate}) — clique para preencher`}
+                              className="bg-white dark:bg-[#18171C] hover:bg-[#F4F6FB] dark:hover:bg-[#1E1D24] border-b border-[#18171C]/15 dark:border-white/12 transition-colors cursor-pointer align-middle"
+                            >
+                              <td className="px-2 py-2 text-center font-medium tabular-nums text-[#18171C] dark:text-[#F4F4F6] border-r border-[#18171C]/15 dark:border-white/12 whitespace-nowrap">
+                                {shortDate}
+                              </td>
+                              <td className="px-2.5 py-2 border-r border-[#18171C]/15 dark:border-white/12" />
+                              <td className="px-2.5 py-2 border-r border-[#18171C]/15 dark:border-white/12" />
+                              <td className="px-3 py-2 border-r border-[#18171C]/15 dark:border-white/12" />
+                              <td className="px-1.5 py-2 border-r border-[#18171C]/15 dark:border-white/12" />
+                              <td className="px-2 py-2 border-r border-[#18171C]/15 dark:border-white/12" />
+                              <td className="px-1.5 py-1.5 text-center">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    openNewRowModalForDate(placeholder.dateISO);
+                                  }}
+                                  aria-label={`Preencher orador para ${shortDate}`}
+                                  title={`Preencher orador para ${shortDate}`}
+                                  className="p-1.5 rounded-md hover:bg-[#2756CA]/12 text-[#2756CA]/75 hover:text-[#2756CA] dark:text-[#7AA2FF]/75 dark:hover:text-[#7AA2FF] transition-colors"
+                                >
+                                  <Plus className="w-3.5 h-3.5" />
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        }
+
+                        const { row } = entry;
                         if (row.kind === 'event') {
                           return (
                             <tr
@@ -2055,10 +2298,26 @@ export default function SpeakersSpreadsheetView() {
                     )}
 
                   {formKind === 'talk' && matchedExactCongregation && (
-                    <div className="rounded-xl px-3 py-2 bg-[#2756CA]/8 dark:bg-[#2756CA]/18 border border-[#2756CA]/20 text-[11px] text-[#18171C] dark:text-[#F4F4F6] space-y-0.5">
-                      <div className="font-semibold text-[#2756CA] dark:text-[#89A8FF]">
-                        Congregação já cadastrada ({matchedExactCongregation.talksCount}{' '}
-                        {matchedExactCongregation.talksCount === 1 ? 'registro' : 'registros'})
+                    <div className="rounded-xl px-3 py-2 bg-[#2756CA]/8 dark:bg-[#2756CA]/18 border border-[#2756CA]/20 text-[11px] text-[#18171C] dark:text-[#F4F4F6] space-y-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="font-semibold text-[#2756CA] dark:text-[#89A8FF]">
+                          Coordenador já cadastrado ·{' '}
+                          {matchedExactCongregation.congregationCity} (
+                          {matchedExactCongregation.talksCount}{' '}
+                          {matchedExactCongregation.talksCount === 1
+                            ? 'registro'
+                            : 'registros'}
+                          )
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            applyCongregationData(matchedExactCongregation)
+                          }
+                          className="text-[11px] font-semibold text-[#2756CA] dark:text-[#89A8FF] hover:underline"
+                        >
+                          Aplicar dados
+                        </button>
                       </div>
                       <div className="text-[#18171C]/80 dark:text-[#F4F4F6]/80">
                         Coordenador:{' '}
