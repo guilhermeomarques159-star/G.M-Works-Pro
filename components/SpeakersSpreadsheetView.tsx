@@ -77,33 +77,6 @@ const RATING_LABEL: Record<SpeakerPerformanceRating, string> = {
   ruim: 'Ruim',
 };
 
-const COORDINATOR_COLORS: {
-  value: CoordinatorStatusColor;
-  label: string;
-  swatchClass: string;
-}[] = [
-  {
-    value: 'none',
-    label: 'Padrão',
-    swatchClass: 'bg-white dark:bg-[#18171C] border border-[#18171C]/20 dark:border-white/25',
-  },
-  {
-    value: 'green',
-    label: 'Verde (Confirmado)',
-    swatchClass: 'bg-[#00B050]',
-  },
-  {
-    value: 'yellow',
-    label: 'Amarelo (Atenção / Substituição)',
-    swatchClass: 'bg-[#FFF200]',
-  },
-  {
-    value: 'red',
-    label: 'Vermelho (Pendência)',
-    swatchClass: 'bg-[#FF2D2D]',
-  },
-];
-
 function formatExcelShortDate(dateISO: string, customDisplay?: string): string {
   if (customDisplay?.trim()) return customDisplay.trim();
   const dt = parseLocalISODate(dateISO);
@@ -125,16 +98,31 @@ function getThemeCellText(outlineNumber: string, themeTitle: string): string {
   return title || '—';
 }
 
-function getCoordinatorCellClass(color?: CoordinatorStatusColor): string {
-  switch (color) {
-    case 'green':
+function getCoordinatorCellClass(rating?: SpeakerPerformanceRating): string {
+  switch (rating) {
+    case 'acima_media':
+    case 'bom':
       return 'bg-[#00B050] text-[#081C10] dark:bg-[#157F43] dark:text-white';
-    case 'yellow':
+    case 'medio':
       return 'bg-[#FFF200] text-[#18171C] dark:bg-[#D4A710] dark:text-[#111015]';
-    case 'red':
-      return 'bg-[#FF2D2D] text-[#18171C] dark:bg-[#B91C1C] dark:text-white';
+    case 'ruim':
+      return 'bg-[#FF2D2D] text-white dark:bg-[#B91C1C] dark:text-white';
     default:
       return 'bg-transparent text-[#18171C] dark:text-[#F4F4F6]';
+  }
+}
+
+function getRatingColorBadgeClass(rating?: SpeakerPerformanceRating | ''): string {
+  switch (rating) {
+    case 'acima_media':
+    case 'bom':
+      return 'bg-[#00B050] text-[#081C10] dark:bg-[#157F43] dark:text-white';
+    case 'medio':
+      return 'bg-[#FFF200] text-[#18171C] dark:bg-[#D4A710] dark:text-[#111015]';
+    case 'ruim':
+      return 'bg-[#FF2D2D] text-white dark:bg-[#B91C1C] dark:text-white';
+    default:
+      return 'bg-[#E5E7EB] text-[#18171C]/75 dark:bg-white/10 dark:text-[#F4F4F6]/75';
   }
 }
 
@@ -240,14 +228,13 @@ export default function SpeakersSpreadsheetView() {
   const [formCoordName, setFormCoordName] = useState('');
   const [formCoordPhone, setFormCoordPhone] = useState('');
   const [formCoordArrangementText, setFormCoordArrangementText] = useState('');
-  const [formCoordColor, setFormCoordColor] =
-    useState<CoordinatorStatusColor>('none');
   const [formCoordRating, setFormCoordRating] = useState<
     SpeakerPerformanceRating | ''
   >('');
   const [formCoordNotes, setFormCoordNotes] = useState('');
   const [formHighlightRow, setFormHighlightRow] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [congDropdownOpen, setCongDropdownOpen] = useState(false);
 
   const arrangementById = useMemo(
     () => new Map(talkArrangements.map((a) => [a.id, a])),
@@ -466,14 +453,112 @@ export default function SpeakersSpreadsheetView() {
     };
   }, [yearRows, activeScopeFilter, resolveRowType]);
 
+  // Congregações já cadastradas (unindo Planilha e Arranjo de Discursos)
+  const registeredCongregations = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        congregationCity: string;
+        coordinatorName: string;
+        coordinatorPhone: string;
+        coordinatorRating?: SpeakerPerformanceRating;
+        coordinatorNotes: string;
+        talksCount: number;
+      }
+    >();
+
+    for (const row of speakerSpreadsheetRows) {
+      if (row.kind !== 'talk') continue;
+      const name = row.congregationCity.trim();
+      if (!name) continue;
+      const key = normalizeText(name);
+      const existing = map.get(key);
+      if (!existing) {
+        map.set(key, {
+          congregationCity: name,
+          coordinatorName: row.coordinatorName?.trim() || '',
+          coordinatorPhone: row.coordinatorPhone?.trim() || '',
+          coordinatorRating: row.coordinatorRating,
+          coordinatorNotes: row.coordinatorNotes?.trim() || '',
+          talksCount: 1,
+        });
+      } else {
+        existing.talksCount += 1;
+        if (!existing.coordinatorName && row.coordinatorName?.trim()) {
+          existing.coordinatorName = row.coordinatorName.trim();
+        }
+        if (!existing.coordinatorPhone && row.coordinatorPhone?.trim()) {
+          existing.coordinatorPhone = row.coordinatorPhone.trim();
+        }
+        if (row.coordinatorRating) {
+          existing.coordinatorRating = row.coordinatorRating;
+        }
+        if (row.coordinatorNotes?.trim()) {
+          existing.coordinatorNotes = row.coordinatorNotes.trim();
+        }
+      }
+    }
+
+    for (const arr of talkArrangements) {
+      const name = arr.congregation.trim();
+      if (!name) continue;
+      const key = normalizeText(name);
+      const existing = map.get(key);
+      if (!existing) {
+        map.set(key, {
+          congregationCity: name,
+          coordinatorName: '',
+          coordinatorPhone: '',
+          coordinatorRating: undefined,
+          coordinatorNotes: '',
+          talksCount: 1,
+        });
+      }
+    }
+
+    return Array.from(map.values()).sort((a, b) =>
+      a.congregationCity.localeCompare(b.congregationCity, 'pt-BR')
+    );
+  }, [speakerSpreadsheetRows, talkArrangements]);
+
+  const matchingCongregations = useMemo(() => {
+    const q = normalizeText(formCongregationCity);
+    if (!q) return registeredCongregations;
+    return registeredCongregations.filter(
+      (c) =>
+        normalizeText(c.congregationCity).includes(q) ||
+        normalizeText(c.coordinatorName).includes(q)
+    );
+  }, [registeredCongregations, formCongregationCity]);
+
+  const matchedExactCongregation = useMemo(() => {
+    const q = normalizeText(formCongregationCity);
+    if (!q) return null;
+    return (
+      registeredCongregations.find(
+        (c) => normalizeText(c.congregationCity) === q
+      ) ?? null
+    );
+  }, [registeredCongregations, formCongregationCity]);
+
+  const getTodayISO = () => {
+    const refDate = nowMs > 0 ? new Date(nowMs) : new Date();
+    const y = refDate.getFullYear();
+    const m = String(refDate.getMonth() + 1).padStart(2, '0');
+    const d = String(refDate.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  };
+
   const openNewRowModal = (kind: SpreadsheetRowKind = 'talk') => {
+    const todayISO = getTodayISO();
+    const todayYear = Number(todayISO.slice(0, 4)) || activeYear;
     setEditingRowId(null);
     setFormKind(kind);
     setFormArrangementType(
       activeScopeFilter === 'outgoing' ? 'outgoing' : 'incoming'
     );
-    setFormYear(activeYear);
-    setFormDateISO(`${activeYear}-08-02`);
+    setFormYear(todayYear);
+    setFormDateISO(todayISO);
     setFormDateDisplay('');
     setFormCongregationCity('');
     setFormSpeakerName('');
@@ -484,11 +569,11 @@ export default function SpeakersSpreadsheetView() {
     setFormCoordName('');
     setFormCoordPhone('');
     setFormCoordArrangementText('');
-    setFormCoordColor('none');
     setFormCoordRating('');
     setFormCoordNotes('');
     setFormHighlightRow(false);
     setFormError(null);
+    setCongDropdownOpen(false);
     setModalOpen(true);
   };
 
@@ -508,22 +593,60 @@ export default function SpeakersSpreadsheetView() {
     setFormCoordName(row.coordinatorName ?? '');
     setFormCoordPhone(row.coordinatorPhone ?? '');
     setFormCoordArrangementText(row.coordinatorArrangementText ?? '');
-    setFormCoordColor(row.coordinatorStatusColor ?? 'none');
     setFormCoordRating(row.coordinatorRating ?? '');
     setFormCoordNotes(row.coordinatorNotes ?? '');
     setFormHighlightRow(Boolean(row.highlightRow));
     setFormError(null);
+    setCongDropdownOpen(false);
     setModalOpen(true);
+  };
+
+  const applyCongregationData = (item: {
+    congregationCity: string;
+    coordinatorName: string;
+    coordinatorPhone: string;
+    coordinatorRating?: SpeakerPerformanceRating;
+    coordinatorNotes: string;
+  }) => {
+    setFormCongregationCity(item.congregationCity);
+    if (item.coordinatorName) {
+      setFormCoordName(item.coordinatorName);
+    }
+    if (item.coordinatorPhone) {
+      setFormCoordPhone(item.coordinatorPhone);
+    }
+    if (item.coordinatorRating) {
+      setFormCoordRating(item.coordinatorRating);
+    }
+    if (item.coordinatorNotes && !formCoordNotes.trim()) {
+      setFormCoordNotes(item.coordinatorNotes);
+    }
+    setCongDropdownOpen(false);
+  };
+
+  const handleCongregationInputChange = (val: string) => {
+    setFormCongregationCity(val);
+    setCongDropdownOpen(true);
+    const target = normalizeText(val);
+    if (!target) return;
+    const exact = registeredCongregations.find(
+      (c) => normalizeText(c.congregationCity) === target
+    );
+    if (exact) {
+      if (exact.coordinatorName) setFormCoordName(exact.coordinatorName);
+      if (exact.coordinatorPhone) setFormCoordPhone(exact.coordinatorPhone);
+      if (exact.coordinatorRating) setFormCoordRating(exact.coordinatorRating);
+      if (exact.coordinatorNotes && !formCoordNotes.trim()) {
+        setFormCoordNotes(exact.coordinatorNotes);
+      }
+    }
   };
 
   const handleCongregationBlur = () => {
     const target = normalizeText(formCongregationCity);
     if (!target) return;
-    const known = speakerSpreadsheetRows.find(
-      (r) =>
-        r.kind === 'talk' &&
-        normalizeText(r.congregationCity) === target &&
-        (r.coordinatorName || r.coordinatorPhone)
+    const known = registeredCongregations.find(
+      (c) => normalizeText(c.congregationCity) === target
     );
     if (!known) return;
     if (!formCoordName.trim() && known.coordinatorName) {
@@ -534,6 +657,9 @@ export default function SpeakersSpreadsheetView() {
     }
     if (!formCoordRating && known.coordinatorRating) {
       setFormCoordRating(known.coordinatorRating);
+    }
+    if (!formCoordNotes.trim() && known.coordinatorNotes) {
+      setFormCoordNotes(known.coordinatorNotes);
     }
   };
 
@@ -578,6 +704,15 @@ export default function SpeakersSpreadsheetView() {
 
     const derivedYear = Number(formDateISO.slice(0, 4)) || formYear;
 
+    const derivedColorFromRating: CoordinatorStatusColor =
+      formKind !== 'talk' || !formCoordRating
+        ? 'none'
+        : formCoordRating === 'ruim'
+          ? 'red'
+          : formCoordRating === 'medio'
+            ? 'yellow'
+            : 'green';
+
     const payload: Omit<SpeakerSpreadsheetRow, 'id'> = {
       year: derivedYear,
       kind: formKind,
@@ -601,7 +736,7 @@ export default function SpeakersSpreadsheetView() {
         formKind === 'talk'
           ? formCoordArrangementText.trim() || undefined
           : undefined,
-      coordinatorStatusColor: formKind === 'talk' ? formCoordColor : 'none',
+      coordinatorStatusColor: derivedColorFromRating,
       coordinatorRating:
         formKind === 'talk' && formCoordRating ? formCoordRating : undefined,
       coordinatorNotes:
@@ -1039,19 +1174,19 @@ export default function SpeakersSpreadsheetView() {
                           return (
                             <tr
                               key={row.id}
-                              className="bg-white dark:bg-[#18171C] hover:bg-[#F4F4F6] dark:hover:bg-[#222129] border-b border-[#18171C]/15 dark:border-white/12 transition-colors"
+                              className="bg-[#EAF1FF] hover:bg-[#DCE7FE] dark:bg-[#2756CA]/18 dark:hover:bg-[#2756CA]/26 border-b border-[#2756CA]/20 dark:border-[#6DA2F5]/25 transition-colors"
                             >
-                              <td className="px-2 py-2 text-center font-bold tabular-nums text-[#18171C] dark:text-[#F4F4F6] border-r border-[#18171C]/15 dark:border-white/12 whitespace-nowrap">
+                              <td className="px-2 py-2 text-center font-bold tabular-nums text-[#1E3F96] dark:text-[#A9C4FF] border-r border-[#2756CA]/15 dark:border-[#6DA2F5]/20 whitespace-nowrap">
                                 {formatExcelShortDate(row.dateISO, row.dateDisplay)}
                               </td>
                               <td
                                 colSpan={5}
                                 onClick={() => openEditRowModal(row)}
-                                className="px-3 py-2 text-center font-bold text-[#18171C] dark:text-[#F4F4F6] border-r border-[#18171C]/15 dark:border-white/12 cursor-pointer"
+                                className="px-3 py-2 text-center font-bold text-[#1E3F96] dark:text-[#D5E3FF] border-r border-[#2756CA]/15 dark:border-[#6DA2F5]/20 cursor-pointer"
                               >
                                 <span>{row.congregationCity}</span>
                                 {row.talkNotes && (
-                                  <span className="ml-2 font-normal text-[11px] text-[#18171C]/65 dark:text-[#F4F4F6]/65">
+                                  <span className="ml-2 font-normal text-[11px] text-[#1E3F96]/75 dark:text-[#D5E3FF]/75">
                                     · {row.talkNotes}
                                   </span>
                                 )}
@@ -1062,7 +1197,7 @@ export default function SpeakersSpreadsheetView() {
                                     type="button"
                                     onClick={() => openEditRowModal(row)}
                                     aria-label={`Editar ${row.congregationCity}`}
-                                    className="p-1.5 rounded-md hover:bg-[#2756CA]/10 text-[#2756CA] dark:text-[#7AA2FF]"
+                                    className="p-1.5 rounded-md hover:bg-[#2756CA]/15 text-[#2756CA] dark:text-[#89A8FF]"
                                   >
                                     <Pencil className="w-3.5 h-3.5" />
                                   </button>
@@ -1081,15 +1216,13 @@ export default function SpeakersSpreadsheetView() {
                         }
 
                         const rowBgClass = row.highlightRow
-                          ? 'bg-[#C6E0B4]/75 dark:bg-[#244437]/45 hover:bg-[#B8D9A2]/80 dark:hover:bg-[#244437]/60'
+                          ? 'bg-[#E6F4EA] hover:bg-[#D8EED1] dark:bg-[#1F3A2E]/50 dark:hover:bg-[#1F3A2E]/65'
                           : 'bg-white dark:bg-[#18171C] hover:bg-[#F8F9FB] dark:hover:bg-[#1E1D24]';
 
                         const coordColorClass = getCoordinatorCellClass(
-                          row.coordinatorStatusColor
+                          row.coordinatorRating
                         );
-                        const hasColoredCoordBg =
-                          row.coordinatorStatusColor &&
-                          row.coordinatorStatusColor !== 'none';
+                        const hasColoredCoordBg = Boolean(row.coordinatorRating);
 
                         return (
                           <tr
@@ -1119,8 +1252,16 @@ export default function SpeakersSpreadsheetView() {
                               onClick={() => openEditRowModal(row)}
                               className="px-3 py-2 text-left text-[#18171C] dark:text-[#F4F4F6] border-r border-[#18171C]/15 dark:border-white/12 cursor-pointer"
                             >
-                              <div>
-                                {getThemeCellText(row.outlineNumber, row.themeTitle)}
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {row.highlightRow && (
+                                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#244437]/12 dark:bg-[#5EC498]/20 text-[#1E4631] dark:text-[#86E0B7] text-[10px] font-bold uppercase tracking-wide shrink-0">
+                                    <Sparkles className="w-2.5 h-2.5" />
+                                    <span>Especial</span>
+                                  </span>
+                                )}
+                                <span>
+                                  {getThemeCellText(row.outlineNumber, row.themeTitle)}
+                                </span>
                               </div>
                               {row.talkNotes && (
                                 <p className="mt-0.5 text-[11px] text-[#2756CA] dark:text-[#8FB2FF] flex items-start gap-1 leading-snug">
@@ -1195,22 +1336,32 @@ export default function SpeakersSpreadsheetView() {
                                     </button>
                                   )}
 
-                                {/* Seletor de Nota para o Coordenador de outra congregação */}
+                                {/* Seletor de Nota para o Coordenador (Bom/Médio/Ruim define a cor automaticamente) */}
                                 <div className="pt-0.5">
                                   <select
                                     aria-label={`Nota do coordenador ${row.coordinatorName || row.congregationCity}`}
                                     value={row.coordinatorRating ?? ''}
-                                    onChange={(e) =>
+                                    onChange={(e) => {
+                                      const nextRating =
+                                        (e.target
+                                          .value as SpeakerPerformanceRating) ||
+                                        undefined;
+                                      const nextColor: CoordinatorStatusColor =
+                                        !nextRating
+                                          ? 'none'
+                                          : nextRating === 'ruim'
+                                            ? 'red'
+                                            : nextRating === 'medio'
+                                              ? 'yellow'
+                                              : 'green';
                                       updateSpreadsheetRow(row.id, {
-                                        coordinatorRating:
-                                          (e.target
-                                            .value as SpeakerPerformanceRating) ||
-                                          undefined,
-                                      })
-                                    }
-                                    className={`w-full min-h-[26px] px-1 rounded text-center text-[11px] focus:outline-none focus:ring-2 focus:ring-black/30 cursor-pointer ${
+                                        coordinatorRating: nextRating,
+                                        coordinatorStatusColor: nextColor,
+                                      });
+                                    }}
+                                    className={`w-full min-h-[26px] px-1 rounded text-center text-[11px] font-semibold focus:outline-none focus:ring-2 focus:ring-black/30 cursor-pointer ${
                                       hasColoredCoordBg
-                                        ? 'bg-black/10 hover:bg-black/15 font-semibold text-current'
+                                        ? 'bg-black/10 hover:bg-black/15 text-current'
                                         : `bg-[#F4F4F6]/80 dark:bg-[#111015]/80 ${getRatingTextTone(row.coordinatorRating)}`
                                     }`}
                                   >
@@ -1218,7 +1369,7 @@ export default function SpeakersSpreadsheetView() {
                                       value=""
                                       className="bg-white dark:bg-[#18171C] text-[#18171C] dark:text-[#F4F4F6]"
                                     >
-                                      Nota Coord.: —
+                                      — (Sem nota)
                                     </option>
                                     {RATING_OPTIONS.map((opt) => (
                                       <option
@@ -1226,7 +1377,7 @@ export default function SpeakersSpreadsheetView() {
                                         value={opt.value}
                                         className="bg-white dark:bg-[#18171C] text-[#18171C] dark:text-[#F4F4F6]"
                                       >
-                                        Coord.: {opt.label}
+                                        {opt.label}
                                       </option>
                                     ))}
                                   </select>
@@ -1472,7 +1623,7 @@ export default function SpeakersSpreadsheetView() {
 
                 <div
                   className={
-                    formKind === 'event' ? 'sm:col-span-2 space-y-1' : 'space-y-1'
+                    formKind === 'event' ? 'sm:col-span-2 space-y-1' : 'sm:col-span-2 space-y-1.5 relative'
                   }
                 >
                   <label
@@ -1488,15 +1639,96 @@ export default function SpeakersSpreadsheetView() {
                     type="text"
                     required
                     value={formCongregationCity}
-                    onChange={(e) => setFormCongregationCity(e.target.value)}
+                    onChange={(e) =>
+                      formKind === 'talk'
+                        ? handleCongregationInputChange(e.target.value)
+                        : setFormCongregationCity(e.target.value)
+                    }
+                    onFocus={() => {
+                      if (formKind === 'talk' && registeredCongregations.length > 0) {
+                        setCongDropdownOpen(true);
+                      }
+                    }}
                     onBlur={formKind === 'talk' ? handleCongregationBlur : undefined}
                     placeholder={
                       formKind === 'event'
                         ? 'Ex: Congresso Regional / Visita do Superintendente'
-                        : 'Ex: Altinópolis - SP'
+                        : 'Digite ou escolha uma congregação cadastrada (ex: Altinópolis - SP)'
                     }
                     className="w-full min-h-[40px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
                   />
+
+                  {formKind === 'talk' &&
+                    congDropdownOpen &&
+                    matchingCongregations.length > 0 && (
+                      <div className="rounded-xl border border-[#18171C]/15 dark:border-white/15 bg-white dark:bg-[#1E1D24] shadow-lg max-h-48 overflow-y-auto divide-y divide-[#18171C]/8 dark:divide-white/8">
+                        <div className="px-3 py-1.5 flex items-center justify-between text-[11px] font-semibold text-[#18171C]/65 dark:text-[#F4F4F6]/65 bg-[#F4F4F6]/70 dark:bg-[#141318]">
+                          <span>Congregações cadastradas ({matchingCongregations.length})</span>
+                          <button
+                            type="button"
+                            onClick={() => setCongDropdownOpen(false)}
+                            className="text-[#2756CA] dark:text-[#89A8FF] hover:underline"
+                          >
+                            Fechar
+                          </button>
+                        </div>
+                        {matchingCongregations.map((c) => (
+                          <button
+                            key={c.congregationCity}
+                            type="button"
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              applyCongregationData(c);
+                            }}
+                            className="w-full px-3 py-2 text-left hover:bg-[#2756CA]/8 dark:hover:bg-[#2756CA]/20 transition-colors flex flex-wrap items-center justify-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <div className="text-xs font-semibold text-[#18171C] dark:text-[#F4F4F6]">
+                                {c.congregationCity}
+                              </div>
+                              <div className="text-[11px] text-[#18171C]/65 dark:text-[#F4F4F6]/65 truncate">
+                                {c.coordinatorName
+                                  ? `Coord.: ${c.coordinatorName}${c.coordinatorPhone ? ` · ${c.coordinatorPhone}` : ''}`
+                                  : 'Sem coordenador cadastrado ainda'}
+                              </div>
+                            </div>
+                            {c.coordinatorRating && (
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${getRatingColorBadgeClass(c.coordinatorRating)}`}
+                              >
+                                {RATING_LABEL[c.coordinatorRating]}
+                              </span>
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                  {formKind === 'talk' && matchedExactCongregation && (
+                    <div className="rounded-xl px-3 py-2 bg-[#2756CA]/8 dark:bg-[#2756CA]/18 border border-[#2756CA]/20 text-[11px] text-[#18171C] dark:text-[#F4F4F6] space-y-0.5">
+                      <div className="font-semibold text-[#2756CA] dark:text-[#89A8FF]">
+                        Congregação já cadastrada ({matchedExactCongregation.talksCount}{' '}
+                        {matchedExactCongregation.talksCount === 1 ? 'registro' : 'registros'})
+                      </div>
+                      <div className="text-[#18171C]/80 dark:text-[#F4F4F6]/80">
+                        Coordenador:{' '}
+                        <strong>
+                          {matchedExactCongregation.coordinatorName || 'Não informado'}
+                        </strong>
+                        {matchedExactCongregation.coordinatorPhone
+                          ? ` · Tel: ${matchedExactCongregation.coordinatorPhone}`
+                          : ''}
+                        {matchedExactCongregation.coordinatorRating
+                          ? ` · Nota: ${RATING_LABEL[matchedExactCongregation.coordinatorRating]}`
+                          : ''}
+                      </div>
+                      {matchedExactCongregation.coordinatorNotes && (
+                        <div className="text-[#18171C]/65 dark:text-[#F4F4F6]/65">
+                          Obs.: {matchedExactCongregation.coordinatorNotes}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {formKind === 'talk' && (
@@ -1577,6 +1809,21 @@ export default function SpeakersSpreadsheetView() {
                         placeholder="Preenchido automaticamente pelo número do S-99"
                         className="w-full min-h-[40px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
                       />
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <label className="inline-flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[#E6F4EA] hover:bg-[#D8EED1] dark:bg-[#1F3A2E]/45 dark:hover:bg-[#1F3A2E]/65 border border-[#244437]/25 dark:border-[#5EC498]/30 text-xs font-semibold text-[#1E4631] dark:text-[#86E0B7] cursor-pointer select-none transition-colors">
+                        <input
+                          type="checkbox"
+                          checked={formHighlightRow}
+                          onChange={(e) => setFormHighlightRow(e.target.checked)}
+                          className="w-4 h-4 rounded accent-[#246A46] dark:accent-[#5EC498]"
+                        />
+                        <Sparkles className="w-4 h-4 shrink-0" />
+                        <span>
+                          Discurso Especial (destacar linha em verde suave na planilha)
+                        </span>
+                      </label>
                     </div>
                   </>
                 )}
@@ -1669,54 +1916,34 @@ export default function SpeakersSpreadsheetView() {
                             htmlFor="spr-coord-rating"
                             className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
                           >
-                            Nota do Coordenador
+                            Nota do Coordenador (define a cor na planilha)
                           </label>
-                          <select
-                            id="spr-coord-rating"
-                            value={formCoordRating}
-                            onChange={(e) =>
-                              setFormCoordRating(
-                                e.target.value as SpeakerPerformanceRating | ''
-                              )
-                            }
-                            className="w-full min-h-[40px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
-                          >
-                            <option value="">Sem nota</option>
-                            {RATING_OPTIONS.map((opt) => (
-                              <option key={opt.value} value={opt.value}>
-                                {opt.label}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      </div>
-
-                      {/* Cor da célula de Coordenador e Arranjo */}
-                      <div className="space-y-1.5">
-                        <span className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80">
-                          Cor da célula (Coordenador e Arranjo)
-                        </span>
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                          {COORDINATOR_COLORS.map((c) => {
-                            const active = formCoordColor === c.value;
-                            return (
-                              <button
-                                key={c.value}
-                                type="button"
-                                onClick={() => setFormCoordColor(c.value)}
-                                className={`min-h-[38px] px-2.5 py-1.5 rounded-xl border text-left text-xs font-medium inline-flex items-center gap-2 transition-colors ${
-                                  active
-                                    ? 'border-[#2756CA] bg-[#2756CA]/10 dark:bg-[#2756CA]/25 text-[#18171C] dark:text-[#F4F4F6]'
-                                    : 'border-[#18171C]/10 dark:border-white/10 text-[#18171C]/75 dark:text-[#F4F4F6]/75'
-                                }`}
-                              >
-                                <span
-                                  className={`w-3.5 h-3.5 rounded-sm shrink-0 ${c.swatchClass}`}
-                                />
-                                <span className="truncate">{c.label}</span>
-                              </button>
-                            );
-                          })}
+                          <div className="flex items-center gap-2">
+                            <select
+                              id="spr-coord-rating"
+                              value={formCoordRating}
+                              onChange={(e) =>
+                                setFormCoordRating(
+                                  e.target.value as SpeakerPerformanceRating | ''
+                                )
+                              }
+                              className="w-full min-h-[40px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                            >
+                              <option value="">Sem nota</option>
+                              {RATING_OPTIONS.map((opt) => (
+                                <option key={opt.value} value={opt.value}>
+                                  {opt.label}
+                                </option>
+                              ))}
+                            </select>
+                            <span
+                              className={`min-h-[40px] px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center shrink-0 ${getRatingColorBadgeClass(formCoordRating)}`}
+                            >
+                              {formCoordRating
+                                ? RATING_LABEL[formCoordRating]
+                                : 'Padrão'}
+                            </span>
+                          </div>
                         </div>
                       </div>
 
@@ -1736,17 +1963,6 @@ export default function SpeakersSpreadsheetView() {
                           className="w-full p-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-xs sm:text-sm text-[#18171C] dark:text-[#F4F4F6]"
                         />
                       </div>
-
-                      <label className="inline-flex items-center gap-2 text-xs text-[#18171C]/80 dark:text-[#F4F4F6]/80 cursor-pointer select-none">
-                        <input
-                          type="checkbox"
-                          checked={formHighlightRow}
-                          onChange={(e) => setFormHighlightRow(e.target.checked)}
-                          className="w-4 h-4 rounded accent-[#244437]"
-                        />
-                        <Sparkles className="w-3.5 h-3.5 text-[#244437] dark:text-[#5EC498]" />
-                        <span>Destacar linha inteira em verde suave na planilha</span>
-                      </label>
                     </div>
                   </>
                 )}
