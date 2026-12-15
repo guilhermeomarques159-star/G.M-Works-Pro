@@ -15,8 +15,6 @@ import {
 import { AnimatePresence, motion } from 'motion/react';
 import { useMeeting } from './MeetingProvider';
 import { usePWAInstall } from '@/hooks/use-pwa-install';
-import logotipoImg from '@/src/assets/logotipo.png';
-import appIconImg from '@/src/assets/app-icon.png';
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const {
@@ -90,12 +88,16 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               <div className="relative h-[114px] pl-1 pr-10 flex items-center justify-start overflow-hidden shrink-0 bg-gradient-to-br from-[#2756CA]/25 via-[#18171C] to-[#765528]/20">
                 <div className="w-full flex items-center justify-start structural-media-lock">
                   <Image
-                    src={logotipoImg}
+                    src="/logotipo.webp"
                     alt="G.M Works Pro Logotipo"
+                    width={960}
+                    height={540}
                     unoptimized
                     priority
+                    fetchPriority="high"
+                    decoding="sync"
                     draggable={false}
-                    className="w-full h-auto scale-[1.14] origin-center structural-media-lock"
+                    className="w-full h-auto aspect-video scale-[1.14] origin-center structural-media-lock"
                   />
                 </div>
                 <button
@@ -220,11 +222,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           <div className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/10 p-5 shadow-2xl space-y-4">
             <div className="flex items-center gap-3">
               <Image
-                src={appIconImg}
+                src="/app-icon.webp"
                 alt="G.M Works Pro"
                 width={48}
                 height={48}
                 unoptimized
+                decoding="sync"
                 draggable={false}
                 className="w-12 h-12 rounded-xl object-cover shrink-0 structural-media-lock"
               />

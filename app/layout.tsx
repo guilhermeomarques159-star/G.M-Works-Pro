@@ -80,6 +80,15 @@ export default function RootLayout({
       className="notranslate"
       suppressHydrationWarning
     >
+      <head>
+        <link
+          rel="preload"
+          as="image"
+          href="/logotipo.webp"
+          type="image/webp"
+          fetchPriority="high"
+        />
+      </head>
       <body
         suppressHydrationWarning
         className="notranslate bg-[#F4F4F6] dark:bg-[#111015] text-[#18171C] dark:text-[#F4F4F6] font-sans antialiased selection:bg-[#2756CA]/20 selection:text-[#2756CA] dark:selection:text-blue-200 overflow-x-hidden"
