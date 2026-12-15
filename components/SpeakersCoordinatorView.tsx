@@ -287,6 +287,13 @@ export default function SpeakersCoordinatorView() {
     updateTalkArrangement(arrangementId, {
       openingSong: inlineSongValue.trim() || undefined,
     });
+    if (arrangementId in savedCustomAVTexts) {
+      const next = { ...savedCustomAVTexts };
+      delete next[arrangementId];
+      persistCustomAVTexts(next);
+    }
+    setAvOverrides((prev) => (prev?.sourceId === arrangementId ? null : prev));
+    setAvDraftEdit((prev) => (prev?.sourceId === arrangementId ? null : prev));
     setEditingSongId(null);
   };
 
@@ -362,6 +369,17 @@ export default function SpeakersCoordinatorView() {
 
     if (editingArrangementId) {
       updateTalkArrangement(editingArrangementId, payload);
+      if (editingArrangementId in savedCustomAVTexts) {
+        const next = { ...savedCustomAVTexts };
+        delete next[editingArrangementId];
+        persistCustomAVTexts(next);
+      }
+      setAvOverrides((prev) =>
+        prev?.sourceId === editingArrangementId ? null : prev
+      );
+      setAvDraftEdit((prev) =>
+        prev?.sourceId === editingArrangementId ? null : prev
+      );
     } else {
       addTalkArrangement(payload);
     }
@@ -521,6 +539,13 @@ export default function SpeakersCoordinatorView() {
       ...activeAVFields,
       ...patch,
     });
+    setAvDraftEdit(null);
+    setJustSavedAVText(false);
+    if (activeAVFields.sourceId in savedCustomAVTexts) {
+      const next = { ...savedCustomAVTexts };
+      delete next[activeAVFields.sourceId];
+      persistCustomAVTexts(next);
+    }
   };
 
   const handleUpdateAVMeetingTime = (nextTime: string) => {
@@ -531,6 +556,11 @@ export default function SpeakersCoordinatorView() {
   const handleSelectArrangementForAV = (value: string) => {
     setAvDraftEdit(null);
     setJustSavedAVText(false);
+    if (value in savedCustomAVTexts) {
+      const next = { ...savedCustomAVTexts };
+      delete next[value];
+      persistCustomAVTexts(next);
+    }
     if (value === 'manual') {
       setSelectedArrangementForAV('manual');
       setAvOverrides({
@@ -1584,6 +1614,8 @@ export default function SpeakersCoordinatorView() {
                       onClick={() => {
                         setSelectedArrangementForAV(item.id);
                         setAvOverrides(null);
+                        setAvDraftEdit(null);
+                        setJustSavedAVText(false);
                         setSpeakersSubTab('audio_video');
                       }}
                       className="min-h-[38px] px-3 rounded-lg bg-[#244437]/12 hover:bg-[#244437]/20 dark:bg-[#244437]/35 dark:hover:bg-[#244437]/50 text-[#244437] dark:text-[#5EC498] text-xs font-semibold inline-flex items-center gap-1.5"

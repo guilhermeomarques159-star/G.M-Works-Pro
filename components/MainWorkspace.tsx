@@ -38,8 +38,8 @@ const SPEAKERS_SUBTABS: {
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
   { id: 'agenda', label: 'Arranjo de Discursos', icon: CalendarRange },
-  { id: 'planilha', label: 'Planilha de Oradores', icon: Table2 },
   { id: 'audio_video', label: 'Áudio e Vídeo', icon: Radio },
+  { id: 'planilha', label: 'Planilha de Oradores', icon: Table2 },
 ];
 
 const PASTOREIO_SUBTABS: {
