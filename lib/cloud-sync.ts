@@ -21,6 +21,7 @@ import {
 } from './firebase';
 import type {
   CompletedMeetingReport,
+  ExternalCoordinator,
   ExtractedMeetingBlock,
   LocalSpeaker,
   MeetingData,
@@ -61,6 +62,7 @@ export interface SyncStateSlice {
   talkArrangements: TalkArrangement[];
   speakerSpreadsheetRows: SpeakerSpreadsheetRow[];
   spreadsheetYears: number[];
+  externalCoordinators: ExternalCoordinator[];
   pastoreioFamilies: PastoreioFamily[];
   pastoreioPeople: PastoreioPerson[];
   pastoreioVisits: PastoreioVisit[];
@@ -111,6 +113,7 @@ export function buildSectionPayloads(
       talkArrangements: slice.talkArrangements,
       speakerSpreadsheetRows: slice.speakerSpreadsheetRows,
       spreadsheetYears: slice.spreadsheetYears,
+      externalCoordinators: slice.externalCoordinators,
     }),
     pastoreio: stripUndefinedForFirestore({
       pastoreioFamilies: slice.pastoreioFamilies,
@@ -164,11 +167,13 @@ export function hasMeaningfulLocalData(
       const speakers = (payload.localSpeakers as unknown[]) ?? [];
       const arrangements = (payload.talkArrangements as unknown[]) ?? [];
       const rows = (payload.speakerSpreadsheetRows as unknown[]) ?? [];
+      const coords = (payload.externalCoordinators as unknown[]) ?? [];
       return (
         Boolean(home) ||
         speakers.length > 0 ||
         arrangements.length > 0 ||
-        rows.length > 0
+        rows.length > 0 ||
+        coords.length > 0
       );
     }
     case 'pastoreio': {
@@ -294,6 +299,18 @@ export function mergeSectionPayloads(
         new Set([...remoteYears, ...localYears])
       ).sort((a, b) => a - b);
 
+      const localCoords =
+        (localPayload.externalCoordinators as ExternalCoordinator[]) ?? [];
+      const remoteCoords =
+        (remotePayload.externalCoordinators as ExternalCoordinator[]) ?? [];
+      const mergedCoords = mergeArrayByKey(
+        remoteCoords,
+        localCoords,
+        (c) => c.id
+      ).sort((a, b) =>
+        a.congregationCity.localeCompare(b.congregationCity, 'pt-BR')
+      );
+
       return {
         homeCongregation:
           String(remotePayload.homeCongregation ?? '').trim() ||
@@ -302,6 +319,7 @@ export function mergeSectionPayloads(
         talkArrangements: mergedArr,
         speakerSpreadsheetRows: mergedRows,
         spreadsheetYears: mergedYears.length > 0 ? mergedYears : [2026, 2027, 2028, 2029],
+        externalCoordinators: mergedCoords,
       };
     }
     case 'pastoreio': {

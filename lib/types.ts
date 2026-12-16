@@ -197,11 +197,14 @@ export type CoordinatorStatusColor = 'none' | 'green' | 'yellow' | 'red';
 
 export type SpreadsheetRowKind = 'talk' | 'event';
 
+export type SpecialTalkType = 'public' | 'special_talk' | 'special_meeting';
+
 export interface SpeakerSpreadsheetRow {
   id: string;
   year: number;
   kind: SpreadsheetRowKind;
   arrangementType?: TalkArrangementType;
+  specialTalkType?: SpecialTalkType;
   dateISO: string;
   dateDisplay?: string;
   congregationCity: string;
@@ -218,6 +221,16 @@ export interface SpeakerSpreadsheetRow {
   coordinatorNotes?: string;
   highlightRow?: boolean;
   linkedArrangementId?: string;
+}
+
+export interface ExternalCoordinator {
+  id: string;
+  congregationCity: string;
+  coordinatorName: string;
+  coordinatorPhone?: string;
+  coordinatorArrangementText?: string;
+  coordinatorRating?: SpeakerPerformanceRating;
+  coordinatorNotes?: string;
 }
 
 export interface PastoreioFamily {

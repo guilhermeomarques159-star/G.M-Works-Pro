@@ -13,6 +13,8 @@ import {
   ActiveTimerState,
   ChairmanSubTab,
   CompletedMeetingReport,
+  CoordinatorStatusColor,
+  ExternalCoordinator,
   ExtractedMeetingBlock,
   LocalSpeaker,
   MeetingData,
@@ -39,7 +41,11 @@ import {
   parseLocalISODate,
   WeekBounds,
 } from '@/lib/week-utils';
-import { findBestCongregationMatch } from '@/lib/congregation-utils';
+import {
+  areSameCongregationFull,
+  findBestCongregationMatch,
+  isCongregationOrCityMatch,
+} from '@/lib/congregation-utils';
 import {
   createBlankMeetingParts,
   createDefaultMidweekParts,
@@ -247,6 +253,7 @@ interface PersistedState {
   talkArrangements: TalkArrangement[];
   speakerSpreadsheetRows: SpeakerSpreadsheetRow[];
   spreadsheetYears: number[];
+  externalCoordinators: ExternalCoordinator[];
   pastoreioFamilies: PastoreioFamily[];
   pastoreioPeople: PastoreioPerson[];
   pastoreioVisits: PastoreioVisit[];
@@ -345,6 +352,14 @@ interface MeetingContextValue {
   refreshTalkThemesFromS99: (overrides?: Record<string, string>) => void;
   speakerSpreadsheetRows: SpeakerSpreadsheetRow[];
   spreadsheetYears: number[];
+  externalCoordinators: ExternalCoordinator[];
+  addExternalCoordinator: (coord: Omit<ExternalCoordinator, 'id'>) => string;
+  updateExternalCoordinator: (
+    id: string,
+    patch: Partial<ExternalCoordinator>
+  ) => void;
+  deleteExternalCoordinator: (id: string) => void;
+  clearAllExternalCoordinators: () => void;
   addSpreadsheetRow: (row: Omit<SpeakerSpreadsheetRow, 'id'>) => string;
   updateSpreadsheetRow: (
     id: string,
@@ -436,6 +451,7 @@ function getInitialState(): PersistedState {
     talkArrangements: [],
     speakerSpreadsheetRows: [],
     spreadsheetYears: [2026, 2027, 2028, 2029],
+    externalCoordinators: [],
     pastoreioFamilies: [],
     pastoreioPeople: [],
     pastoreioVisits: [],
@@ -789,6 +805,9 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
                       )
                     ).sort((a, b) => a - b)
                   : [2026, 2027, 2028, 2029],
+              externalCoordinators: Array.isArray(parsed.externalCoordinators)
+                ? parsed.externalCoordinators
+                : [],
               pastoreioFamilies: Array.isArray(parsed.pastoreioFamilies)
                 ? parsed.pastoreioFamilies
                 : [],
@@ -921,6 +940,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
       talkArrangements: state.talkArrangements,
       speakerSpreadsheetRows: state.speakerSpreadsheetRows,
       spreadsheetYears: state.spreadsheetYears,
+      externalCoordinators: state.externalCoordinators,
       pastoreioFamilies: state.pastoreioFamilies,
       pastoreioPeople: state.pastoreioPeople,
       pastoreioVisits: state.pastoreioVisits,
@@ -942,6 +962,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
       state.talkArrangements,
       state.speakerSpreadsheetRows,
       state.spreadsheetYears,
+      state.externalCoordinators,
       state.pastoreioFamilies,
       state.pastoreioPeople,
       state.pastoreioVisits,
@@ -1084,6 +1105,9 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
               orad.spreadsheetYears.length > 0
                 ? (orad.spreadsheetYears as number[])
                 : next.spreadsheetYears,
+            externalCoordinators: Array.isArray(orad.externalCoordinators)
+              ? (orad.externalCoordinators as ExternalCoordinator[])
+              : next.externalCoordinators,
           };
         }
 
@@ -3080,17 +3104,36 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
           return row;
         });
 
-        const coordRowsWithData = refreshedExistingRows.filter(
-          (r) =>
-            r.kind === 'talk' &&
-            Boolean(
-              r.coordinatorName?.trim() ||
-                r.coordinatorPhone?.trim() ||
-                r.coordinatorRating ||
-                r.coordinatorNotes?.trim() ||
-                r.coordinatorArrangementText?.trim()
-            )
-        );
+        const coordPoolFromCoords = prev.externalCoordinators.map((c) => ({
+          congregationCity: c.congregationCity,
+          coordinatorName: c.coordinatorName,
+          coordinatorPhone: c.coordinatorPhone,
+          coordinatorArrangementText: c.coordinatorArrangementText,
+          coordinatorRating: c.coordinatorRating,
+          coordinatorStatusColor: (!c.coordinatorRating
+            ? 'none'
+            : c.coordinatorRating === 'ruim'
+              ? 'red'
+              : c.coordinatorRating === 'medio'
+                ? 'yellow'
+                : 'green') as CoordinatorStatusColor,
+          coordinatorNotes: c.coordinatorNotes,
+        }));
+
+        const coordRowsWithData = [
+          ...coordPoolFromCoords,
+          ...refreshedExistingRows.filter(
+            (r) =>
+              r.kind === 'talk' &&
+              Boolean(
+                r.coordinatorName?.trim() ||
+                  r.coordinatorPhone?.trim() ||
+                  r.coordinatorRating ||
+                  r.coordinatorNotes?.trim() ||
+                  r.coordinatorArrangementText?.trim()
+              )
+          ),
+        ];
 
         const additions: SpeakerSpreadsheetRow[] = [];
         for (const arr of prev.talkArrangements) {
@@ -3131,6 +3174,8 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
             talkNotes: arr.scheduleNote || undefined,
             coordinatorName: knownCoordRow?.coordinatorName,
             coordinatorPhone: knownCoordRow?.coordinatorPhone,
+            coordinatorArrangementText:
+              knownCoordRow?.coordinatorArrangementText,
             coordinatorStatusColor:
               knownCoordRow?.coordinatorStatusColor ?? 'none',
             coordinatorRating: knownCoordRow?.coordinatorRating,
@@ -3159,6 +3204,100 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     },
     []
   );
+
+  const addExternalCoordinator = useCallback(
+    (coord: Omit<ExternalCoordinator, 'id'>): string => {
+      const id = `coord-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const cleanCoord: ExternalCoordinator = {
+        id,
+        congregationCity: coord.congregationCity.trim(),
+        coordinatorName: coord.coordinatorName.trim(),
+        coordinatorPhone: coord.coordinatorPhone?.trim() || undefined,
+        coordinatorArrangementText:
+          coord.coordinatorArrangementText?.trim() || undefined,
+        coordinatorRating: coord.coordinatorRating || undefined,
+        coordinatorNotes: coord.coordinatorNotes?.trim() || undefined,
+      };
+      const derivedColor: CoordinatorStatusColor = !cleanCoord.coordinatorRating
+        ? 'none'
+        : cleanCoord.coordinatorRating === 'ruim'
+          ? 'red'
+          : cleanCoord.coordinatorRating === 'medio'
+            ? 'yellow'
+            : 'green';
+
+      setState((prev) => {
+        const nextRows = prev.speakerSpreadsheetRows.map((row) => {
+          if (row.kind !== 'talk') return row;
+          const matchesCong =
+            areSameCongregationFull(
+              row.congregationCity,
+              cleanCoord.congregationCity
+            ) ||
+            isCongregationOrCityMatch(
+              row.congregationCity,
+              cleanCoord.congregationCity
+            );
+          if (!matchesCong) return row;
+          const rowHasCoord = Boolean(row.coordinatorName?.trim());
+          if (rowHasCoord) return row;
+          return {
+            ...row,
+            coordinatorName: cleanCoord.coordinatorName || row.coordinatorName,
+            coordinatorPhone: cleanCoord.coordinatorPhone || row.coordinatorPhone,
+            coordinatorArrangementText:
+              cleanCoord.coordinatorArrangementText ||
+              row.coordinatorArrangementText,
+            coordinatorRating:
+              cleanCoord.coordinatorRating || row.coordinatorRating,
+            coordinatorStatusColor: cleanCoord.coordinatorRating
+              ? derivedColor
+              : row.coordinatorStatusColor,
+            coordinatorNotes: cleanCoord.coordinatorNotes || row.coordinatorNotes,
+          };
+        });
+
+        return {
+          ...prev,
+          externalCoordinators: [...prev.externalCoordinators, cleanCoord].sort(
+            (a, b) =>
+              a.congregationCity.localeCompare(b.congregationCity, 'pt-BR')
+          ),
+          speakerSpreadsheetRows: nextRows,
+        };
+      });
+      return id;
+    },
+    []
+  );
+
+  const updateExternalCoordinator = useCallback(
+    (id: string, patch: Partial<ExternalCoordinator>) => {
+      setState((prev) => ({
+        ...prev,
+        externalCoordinators: prev.externalCoordinators
+          .map((c) => (c.id === id ? { ...c, ...patch } : c))
+          .sort((a, b) =>
+            a.congregationCity.localeCompare(b.congregationCity, 'pt-BR')
+          ),
+      }));
+    },
+    []
+  );
+
+  const deleteExternalCoordinator = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      externalCoordinators: prev.externalCoordinators.filter((c) => c.id !== id),
+    }));
+  }, []);
+
+  const clearAllExternalCoordinators = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      externalCoordinators: [],
+    }));
+  }, []);
 
   const addPastoreioFamily = useCallback(
     (family: Omit<PastoreioFamily, 'id' | 'createdAt'>): string => {
@@ -3387,6 +3526,11 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     refreshTalkThemesFromS99,
     speakerSpreadsheetRows: state.speakerSpreadsheetRows,
     spreadsheetYears: state.spreadsheetYears,
+    externalCoordinators: state.externalCoordinators,
+    addExternalCoordinator,
+    updateExternalCoordinator,
+    deleteExternalCoordinator,
+    clearAllExternalCoordinators,
     addSpreadsheetRow,
     updateSpreadsheetRow,
     updateSpreadsheetRowsByIds,
