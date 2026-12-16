@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   FileText,
   Upload,
@@ -9,6 +9,15 @@ import {
   Plus,
   ArrowRight,
   RotateCcw,
+  Heading2,
+  Bold,
+  AlignLeft,
+  AlignCenter,
+  AlignRight,
+  AlignJustify,
+  List,
+  ListOrdered,
+  Music,
 } from 'lucide-react';
 import ConfirmDialog from './ConfirmDialog';
 import { createPdfLoadingTask } from '@/lib/pdf-extractor';
@@ -18,6 +27,200 @@ import {
   loadLettersFromDb,
   saveLetterToDb,
 } from '@/lib/letters-storage';
+
+const ANNOUNCEMENTS_STORAGE_KEY =
+  'gm-works-pro-congregation-announcements-v1';
+
+type TextAlignOption = 'left' | 'center' | 'right' | 'justify';
+
+interface EditorFormatState {
+  heading: boolean;
+  bold: boolean;
+  align: TextAlignOption;
+  unorderedList: boolean;
+  orderedList: boolean;
+}
+
+const DEFAULT_FORMAT_STATE: EditorFormatState = {
+  heading: false,
+  bold: false,
+  align: 'left',
+  unorderedList: false,
+  orderedList: false,
+};
+
+const ALLOWED_ALIGN_VALUES = new Set<TextAlignOption>([
+  'left',
+  'center',
+  'right',
+  'justify',
+]);
+
+const ALLOWED_RICHTEXT_TAGS = new Set([
+  'P',
+  'DIV',
+  'BR',
+  'H1',
+  'H2',
+  'H3',
+  'B',
+  'STRONG',
+  'I',
+  'EM',
+  'U',
+  'UL',
+  'OL',
+  'LI',
+  'SPAN',
+]);
+
+const BLOCK_LEVEL_TAGS = new Set([
+  'P',
+  'DIV',
+  'H1',
+  'H2',
+  'H3',
+  'UL',
+  'OL',
+  'LI',
+]);
+
+function hasMeaningfulText(rawText: string | null | undefined): boolean {
+  if (!rawText) return false;
+  return rawText.replace(/[\u200B\u00A0\s]/g, '').length > 0;
+}
+
+function sanitizeNodeIntoFragment(
+  sourceNode: Node,
+  targetParent: Node,
+  doc: Document
+) {
+  if (sourceNode.nodeType === Node.TEXT_NODE) {
+    const text = sourceNode.textContent ?? '';
+    if (text.length > 0) {
+      targetParent.appendChild(doc.createTextNode(text));
+    }
+    return;
+  }
+
+  if (sourceNode.nodeType !== Node.ELEMENT_NODE) return;
+
+  const sourceEl = sourceNode as HTMLElement;
+  const rawTag = sourceEl.tagName.toUpperCase();
+
+  if (!ALLOWED_RICHTEXT_TAGS.has(rawTag)) {
+    for (const child of Array.from(sourceEl.childNodes)) {
+      sanitizeNodeIntoFragment(child, targetParent, doc);
+    }
+    return;
+  }
+
+  if (rawTag === 'BR') {
+    targetParent.appendChild(doc.createElement('br'));
+    return;
+  }
+
+  let mappedTag = rawTag.toLowerCase();
+  if (mappedTag === 'h1' || mappedTag === 'h3') {
+    mappedTag = 'h2';
+  } else if (mappedTag === 'b') {
+    mappedTag = 'strong';
+  }
+
+  if (mappedTag === 'span') {
+    const fontWeight = sourceEl.style.fontWeight?.toLowerCase();
+    const isBoldSpan =
+      fontWeight === 'bold' ||
+      fontWeight === '700' ||
+      fontWeight === '800' ||
+      fontWeight === '900';
+    if (isBoldSpan) {
+      mappedTag = 'strong';
+    } else {
+      for (const child of Array.from(sourceEl.childNodes)) {
+        sanitizeNodeIntoFragment(child, targetParent, doc);
+      }
+      return;
+    }
+  }
+
+  const cleanEl = doc.createElement(mappedTag);
+
+  if (BLOCK_LEVEL_TAGS.has(rawTag)) {
+    const rawAlign = (
+      sourceEl.style.textAlign ||
+      sourceEl.getAttribute('align') ||
+      ''
+    )
+      .toLowerCase()
+      .trim() as TextAlignOption;
+    if (ALLOWED_ALIGN_VALUES.has(rawAlign) && rawAlign !== 'left') {
+      cleanEl.style.textAlign = rawAlign;
+    }
+  }
+
+  for (const child of Array.from(sourceEl.childNodes)) {
+    sanitizeNodeIntoFragment(child, cleanEl, doc);
+  }
+
+  targetParent.appendChild(cleanEl);
+}
+
+function sanitizeRichTextHtml(rawHtml: string): {
+  fragment: DocumentFragment;
+  cleanHtml: string;
+  hasText: boolean;
+} {
+  const fragment = document.createDocumentFragment();
+  if (!rawHtml.trim()) {
+    return { fragment, cleanHtml: '', hasText: false };
+  }
+
+  const parser = new DOMParser();
+  const parsedDoc = parser.parseFromString(rawHtml, 'text/html');
+  const wrapper = document.createElement('div');
+
+  for (const child of Array.from(parsedDoc.body.childNodes)) {
+    sanitizeNodeIntoFragment(child, wrapper, document);
+  }
+
+  const hasText = hasMeaningfulText(wrapper.textContent);
+  if (!hasText) {
+    return { fragment, cleanHtml: '', hasText: false };
+  }
+
+  const cleanHtml = wrapper.innerHTML;
+  while (wrapper.firstChild) {
+    fragment.appendChild(wrapper.firstChild);
+  }
+
+  return { fragment, cleanHtml, hasText };
+}
+
+function findAncestorBlockInEditor(
+  node: Node | null,
+  editorRoot: HTMLElement
+): HTMLElement | null {
+  let current: Node | null = node;
+  while (current && current !== editorRoot) {
+    if (current.nodeType === Node.ELEMENT_NODE) {
+      const el = current as HTMLElement;
+      const tag = el.tagName.toUpperCase();
+      if (
+        tag === 'H1' ||
+        tag === 'H2' ||
+        tag === 'H3' ||
+        tag === 'P' ||
+        tag === 'DIV' ||
+        tag === 'LI'
+      ) {
+        return el;
+      }
+    }
+    current = current.parentNode;
+  }
+  return null;
+}
 
 function PdfOriginalCanvasViewer({
   pdfBytes,
@@ -159,14 +362,29 @@ function PdfOriginalCanvasViewer({
   );
 }
 
-export default function CongregationLettersCard() {
+interface CongregationLettersCardProps {
+  closingSongTitle?: string;
+  closingPrayerAssignee?: string;
+}
+
+export default function CongregationLettersCard({
+  closingSongTitle,
+  closingPrayerAssignee,
+}: CongregationLettersCardProps) {
   const [letters, setLetters] = useState<CongregationLetterRecord[]>([]);
   const [activeIndex, setActiveIndex] = useState<number>(0);
   const [isLoadingFiles, setIsLoadingFiles] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [confirmClearLetters, setConfirmClearLetters] = useState(false);
+  const [confirmClearText, setConfirmClearText] = useState(false);
+  const [hasAnnouncementText, setHasAnnouncementText] = useState(false);
+  const [formatState, setFormatState] = useState<EditorFormatState>(
+    DEFAULT_FORMAT_STATE
+  );
+
   const inputRef = useRef<HTMLInputElement | null>(null);
   const sectionRef = useRef<HTMLElement | null>(null);
+  const editorRef = useRef<HTMLDivElement | null>(null);
   const preservedScrollRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -182,11 +400,189 @@ export default function CongregationLettersCard() {
     };
   }, []);
 
+  useEffect(() => {
+    const editorEl = editorRef.current;
+    if (!editorEl) return;
+    let rafId: number | null = null;
+    try {
+      const savedHtml = window.localStorage.getItem(ANNOUNCEMENTS_STORAGE_KEY);
+      if (savedHtml) {
+        const { fragment, hasText } = sanitizeRichTextHtml(savedHtml);
+        if (hasText) {
+          editorEl.replaceChildren(fragment);
+          rafId = window.requestAnimationFrame(() => {
+            setHasAnnouncementText(true);
+          });
+        }
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+    return () => {
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+      }
+    };
+  }, []);
+
+  const syncFormatState = useCallback(() => {
+    const editorEl = editorRef.current;
+    if (!editorEl) return;
+    const selection = window.getSelection();
+    if (
+      !selection ||
+      selection.rangeCount === 0 ||
+      !editorEl.contains(selection.anchorNode)
+    ) {
+      return;
+    }
+
+    const blockEl = findAncestorBlockInEditor(selection.anchorNode, editorEl);
+    const blockTag = blockEl?.tagName.toUpperCase() ?? '';
+    const heading = blockTag === 'H1' || blockTag === 'H2' || blockTag === 'H3';
+
+    let bold = false;
+    let unorderedList = false;
+    let orderedList = false;
+    let align: TextAlignOption = 'left';
+
+    try {
+      bold = document.queryCommandState('bold');
+      unorderedList = document.queryCommandState('insertUnorderedList');
+      orderedList = document.queryCommandState('insertOrderedList');
+      if (document.queryCommandState('justifyCenter')) {
+        align = 'center';
+      } else if (document.queryCommandState('justifyRight')) {
+        align = 'right';
+      } else if (document.queryCommandState('justifyFull')) {
+        align = 'justify';
+      } else if (blockEl) {
+        const computedAlign = window
+          .getComputedStyle(blockEl)
+          .textAlign.toLowerCase();
+        if (
+          computedAlign === 'center' ||
+          computedAlign === 'right' ||
+          computedAlign === 'justify'
+        ) {
+          align = computedAlign;
+        }
+      }
+    } catch {
+      // Ignore unsupported command state checks
+    }
+
+    setFormatState({
+      heading,
+      bold,
+      align,
+      unorderedList,
+      orderedList,
+    });
+  }, []);
+
+  useEffect(() => {
+    const handleSelectionChange = () => {
+      syncFormatState();
+    };
+    document.addEventListener('selectionchange', handleSelectionChange);
+    return () => {
+      document.removeEventListener('selectionchange', handleSelectionChange);
+    };
+  }, [syncFormatState]);
+
+  const persistEditorContent = useCallback(() => {
+    const editorEl = editorRef.current;
+    if (!editorEl) return;
+
+    const textPresent = hasMeaningfulText(editorEl.textContent);
+    setHasAnnouncementText(textPresent);
+
+    try {
+      if (!textPresent) {
+        window.localStorage.removeItem(ANNOUNCEMENTS_STORAGE_KEY);
+      } else {
+        const { cleanHtml } = sanitizeRichTextHtml(editorEl.innerHTML);
+        window.localStorage.setItem(ANNOUNCEMENTS_STORAGE_KEY, cleanHtml);
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  }, []);
+
+  const ensureSelectionInsideEditor = useCallback(() => {
+    const editorEl = editorRef.current;
+    if (!editorEl) return;
+    editorEl.focus();
+    const selection = window.getSelection();
+    if (
+      selection &&
+      (selection.rangeCount === 0 || !editorEl.contains(selection.anchorNode))
+    ) {
+      const range = document.createRange();
+      range.selectNodeContents(editorEl);
+      range.collapse(false);
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }
+  }, []);
+
+  const executeEditorCommand = useCallback(
+    (command: string, value?: string) => {
+      ensureSelectionInsideEditor();
+      try {
+        document.execCommand(command, false, value);
+      } catch {
+        // Ignore browser command fallback
+      }
+      persistEditorContent();
+      syncFormatState();
+    },
+    [ensureSelectionInsideEditor, persistEditorContent, syncFormatState]
+  );
+
+  const handleToggleHeading = useCallback(() => {
+    const editorEl = editorRef.current;
+    if (!editorEl) return;
+    ensureSelectionInsideEditor();
+    const selection = window.getSelection();
+    const blockEl = selection
+      ? findAncestorBlockInEditor(selection.anchorNode, editorEl)
+      : null;
+    const isHeading =
+      blockEl?.tagName.toUpperCase() === 'H1' ||
+      blockEl?.tagName.toUpperCase() === 'H2' ||
+      blockEl?.tagName.toUpperCase() === 'H3';
+
+    try {
+      document.execCommand('formatBlock', false, isHeading ? 'p' : 'h2');
+    } catch {
+      // Ignore browser command fallback
+    }
+    persistEditorContent();
+    syncFormatState();
+  }, [ensureSelectionInsideEditor, persistEditorContent, syncFormatState]);
+
+  const handleClearText = useCallback(() => {
+    const editorEl = editorRef.current;
+    if (editorEl) {
+      editorEl.replaceChildren();
+    }
+    setHasAnnouncementText(false);
+    setFormatState(DEFAULT_FORMAT_STATE);
+    try {
+      window.localStorage.removeItem(ANNOUNCEMENTS_STORAGE_KEY);
+    } catch {
+      // Ignore storage access errors
+    }
+  }, []);
+
   const safeIndex =
     letters.length > 0 ? Math.min(activeIndex, letters.length - 1) : 0;
   const activeLetter = letters[safeIndex] ?? null;
   const hasMultiplePdfs = letters.length > 1;
   const isLastPdf = hasMultiplePdfs && safeIndex === letters.length - 1;
+  const showClosingSummary = letters.length > 0 || hasAnnouncementText;
 
   const handleFilesSelected = async (
     e: React.ChangeEvent<HTMLInputElement>
@@ -300,10 +696,10 @@ export default function CongregationLettersCard() {
           </div>
           <div className="min-w-0">
             <h3 className="font-display text-base sm:text-lg font-bold tracking-tight text-[#18171C] dark:text-[#F4F4F6]">
-              Cartas para a Congregação (PDF)
+              Cartas e Anúncios para a Congregação
             </h3>
             <p className="text-xs text-[#18171C]/65 dark:text-[#F4F4F6]/65 mt-0.5 leading-snug">
-              Carregue um ou mais PDFs para leitura no formato original sem interromper o cronômetro.
+              Carregue um ou mais PDFs ou escreva anúncios e avisos para leitura sem interromper o cronômetro.
             </p>
           </div>
         </div>
@@ -409,6 +805,229 @@ export default function CongregationLettersCard() {
         </div>
       )}
 
+      {/* Caixa de texto livre com largura total abaixo do PDF */}
+      <div className="w-full rounded-2xl border border-[#18171C]/10 dark:border-white/[0.08] bg-[#F4F4F6] dark:bg-[#111015] overflow-hidden">
+        <div className="px-3 py-2.5 sm:px-4 bg-white dark:bg-[#18171C] border-b border-[#18171C]/10 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
+          <span className="font-display text-xs sm:text-sm font-bold text-[#18171C] dark:text-[#F4F4F6]">
+            Anúncios e Texto Livre
+          </span>
+
+          {hasAnnouncementText && (
+            <button
+              type="button"
+              onClick={() => setConfirmClearText(true)}
+              className="min-h-[34px] px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 text-rose-700 dark:text-rose-300 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+            >
+              <Trash2 className="w-3.5 h-3.5 shrink-0" />
+              <span>Limpar texto</span>
+            </button>
+          )}
+        </div>
+
+        {/* Barra de formatação */}
+        <div
+          role="toolbar"
+          aria-label="Formatação do texto de anúncios"
+          className="px-3 py-2 sm:px-4 bg-white/80 dark:bg-[#16151B] border-b border-[#18171C]/10 dark:border-white/[0.08] flex flex-wrap items-center gap-1.5"
+        >
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={handleToggleHeading}
+            title="Título"
+            aria-pressed={formatState.heading}
+            className={`min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 border transition-colors ${
+              formatState.heading
+                ? 'bg-[#2756CA] text-white border-[#2756CA]'
+                : 'bg-white dark:bg-[#1D1C24] text-[#18171C] dark:text-[#F4F4F6] border-[#18171C]/12 dark:border-white/10 hover:bg-[#E7E9F0] dark:hover:bg-[#262530]'
+            }`}
+          >
+            <Heading2 className="w-4 h-4 shrink-0" />
+            <span>Título</span>
+          </button>
+
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => executeEditorCommand('bold')}
+            title="Negrito"
+            aria-pressed={formatState.bold}
+            className={`min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 border transition-colors ${
+              formatState.bold
+                ? 'bg-[#2756CA] text-white border-[#2756CA]'
+                : 'bg-white dark:bg-[#1D1C24] text-[#18171C] dark:text-[#F4F4F6] border-[#18171C]/12 dark:border-white/10 hover:bg-[#E7E9F0] dark:hover:bg-[#262530]'
+            }`}
+          >
+            <Bold className="w-4 h-4 shrink-0" />
+            <span>Negrito</span>
+          </button>
+
+          <div
+            className="inline-flex items-center rounded-lg border border-[#18171C]/12 dark:border-white/10 bg-white dark:bg-[#1D1C24] overflow-hidden"
+            role="group"
+            aria-label="Alinhamento do texto"
+          >
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => executeEditorCommand('justifyLeft')}
+              title="Alinhar à esquerda"
+              aria-label="Alinhar à esquerda"
+              aria-pressed={formatState.align === 'left'}
+              className={`min-h-[36px] min-w-[36px] px-2 inline-flex items-center justify-center transition-colors ${
+                formatState.align === 'left'
+                  ? 'bg-[#2756CA] text-white'
+                  : 'text-[#18171C] dark:text-[#F4F4F6] hover:bg-[#E7E9F0] dark:hover:bg-[#262530]'
+              }`}
+            >
+              <AlignLeft className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => executeEditorCommand('justifyCenter')}
+              title="Centralizar"
+              aria-label="Centralizar"
+              aria-pressed={formatState.align === 'center'}
+              className={`min-h-[36px] min-w-[36px] px-2 border-l border-[#18171C]/10 dark:border-white/10 inline-flex items-center justify-center transition-colors ${
+                formatState.align === 'center'
+                  ? 'bg-[#2756CA] text-white'
+                  : 'text-[#18171C] dark:text-[#F4F4F6] hover:bg-[#E7E9F0] dark:hover:bg-[#262530]'
+              }`}
+            >
+              <AlignCenter className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => executeEditorCommand('justifyRight')}
+              title="Alinhar à direita"
+              aria-label="Alinhar à direita"
+              aria-pressed={formatState.align === 'right'}
+              className={`min-h-[36px] min-w-[36px] px-2 border-l border-[#18171C]/10 dark:border-white/10 inline-flex items-center justify-center transition-colors ${
+                formatState.align === 'right'
+                  ? 'bg-[#2756CA] text-white'
+                  : 'text-[#18171C] dark:text-[#F4F4F6] hover:bg-[#E7E9F0] dark:hover:bg-[#262530]'
+              }`}
+            >
+              <AlignRight className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => executeEditorCommand('justifyFull')}
+              title="Justificar"
+              aria-label="Justificar"
+              aria-pressed={formatState.align === 'justify'}
+              className={`min-h-[36px] min-w-[36px] px-2 border-l border-[#18171C]/10 dark:border-white/10 inline-flex items-center justify-center transition-colors ${
+                formatState.align === 'justify'
+                  ? 'bg-[#2756CA] text-white'
+                  : 'text-[#18171C] dark:text-[#F4F4F6] hover:bg-[#E7E9F0] dark:hover:bg-[#262530]'
+              }`}
+            >
+              <AlignJustify className="w-4 h-4" />
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => executeEditorCommand('insertUnorderedList')}
+            title="Lista de marcadores"
+            aria-pressed={formatState.unorderedList}
+            className={`min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 border transition-colors ${
+              formatState.unorderedList
+                ? 'bg-[#2756CA] text-white border-[#2756CA]'
+                : 'bg-white dark:bg-[#1D1C24] text-[#18171C] dark:text-[#F4F4F6] border-[#18171C]/12 dark:border-white/10 hover:bg-[#E7E9F0] dark:hover:bg-[#262530]'
+            }`}
+          >
+            <List className="w-4 h-4 shrink-0" />
+            <span>Marcadores</span>
+          </button>
+
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => executeEditorCommand('insertOrderedList')}
+            title="Lista numerada"
+            aria-pressed={formatState.orderedList}
+            className={`min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 border transition-colors ${
+              formatState.orderedList
+                ? 'bg-[#2756CA] text-white border-[#2756CA]'
+                : 'bg-white dark:bg-[#1D1C24] text-[#18171C] dark:text-[#F4F4F6] border-[#18171C]/12 dark:border-white/10 hover:bg-[#E7E9F0] dark:hover:bg-[#262530]'
+            }`}
+          >
+            <ListOrdered className="w-4 h-4 shrink-0" />
+            <span>Numerada</span>
+          </button>
+        </div>
+
+        {/* Área editável com largura total para facilitar a leitura */}
+        <div className="relative bg-white dark:bg-[#131217]">
+          {!hasAnnouncementText && (
+            <p
+              aria-hidden="true"
+              className="pointer-events-none select-none absolute top-3.5 sm:top-4 left-3.5 sm:left-4 right-3.5 sm:right-4 text-sm sm:text-base text-[#18171C]/40 dark:text-[#F4F4F6]/35 leading-relaxed"
+            >
+              Escreva aqui anúncios, avisos ou textos livres para leitura na reunião...
+            </p>
+          )}
+          <div
+            ref={editorRef}
+            contentEditable
+            suppressContentEditableWarning
+            role="textbox"
+            aria-multiline="true"
+            aria-label="Anúncios e Texto Livre"
+            onInput={persistEditorContent}
+            onBlur={persistEditorContent}
+            onKeyUp={syncFormatState}
+            onMouseUp={syncFormatState}
+            onPaste={(e) => {
+              const plainText = e.clipboardData?.getData('text/plain');
+              if (typeof plainText === 'string') {
+                e.preventDefault();
+                try {
+                  document.execCommand('insertText', false, plainText);
+                } catch {
+                  // Fallback ignored
+                }
+                persistEditorContent();
+              }
+            }}
+            className="w-full min-h-[180px] sm:min-h-[210px] p-3.5 sm:p-4 text-[15px] sm:text-base leading-relaxed text-[#18171C] dark:text-[#F4F4F6] focus:outline-none break-words [&_h2]:font-display [&_h2]:text-lg sm:[&_h2]:text-xl [&_h2]:font-bold [&_h2]:leading-snug [&_h2]:mt-2 [&_h2]:mb-1.5 [&_h2]:text-[#18171C] dark:[&_h2]:text-white [&_p]:my-1 [&_b]:font-bold [&_strong]:font-bold [&_ul]:list-disc [&_ul]:pl-6 [&_ul]:my-1.5 [&_ul]:space-y-0.5 [&_ol]:list-decimal [&_ol]:pl-6 [&_ol]:my-1.5 [&_ol]:space-y-0.5 [&_li]:pl-0.5"
+          />
+        </div>
+      </div>
+
+      {/* Exibido abaixo do PDF e do texto escrito manualmente sempre que houver PDF ou texto */}
+      {showClosingSummary && (
+        <div className="rounded-2xl bg-[#F4F4F6] dark:bg-[#131217] border border-[#18171C]/10 dark:border-white/[0.08] p-3.5 sm:p-4 space-y-2.5">
+          <div className="flex items-center gap-2">
+            <Music className="w-4 h-4 shrink-0 text-[#2756CA] dark:text-[#7AA2FF]" />
+            <p className="font-display text-sm sm:text-base font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80 break-words">
+              <span className="text-[#18171C]/55 dark:text-[#F4F4F6]/55">
+                Cântico Final:{' '}
+              </span>
+              <span className="font-semibold text-[#18171C] dark:text-[#F4F4F6]">
+                {closingSongTitle || 'Não informado'}
+              </span>
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <p className="font-display text-sm sm:text-base font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80 break-words">
+              <span className="text-[#18171C]/55 dark:text-[#F4F4F6]/55">
+                Oração Final:{' '}
+              </span>
+              <span className="font-semibold text-[#18171C] dark:text-[#F4F4F6]">
+                {closingPrayerAssignee || 'Não informado'}
+              </span>
+            </p>
+          </div>
+        </div>
+      )}
+
       <ConfirmDialog
         open={confirmClearLetters}
         title="Excluir todas as cartas"
@@ -419,6 +1038,18 @@ export default function CongregationLettersCard() {
           void handleClearAll();
         }}
         onCancel={() => setConfirmClearLetters(false)}
+      />
+
+      <ConfirmDialog
+        open={confirmClearText}
+        title="Limpar texto dos anúncios"
+        description="Tem certeza que deseja apagar todo o texto escrito manualmente nesta seção?"
+        confirmLabel="Limpar texto"
+        onConfirm={() => {
+          setConfirmClearText(false);
+          handleClearText();
+        }}
+        onCancel={() => setConfirmClearText(false)}
       />
     </section>
   );

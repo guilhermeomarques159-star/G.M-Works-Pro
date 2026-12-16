@@ -25,7 +25,6 @@ import {
   Unlink,
   User,
   ClipboardCheck,
-  Home,
 } from 'lucide-react';
 import ConfirmDialog from './ConfirmDialog';
 import { useMeeting } from './MeetingProvider';
@@ -36,10 +35,7 @@ import {
   PastoreioVisit,
 } from '@/lib/types';
 import { parseLocalISODate } from '@/lib/week-utils';
-import {
-  formatBrazilianPhoneDisplay,
-  formatBrazilianPhoneInput,
-} from '@/lib/phone-utils';
+import { formatBrazilianPhoneDisplay } from '@/lib/phone-utils';
 
 function getTodayISODate(nowMs?: number): string {
   const d = nowMs && nowMs > 0 ? new Date(nowMs) : new Date();
@@ -289,9 +285,10 @@ export default function PastoreioView() {
   const [personModalOpen, setPersonModalOpen] = useState(false);
   const [editingPersonId, setEditingPersonId] = useState<string | null>(null);
   const [personFullName, setPersonFullName] = useState('');
-  const [personPhone, setPersonPhone] = useState('');
-  const [personAddress, setPersonAddress] = useState('');
-  const [personFamilyChoice, setPersonFamilyChoice] = useState<string>('none'); // 'none' | '__new__' | familyId
+  const [personGroupMode, setPersonGroupMode] = useState<
+    'individual' | 'family'
+  >('individual');
+  const [selectedFamilyId, setSelectedFamilyId] = useState<string>('');
   const [newInlineFamilyName, setNewInlineFamilyName] = useState('');
   const [personNotes, setPersonNotes] = useState('');
   const [personFormError, setPersonFormError] = useState<string | null>(null);
@@ -299,11 +296,13 @@ export default function PastoreioView() {
   const openNewPersonModal = (presetFamilyId?: string) => {
     setEditingPersonId(null);
     setPersonFullName('');
-    setPersonPhone('');
-    setPersonAddress(
-      presetFamilyId ? familiesById.get(presetFamilyId)?.address ?? '' : ''
-    );
-    setPersonFamilyChoice(presetFamilyId || 'none');
+    if (presetFamilyId) {
+      setPersonGroupMode('family');
+      setSelectedFamilyId(presetFamilyId);
+    } else {
+      setPersonGroupMode('individual');
+      setSelectedFamilyId('');
+    }
     setNewInlineFamilyName('');
     setPersonNotes('');
     setPersonFormError(null);
@@ -313,9 +312,13 @@ export default function PastoreioView() {
   const openEditPersonModal = (person: PastoreioPerson) => {
     setEditingPersonId(person.id);
     setPersonFullName(person.fullName);
-    setPersonPhone(formatBrazilianPhoneDisplay(person.phone));
-    setPersonAddress(person.address ?? '');
-    setPersonFamilyChoice(person.familyId ?? 'none');
+    if (person.familyId) {
+      setPersonGroupMode('family');
+      setSelectedFamilyId(person.familyId);
+    } else {
+      setPersonGroupMode('individual');
+      setSelectedFamilyId('');
+    }
     setNewInlineFamilyName('');
     setPersonNotes(person.notes ?? '');
     setPersonFormError(null);
@@ -331,24 +334,27 @@ export default function PastoreioView() {
     }
 
     let resolvedFamilyId: string | undefined;
-    if (personFamilyChoice === '__new__') {
-      const cleanFamName = newInlineFamilyName.trim();
-      if (!cleanFamName) {
-        setPersonFormError('Informe o nome da nova família.');
+    if (personGroupMode === 'family') {
+      const cleanNewFam = newInlineFamilyName.trim();
+      if (cleanNewFam) {
+        const existingMatch = pastoreioFamilies.find(
+          (f) => f.name.trim().toLowerCase() === cleanNewFam.toLowerCase()
+        );
+        resolvedFamilyId = existingMatch
+          ? existingMatch.id
+          : addPastoreioFamily({ name: cleanNewFam });
+      } else if (selectedFamilyId && familiesById.has(selectedFamilyId)) {
+        resolvedFamilyId = selectedFamilyId;
+      } else {
+        setPersonFormError(
+          'Selecione uma família já cadastrada ou escreva um novo nome da família.'
+        );
         return;
       }
-      resolvedFamilyId = addPastoreioFamily({
-        name: cleanFamName,
-        address: personAddress.trim() || undefined,
-      });
-    } else if (personFamilyChoice !== 'none') {
-      resolvedFamilyId = personFamilyChoice;
     }
 
     const payload = {
       fullName: cleanName,
-      phone: personPhone.trim() || undefined,
-      address: personAddress.trim() || undefined,
       familyId: resolvedFamilyId,
       notes: personNotes.trim() || undefined,
     };
@@ -371,15 +377,6 @@ export default function PastoreioView() {
   const [familyAddressInput, setFamilyAddressInput] = useState('');
   const [familyNotesInput, setFamilyNotesInput] = useState('');
   const [familyFormError, setFamilyFormError] = useState<string | null>(null);
-
-  const openNewFamilyModal = () => {
-    setEditingFamilyId(null);
-    setFamilyNameInput('');
-    setFamilyAddressInput('');
-    setFamilyNotesInput('');
-    setFamilyFormError(null);
-    setFamilyModalOpen(true);
-  };
 
   const openEditFamilyModal = (fam: PastoreioFamily) => {
     setEditingFamilyId(fam.id);
@@ -1079,15 +1076,6 @@ export default function PastoreioView() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={openNewFamilyModal}
-                  className="min-h-[42px] px-3.5 py-2 rounded-xl bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
-                >
-                  <Home className="w-4 h-4 text-[#2756CA] dark:text-[#7AA2FF] shrink-0" />
-                  <span>Nova Família</span>
-                </button>
-
                 <button
                   type="button"
                   onClick={() => openNewPersonModal()}
@@ -1911,7 +1899,7 @@ export default function PastoreioView() {
                   htmlFor="p-fullname"
                   className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
                 >
-                  Nome completo *
+                  Nome Completo *
                 </label>
                 <input
                   id="p-fullname"
@@ -1924,77 +1912,96 @@ export default function PastoreioView() {
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="p-phone"
-                    className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
-                  >
-                    Telefone / WhatsApp
-                  </label>
-                  <input
-                    id="p-phone"
-                    type="tel"
-                    inputMode="tel"
-                    maxLength={15}
-                    value={personPhone}
-                    onChange={(e) =>
-                      setPersonPhone(formatBrazilianPhoneInput(e.target.value))
-                    }
-                    placeholder="(00) 00000-0000"
-                    className="w-full min-h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="p-address"
-                    className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
-                  >
-                    Endereço / Bairro
-                  </label>
-                  <input
-                    id="p-address"
-                    type="text"
-                    value={personAddress}
-                    onChange={(e) => setPersonAddress(e.target.value)}
-                    placeholder="Ex: Rua das Flores, 120 - Centro"
-                    className="w-full min-h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
+              <div className="space-y-2">
                 <label
                   htmlFor="p-family"
                   className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
                 >
-                  Grupo / Família (opcional)
+                  Grupo/ Família
                 </label>
                 <select
                   id="p-family"
-                  value={personFamilyChoice}
-                  onChange={(e) => setPersonFamilyChoice(e.target.value)}
+                  value={personGroupMode}
+                  onChange={(e) => {
+                    const nextMode = e.target.value as 'individual' | 'family';
+                    setPersonGroupMode(nextMode);
+                    setPersonFormError(null);
+                    if (nextMode === 'individual') {
+                      setSelectedFamilyId('');
+                      setNewInlineFamilyName('');
+                    }
+                  }}
                   className="w-full min-h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
                 >
-                  <option value="none">Sem família (cadastro individual)</option>
-                  {pastoreioFamilies.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.name}
-                    </option>
-                  ))}
-                  <option value="__new__">+ Criar nova família na hora...</option>
+                  <option value="individual">Cadastro Individual</option>
+                  <option value="family">Nome da Família</option>
                 </select>
 
-                {personFamilyChoice === '__new__' && (
-                  <input
-                    type="text"
-                    value={newInlineFamilyName}
-                    onChange={(e) => setNewInlineFamilyName(e.target.value)}
-                    placeholder="Nome da nova família (ex: Família Jayme)"
-                    aria-label="Nome da nova família"
-                    className="w-full min-h-[42px] px-3 mt-2 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#2756CA]/40 text-sm text-[#18171C] dark:text-[#F4F4F6]"
-                  />
+                {personGroupMode === 'family' && (
+                  <div className="rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/12 dark:border-white/10 p-3 space-y-2.5">
+                    <div className="space-y-1.5">
+                      <span className="block text-xs font-semibold text-[#18171C]/75 dark:text-[#F4F4F6]/75">
+                        Nomes da Família já cadastrados
+                      </span>
+                      {pastoreioFamilies.length === 0 ? (
+                        <p className="text-xs text-[#18171C]/55 dark:text-[#F4F4F6]/55 py-1">
+                          Nenhuma família cadastrada ainda.
+                        </p>
+                      ) : (
+                        <div className="max-h-36 overflow-y-auto space-y-1 pr-0.5">
+                          {pastoreioFamilies.map((f) => {
+                            const isSelected = selectedFamilyId === f.id;
+                            return (
+                              <button
+                                key={f.id}
+                                type="button"
+                                onClick={() => {
+                                  setSelectedFamilyId((prev) =>
+                                    prev === f.id ? '' : f.id
+                                  );
+                                  setNewInlineFamilyName('');
+                                  setPersonFormError(null);
+                                }}
+                                className={`w-full min-h-[38px] px-3 py-1.5 rounded-lg border text-left text-xs sm:text-sm font-medium flex items-center justify-between gap-2 transition-colors ${
+                                  isSelected
+                                    ? 'bg-[#2756CA] border-[#2756CA] text-white'
+                                    : 'bg-white dark:bg-[#18171C] border-[#18171C]/10 dark:border-white/10 text-[#18171C] dark:text-[#F4F4F6] hover:bg-[#E7E9F0] dark:hover:bg-[#23222A]'
+                                }`}
+                              >
+                                <span className="truncate">{f.name}</span>
+                                {isSelected && (
+                                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="space-y-1.5 pt-2 border-t border-[#18171C]/10 dark:border-white/[0.08]">
+                      <label
+                        htmlFor="p-new-family"
+                        className="block text-xs font-medium text-[#18171C]/75 dark:text-[#F4F4F6]/75"
+                      >
+                        Ou escreva um novo nome da família
+                      </label>
+                      <input
+                        id="p-new-family"
+                        type="text"
+                        value={newInlineFamilyName}
+                        onChange={(e) => {
+                          setNewInlineFamilyName(e.target.value);
+                          if (e.target.value.trim()) {
+                            setSelectedFamilyId('');
+                          }
+                          setPersonFormError(null);
+                        }}
+                        placeholder="Ex: Família Silva"
+                        className="w-full min-h-[40px] px-3 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                      />
+                    </div>
+                  </div>
                 )}
               </div>
 
@@ -2003,7 +2010,7 @@ export default function PastoreioView() {
                   htmlFor="p-notes"
                   className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
                 >
-                  Observações gerais
+                  Observações Gerais
                 </label>
                 <textarea
                   id="p-notes"
@@ -2263,7 +2270,7 @@ export default function PastoreioView() {
                     required
                     value={visitDateISO}
                     onChange={(e) => setVisitDateISO(e.target.value)}
-                    className="w-full min-h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
+                    className="w-[220px] min-h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
                   />
                 </div>
 
@@ -2279,7 +2286,7 @@ export default function PastoreioView() {
                     type="time"
                     value={visitTime}
                     onChange={(e) => setVisitTime(e.target.value)}
-                    className="w-full min-h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
+                    className="w-[220px] min-h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
                   />
                 </div>
               </div>

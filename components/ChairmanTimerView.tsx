@@ -467,6 +467,36 @@ export default function ChairmanTimerView() {
     return visibleParts.slice(0, limit).find((p) => p.isInfoOnly) ?? null;
   }, [visibleParts]);
 
+  const closingSongPart = useMemo(() => {
+    let lastTimedNonClosingIdx = -1;
+    for (let i = visibleParts.length - 1; i >= 0; i--) {
+      const p = visibleParts[i];
+      if (!p.isInfoOnly && p.section !== 'encerramento') {
+        lastTimedNonClosingIdx = i;
+        break;
+      }
+    }
+    const tailParts =
+      lastTimedNonClosingIdx >= 0
+        ? visibleParts.slice(lastTimedNonClosingIdx + 1)
+        : visibleParts;
+    const closingTailSong = [...tailParts]
+      .reverse()
+      .find((p) => p.isInfoOnly && p.id !== openingSongPart?.id);
+    if (closingTailSong) return closingTailSong;
+
+    return (
+      [...visibleParts]
+        .reverse()
+        .find(
+          (p) =>
+            p.isInfoOnly &&
+            p.section === 'encerramento' &&
+            p.id !== openingSongPart?.id
+        ) ?? null
+    );
+  }, [visibleParts, openingSongPart]);
+
   const groupedParts = useMemo(() => {
     const groups: { section: MeetingSection; items: MeetingPart[] }[] = [];
     for (const part of visibleParts) {
@@ -1067,8 +1097,19 @@ export default function ChairmanTimerView() {
         ))}
       </section>
 
-      {/* Janela no final da página de cronômetro para múltiplos PDFs de leitura de cartas */}
-      <CongregationLettersCard />
+      {/* Janela no final da página de cronômetro para múltiplos PDFs de leitura de cartas e anúncios */}
+      <CongregationLettersCard
+        closingSongTitle={
+          !meetings[activeMeetingType].noTimedParts
+            ? closingSongPart?.title
+            : undefined
+        }
+        closingPrayerAssignee={
+          !meetings[activeMeetingType].noTimedParts
+            ? meetings[activeMeetingType].closingPrayerAssignee
+            : undefined
+        }
+      />
 
       {/* Barra Fixa no Final da Página: altura útil 64px + safe-area-inset-bottom (mín. 16px) */}
       {!meetings[activeMeetingType].noTimedParts && hasTimedParts && (
