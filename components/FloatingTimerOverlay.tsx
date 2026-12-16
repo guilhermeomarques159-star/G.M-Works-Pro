@@ -132,13 +132,22 @@ export default function FloatingTimerOverlay() {
       return { top: 0, bottom: 0, left: 0, right: 0 };
     }
     const header = document.querySelector('header');
-    const top = header
-      ? parseFloat(window.getComputedStyle(header).paddingTop) || 0
+    const headerStyle = header ? window.getComputedStyle(header) : null;
+    const top = headerStyle ? parseFloat(headerStyle.paddingTop) || 0 : 0;
+    const leftFromHeader = headerStyle
+      ? parseFloat(headerStyle.paddingLeft) || 0
+      : 0;
+    const rightFromHeader = headerStyle
+      ? parseFloat(headerStyle.paddingRight) || 0
       : 0;
     const rootStyle = window.getComputedStyle(document.documentElement);
     const bottom = parseFloat(rootStyle.getPropertyValue('--safe-bottom')) || 0;
-    const left = parseFloat(rootStyle.getPropertyValue('--safe-left')) || 0;
-    const right = parseFloat(rootStyle.getPropertyValue('--safe-right')) || 0;
+    const left =
+      leftFromHeader || parseFloat(rootStyle.getPropertyValue('--safe-left')) || 0;
+    const right =
+      rightFromHeader ||
+      parseFloat(rootStyle.getPropertyValue('--safe-right')) ||
+      0;
     return { top, bottom, left, right };
   }, []);
 
@@ -199,16 +208,27 @@ export default function FloatingTimerOverlay() {
       });
     });
 
+    let orientationTimeout: number | null = null;
     const handleResize = () => {
       setPosition((prev) => (prev ? clampPosition(prev.x, prev.y) : prev));
     };
+    const handleOrientationChange = () => {
+      handleResize();
+      if (orientationTimeout !== null) {
+        window.clearTimeout(orientationTimeout);
+      }
+      orientationTimeout = window.setTimeout(handleResize, 150);
+    };
 
     window.addEventListener('resize', handleResize);
-    window.addEventListener('orientationchange', handleResize);
+    window.addEventListener('orientationchange', handleOrientationChange);
     return () => {
       window.cancelAnimationFrame(frameId);
+      if (orientationTimeout !== null) {
+        window.clearTimeout(orientationTimeout);
+      }
       window.removeEventListener('resize', handleResize);
-      window.removeEventListener('orientationchange', handleResize);
+      window.removeEventListener('orientationchange', handleOrientationChange);
     };
   }, [isEnabled, isMobile, clampPosition, getSafeInsets]);
 

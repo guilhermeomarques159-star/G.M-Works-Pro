@@ -56,14 +56,14 @@ function PresidenteHub() {
 
   return (
     <div className="space-y-5 sm:space-y-6 min-w-0">
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 sm:gap-4 min-w-0">
+      <div className="flex flex-col md:landscape:flex-row md:landscape:items-center md:landscape:justify-between lg:flex-row lg:items-center lg:justify-between gap-3 sm:gap-4 min-w-0">
         <div className="min-w-0">
           <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight leading-tight text-[#18171C] dark:text-[#F4F4F6] break-words">
             Painel do Presidente
           </h1>
         </div>
 
-        <div className="w-full lg:w-auto grid grid-cols-2 lg:inline-flex items-center gap-1.5 p-1.5 rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none shrink-0">
+        <div className="w-full md:landscape:w-auto lg:w-auto grid grid-cols-2 md:landscape:inline-flex lg:inline-flex items-center gap-1.5 p-1.5 rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none shrink-0">
           {CHAIRMAN_SUBTABS.map((tab) => {
             const Icon = tab.icon;
             const isActive = chairmanSubTab === tab.id;
@@ -105,14 +105,14 @@ function SpeakersCoordinatorHub() {
 
   return (
     <div className="space-y-5 sm:space-y-6 min-w-0">
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 sm:gap-4 min-w-0">
+      <div className="flex flex-col min-[860px]:landscape:flex-row min-[860px]:landscape:items-center min-[860px]:landscape:justify-between lg:flex-row lg:items-center lg:justify-between gap-3 sm:gap-4 min-w-0">
         <div className="min-w-0">
           <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight leading-tight text-[#18171C] dark:text-[#F4F4F6] break-words">
             Coordenador de Oradores
           </h1>
         </div>
 
-        <div className="w-full lg:w-auto grid grid-cols-1 sm:grid-cols-3 lg:inline-flex items-center gap-1.5 p-1.5 rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none shrink-0">
+        <div className="w-full min-[860px]:landscape:w-auto lg:w-auto grid grid-cols-1 sm:grid-cols-3 min-[860px]:landscape:inline-flex lg:inline-flex items-center gap-1.5 p-1.5 rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none shrink-0">
           {SPEAKERS_SUBTABS.map((tab) => {
             const Icon = tab.icon;
             const isActive = speakersSubTab === tab.id;
@@ -160,14 +160,14 @@ function PastoreioHub() {
 
   return (
     <div className="space-y-5 sm:space-y-6 min-w-0">
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 sm:gap-4 min-w-0">
+      <div className="flex flex-col md:landscape:flex-row md:landscape:items-center md:landscape:justify-between lg:flex-row lg:items-center lg:justify-between gap-3 sm:gap-4 min-w-0">
         <div className="min-w-0">
           <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight leading-tight text-[#18171C] dark:text-[#F4F4F6] break-words">
             Pastoreio
           </h1>
         </div>
 
-        <div className="w-full lg:w-auto grid grid-cols-1 sm:grid-cols-2 lg:inline-flex items-center gap-1.5 p-1.5 rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none shrink-0">
+        <div className="w-full md:landscape:w-auto lg:w-auto grid grid-cols-1 sm:grid-cols-2 md:landscape:inline-flex lg:inline-flex items-center gap-1.5 p-1.5 rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none shrink-0">
           {PASTOREIO_SUBTABS.map((tab) => {
             const Icon = tab.icon;
             const isActive = pastoreioSubTab === tab.id;

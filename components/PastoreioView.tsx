@@ -852,7 +852,7 @@ export default function PastoreioView() {
     return (
       <div
         key={person.id}
-        className="py-3.5 first:pt-2.5 last:pb-1 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+        className="py-3.5 first:pt-2.5 last:pb-1 flex flex-col md:landscape:flex-row md:landscape:items-center lg:flex-row lg:items-center justify-between gap-3"
       >
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -953,7 +953,7 @@ export default function PastoreioView() {
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 shrink-0 self-end lg:self-center">
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0 self-end md:landscape:self-center lg:self-center">
           {person.familyId ? (
             <button
               type="button"
@@ -1200,7 +1200,7 @@ export default function PastoreioView() {
                     key={fam.id}
                     className="rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none overflow-hidden"
                   >
-                    <div className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                    <div className="p-4 sm:p-5 flex flex-col md:landscape:flex-row md:landscape:items-center lg:flex-row lg:items-center justify-between gap-3">
                       <button
                         type="button"
                         onClick={() => toggleFamilyExpanded(fam.id)}
@@ -1422,7 +1422,7 @@ export default function PastoreioView() {
 
           <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
             {/* Calendário Mensal Interativo */}
-            <section className="md:col-span-5 rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none p-4 sm:p-5 space-y-4">
+            <section className="md:col-span-5 lg:col-span-4 rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none p-4 sm:p-5 space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-display text-base font-bold text-[#18171C] dark:text-[#F4F4F6]">
                   {calendarMonthLabel}
@@ -1554,7 +1554,7 @@ export default function PastoreioView() {
             </section>
 
             {/* Lista Cronológica de Visitas */}
-            <div className="md:col-span-7 space-y-4">
+            <div className="md:col-span-7 lg:col-span-8 space-y-4">
               {/* Visitas de Hoje */}
               {todayScheduledVisits.length > 0 && (
                 <section className="rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none p-4 sm:p-5 space-y-3">

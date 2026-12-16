@@ -1611,7 +1611,7 @@ export default function SpeakersSpreadsheetView() {
     <div className="space-y-4 min-w-0">
       {/* Barra superior de ações e filtros */}
       <section className="rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none p-4 space-y-3">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex flex-col md:landscape:flex-row md:landscape:items-center lg:flex-row lg:items-center justify-between gap-3">
           <div className="min-w-0">
             <h2 className="font-display text-base sm:text-lg font-bold text-[#18171C] dark:text-[#F4F4F6]">
               {showCoordSummary
@@ -1757,9 +1757,9 @@ export default function SpeakersSpreadsheetView() {
       {/* Caixa principal fixa no topo ao rolar: 3 botões de visualização + ano/setas, seguida da área de Coordenadores ou da Planilha */}
       <section className="rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/[0.12] shadow-xs dark:shadow-none">
         <div className="sticky top-0 z-30 rounded-t-2xl bg-white dark:bg-[#18171C] border-b-2 border-[#18171C]/25 dark:border-white/20 shadow-xs">
-          <div className="flex flex-col md:flex-row md:items-stretch justify-between">
-            <div className="flex-1 min-w-0 px-3 sm:px-4 py-2.5 sm:py-3 flex items-center justify-center md:justify-start md:border-r border-b md:border-b-0 border-[#18171C]/15 dark:border-white/15">
-              <div className="w-full md:w-auto flex flex-wrap items-center justify-center md:justify-start gap-1.5 p-1 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08]">
+          <div className="min-h-[125px] flex flex-col md:flex-row justify-end md:justify-between md:items-stretch">
+            <div className="flex-1 min-w-0 px-3 sm:px-4 pt-6 md:pt-0 pb-0 flex items-end justify-center md:border-r border-b md:border-b-0 border-[#18171C]/15 dark:border-white/15">
+              <div className="w-full md:w-auto flex flex-wrap items-center justify-center gap-1.5 p-1 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08]">
                 {(
                   [
                     {
@@ -1819,38 +1819,40 @@ export default function SpeakersSpreadsheetView() {
               </div>
             </div>
 
-            <div className="px-3 sm:px-5 py-2 sm:py-3 flex items-center justify-center gap-2 sm:gap-3 shrink-0">
-              <button
-                type="button"
-                onClick={() => handleStepYear(-1)}
-                disabled={prevExistingYear === null}
-                aria-label="Ano anterior"
-                title={
-                  prevExistingYear !== null
-                    ? `Ir para ${prevExistingYear}`
-                    : 'Não há ano anterior cadastrado'
-                }
-                className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-[#2B579A] dark:text-[#6DA2F5] hover:bg-[#2B579A]/10 dark:hover:bg-[#6DA2F5]/15 disabled:opacity-30 disabled:pointer-events-none transition-colors"
-              >
-                <ChevronLeft className="w-6 h-6" />
-              </button>
-              <span className="font-display text-2xl sm:text-3xl font-bold tracking-tight tabular-nums text-[#2B579A] dark:text-[#6DA2F5] min-w-[72px] text-center select-none">
-                {activeYear}
-              </span>
-              <button
-                type="button"
-                onClick={() => handleStepYear(1)}
-                disabled={nextExistingYear === null}
-                aria-label="Próximo ano"
-                title={
-                  nextExistingYear !== null
-                    ? `Ir para ${nextExistingYear}`
-                    : 'Use "+ Ano" para adicionar novos anos'
-                }
-                className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-[#2B579A] dark:text-[#6DA2F5] hover:bg-[#2B579A]/10 dark:hover:bg-[#6DA2F5]/15 disabled:opacity-30 disabled:pointer-events-none transition-colors"
-              >
-                <ChevronRight className="w-6 h-6" />
-              </button>
+            <div className="px-3 sm:px-5 pt-2 md:pt-0 pb-0 flex items-end justify-center shrink-0">
+              <div className="min-h-[54px] flex items-center justify-center gap-2 sm:gap-3">
+                <button
+                  type="button"
+                  onClick={() => handleStepYear(-1)}
+                  disabled={prevExistingYear === null}
+                  aria-label="Ano anterior"
+                  title={
+                    prevExistingYear !== null
+                      ? `Ir para ${prevExistingYear}`
+                      : 'Não há ano anterior cadastrado'
+                  }
+                  className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-[#2B579A] dark:text-[#6DA2F5] hover:bg-[#2B579A]/10 dark:hover:bg-[#6DA2F5]/15 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                >
+                  <ChevronLeft className="w-6 h-6" />
+                </button>
+                <span className="font-display text-2xl sm:text-3xl font-bold tracking-tight tabular-nums text-[#2B579A] dark:text-[#6DA2F5] min-w-[72px] text-center select-none">
+                  {activeYear}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleStepYear(1)}
+                  disabled={nextExistingYear === null}
+                  aria-label="Próximo ano"
+                  title={
+                    nextExistingYear !== null
+                      ? `Ir para ${nextExistingYear}`
+                      : 'Use "+ Ano" para adicionar novos anos'
+                  }
+                  className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-[#2B579A] dark:text-[#6DA2F5] hover:bg-[#2B579A]/10 dark:hover:bg-[#6DA2F5]/15 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                >
+                  <ChevronRight className="w-6 h-6" />
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -1920,7 +1922,7 @@ export default function SpeakersSpreadsheetView() {
                 : 'Nenhum coordenador encontrado com os filtros atuais.'}
             </p>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:landscape:grid-cols-3 xl:grid-cols-3 gap-3">
               {filteredCoordinatorDirectory.map((item) => {
                 const isEditing = editingCoordKey === item.key;
 
@@ -2124,19 +2126,19 @@ export default function SpeakersSpreadsheetView() {
         </div>
       ) : (
         <>
-        <div className="overflow-x-auto lg:landscape:overflow-x-visible xl:overflow-x-visible">
-          <div className="w-full min-w-[820px] lg:landscape:min-w-0 xl:min-w-0">
+        <div className="overflow-x-auto min-[880px]:landscape:overflow-x-visible xl:overflow-x-visible">
+          <div className="w-full min-w-[820px] min-[880px]:landscape:min-w-0 xl:min-w-0">
 
             {filteredRows.length === 0 ? (
               <div className="min-h-[420px] flex flex-col bg-[#F4F4F6]/50 dark:bg-[#111015]/50">
                 <table className="w-full table-fixed border-collapse text-xs">
                   <colgroup>
-                    <col className="w-[88px] lg:landscape:w-[9%] xl:w-[9%]" />
-                    <col className="w-[175px] lg:landscape:w-[20%] xl:w-[20%]" />
-                    <col className="w-[135px] lg:landscape:w-[15%] xl:w-[15%]" />
-                    <col className="lg:landscape:w-[27%] xl:w-[27%]" />
-                    <col className="w-[125px] lg:landscape:w-[13%] xl:w-[13%]" />
-                    <col className="w-[162px] lg:landscape:w-[16%] xl:w-[16%]" />
+                    <col className="w-[88px] min-[880px]:landscape:w-[9%] xl:w-[9%]" />
+                    <col className="w-[175px] min-[880px]:landscape:w-[20%] xl:w-[20%]" />
+                    <col className="w-[135px] min-[880px]:landscape:w-[15%] xl:w-[15%]" />
+                    <col className="min-[880px]:landscape:w-[27%] xl:w-[27%]" />
+                    <col className="w-[125px] min-[880px]:landscape:w-[13%] xl:w-[13%]" />
+                    <col className="w-[162px] min-[880px]:landscape:w-[16%] xl:w-[16%]" />
                   </colgroup>
                   <thead>
                     <tr className="bg-[#232730] dark:bg-[#0D0D12] text-white border-b border-[#18171C]/25 dark:border-white/15">
@@ -2209,12 +2211,12 @@ export default function SpeakersSpreadsheetView() {
               <div className="min-h-[420px]">
                 <table className="w-full table-fixed border-collapse text-xs">
                   <colgroup>
-                    <col className="w-[88px] lg:landscape:w-[9%] xl:w-[9%]" />
-                    <col className="w-[175px] lg:landscape:w-[20%] xl:w-[20%]" />
-                    <col className="w-[135px] lg:landscape:w-[15%] xl:w-[15%]" />
-                    <col className="lg:landscape:w-[27%] xl:w-[27%]" />
-                    <col className="w-[125px] lg:landscape:w-[13%] xl:w-[13%]" />
-                    <col className="w-[162px] lg:landscape:w-[16%] xl:w-[16%]" />
+                    <col className="w-[88px] min-[880px]:landscape:w-[9%] xl:w-[9%]" />
+                    <col className="w-[175px] min-[880px]:landscape:w-[20%] xl:w-[20%]" />
+                    <col className="w-[135px] min-[880px]:landscape:w-[15%] xl:w-[15%]" />
+                    <col className="min-[880px]:landscape:w-[27%] xl:w-[27%]" />
+                    <col className="w-[125px] min-[880px]:landscape:w-[13%] xl:w-[13%]" />
+                    <col className="w-[162px] min-[880px]:landscape:w-[16%] xl:w-[16%]" />
                   </colgroup>
 
                   <tbody>
@@ -2640,8 +2642,8 @@ export default function SpeakersSpreadsheetView() {
                     {(
                       [
                         { value: 'incoming', label: 'Orador de Fora' },
-                        { value: 'outgoing', label: 'Saindo' },
-                        { value: 'local_home', label: 'Local (Na congregação)' },
+                        { value: 'outgoing', label: 'Orador Saindo' },
+                        { value: 'local_home', label: 'Orador Local' },
                       ] as const
                     ).map((opt) => (
                       <button

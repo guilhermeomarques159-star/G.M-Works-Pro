@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import Image from 'next/image';
 import {
   Timer,
@@ -12,13 +12,21 @@ import {
   Download,
   Share,
   FolderArchive,
+  FolderUp,
   Loader2,
   Check,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useMeeting } from './MeetingProvider';
+import ConfirmDialog from './ConfirmDialog';
 import { usePWAInstall } from '@/hooks/use-pwa-install';
-import { createAndSaveLocalBackup } from '@/lib/local-backup';
+import {
+  applyParsedLocalBackup,
+  createAndSaveLocalBackup,
+  parseLocalBackupFile,
+  ParsedLocalBackup,
+  pickBackupFileWithNativeApi,
+} from '@/lib/local-backup';
 import {
   LOGOTIPO_DATA_URI,
   LOGOTIPO_HEIGHT,
@@ -30,7 +38,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     activeSidebarTab,
     setActiveSidebarTab,
     setChairmanSubTab,
-    speakersSubTab,
     timer,
     wakeLockActive,
     pastoreioVisits,
@@ -39,14 +46,18 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(true);
   const [showIOSGuide, setShowIOSGuide] = useState(false);
   const [backingUp, setBackingUp] = useState(false);
+  const [restoringBackup, setRestoringBackup] = useState(false);
+  const [pendingRestore, setPendingRestore] =
+    useState<ParsedLocalBackup | null>(null);
   const [backupFeedback, setBackupFeedback] = useState<{
     kind: 'success' | 'error';
     message: string;
   } | null>(null);
+  const restoreInputRef = useRef<HTMLInputElement | null>(null);
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
 
   const handleLocalBackup = async () => {
-    if (backingUp) return;
+    if (backingUp || restoringBackup) return;
     setBackingUp(true);
     setBackupFeedback(null);
     try {
@@ -71,6 +82,72 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       });
     } finally {
       setBackingUp(false);
+    }
+  };
+
+  const processSelectedRestoreFile = async (file: File) => {
+    setRestoringBackup(true);
+    setBackupFeedback(null);
+    try {
+      const parsed = await parseLocalBackupFile(file);
+      setPendingRestore(parsed);
+    } catch (err) {
+      setBackupFeedback({
+        kind: 'error',
+        message:
+          err instanceof Error && err.message
+            ? err.message
+            : 'Arquivo de backup inválido ou corrompido.',
+      });
+    } finally {
+      setRestoringBackup(false);
+    }
+  };
+
+  const handleTriggerRestoreBackup = async () => {
+    if (backingUp || restoringBackup) return;
+    setBackupFeedback(null);
+    const nativePick = await pickBackupFileWithNativeApi();
+    if (nativePick.status === 'cancelled') {
+      return;
+    }
+    if (nativePick.status === 'picked') {
+      await processSelectedRestoreFile(nativePick.file);
+      return;
+    }
+    restoreInputRef.current?.click();
+  };
+
+  const handleRestoreFileInputChange = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    await processSelectedRestoreFile(file);
+  };
+
+  const handleConfirmRestore = async () => {
+    if (!pendingRestore || restoringBackup) return;
+    const toApply = pendingRestore;
+    setPendingRestore(null);
+    setRestoringBackup(true);
+    setBackupFeedback(null);
+    try {
+      await applyParsedLocalBackup(toApply);
+      setBackupFeedback({
+        kind: 'success',
+        message: 'Backup restaurado! Atualizando aplicativo...',
+      });
+      window.setTimeout(() => {
+        window.location.reload();
+      }, 500);
+    } catch {
+      setRestoringBackup(false);
+      setBackupFeedback({
+        kind: 'error',
+        message: 'Não foi possível restaurar o backup selecionado.',
+      });
     }
   };
 
@@ -126,10 +203,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               animate={{ x: 0 }}
               exit={{ x: -304 }}
               transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-              className="w-[292px] max-w-[84vw] h-full pt-safe-header pb-safe bg-white dark:bg-[#18171C] text-[#18171C] dark:text-[#F4F4F6] border-r border-[#18171C]/10 dark:border-white/[0.1] flex flex-col shadow-2xl"
+              className="w-[292px] max-w-[84vw] h-full pt-safe-header pb-safe pl-safe overflow-y-auto bg-white dark:bg-[#18171C] text-[#18171C] dark:text-[#F4F4F6] border-r border-[#18171C]/10 dark:border-white/[0.1] flex flex-col shadow-2xl"
             >
               {/* Brand header: transparent background with enlarged centered GM icon + Works Pro filling the header area */}
-              <div className="relative h-[116px] px-3 pt-3 pb-2 flex items-center justify-center overflow-hidden shrink-0">
+              <div className="relative h-[116px] [@media(orientation:landscape)_and_(max-height:520px)]:h-[74px] px-3 pt-3 [@media(orientation:landscape)_and_(max-height:520px)]:pt-2 pb-2 flex items-center justify-center overflow-hidden shrink-0">
                 <div className="w-full flex items-center justify-center gap-2.5 min-w-0 structural-media-lock">
                   <Image
                     src={LOGOTIPO_DATA_URI}
@@ -140,9 +217,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                     priority
                     decoding="sync"
                     draggable={false}
-                    className="h-11 min-[380px]:h-[52px] w-auto shrink-0 object-contain structural-media-lock"
+                    className="h-11 min-[380px]:h-[52px] [@media(orientation:landscape)_and_(max-height:520px)]:h-9 w-auto shrink-0 object-contain structural-media-lock"
                   />
-                  <span className="font-display text-[28px] min-[380px]:text-[34px] font-bold tracking-tight leading-none whitespace-nowrap">
+                  <span className="font-display text-[28px] min-[380px]:text-[34px] [@media(orientation:landscape)_and_(max-height:520px)]:text-[24px] font-bold tracking-tight leading-none whitespace-nowrap">
                     <span className="text-black dark:text-white">Works</span>{' '}
                     <span className="text-[#0E588C] dark:text-[#2B7EC1]">Pro</span>
                   </span>
@@ -160,7 +237,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               {/* Palette accent bar: Cobalt -> Bronze -> Forest */}
               <div className="h-[2px] w-full bg-gradient-to-r from-[#2756CA] via-[#765528] to-[#244437] shrink-0" />
 
-              <nav className="flex-1 px-3 py-4 overflow-y-auto space-y-1.5">
+              <nav className="flex-1 [@media(orientation:landscape)_and_(max-height:520px)]:flex-none px-3 py-4 [@media(orientation:landscape)_and_(max-height:520px)]:py-2 overflow-y-auto space-y-1.5">
                 <button
                   type="button"
                   onClick={openPresidente}
@@ -227,7 +304,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                 </button>
               </nav>
 
-              <div className="p-4 border-t border-[#18171C]/10 dark:border-white/[0.08] space-y-2.5 shrink-0 bg-[#F4F4F6]/80 dark:bg-[#141318]">
+              <div className="p-4 [@media(orientation:landscape)_and_(max-height:520px)]:p-2.5 border-t border-[#18171C]/10 dark:border-white/[0.08] space-y-2.5 [@media(orientation:landscape)_and_(max-height:520px)]:space-y-1.5 shrink-0 bg-[#F4F4F6]/80 dark:bg-[#141318]">
                 {timer.phase !== 'idle' && timer.selectedMeeting && (
                   <button
                     type="button"
@@ -262,7 +339,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                 <button
                   type="button"
                   onClick={handleLocalBackup}
-                  disabled={backingUp}
+                  disabled={backingUp || restoringBackup}
                   className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#1F1E25] hover:bg-[#2756CA]/10 dark:hover:bg-[#2756CA]/20 disabled:opacity-60 border border-[#18171C]/12 dark:border-white/[0.1] text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold flex items-center justify-between gap-2 transition-colors"
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
@@ -275,10 +352,36 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                       {backingUp ? 'Gerando backup...' : 'Fazer Backup Local'}
                     </span>
                   </span>
-                  <span className="text-[11px] font-medium text-[#18171C]/55 dark:text-[#F4F4F6]/55 shrink-0">
-                    .ZIP
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleTriggerRestoreBackup}
+                  disabled={backingUp || restoringBackup}
+                  className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#1F1E25] hover:bg-[#244437]/10 dark:hover:bg-[#244437]/25 disabled:opacity-60 border border-[#18171C]/12 dark:border-white/[0.1] text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold flex items-center justify-between gap-2 transition-colors"
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    {restoringBackup ? (
+                      <Loader2 className="w-4 h-4 text-[#244437] dark:text-[#5EC498] animate-spin shrink-0" />
+                    ) : (
+                      <FolderUp className="w-4 h-4 text-[#244437] dark:text-[#5EC498] shrink-0" />
+                    )}
+                    <span className="truncate">
+                      {restoringBackup
+                        ? 'Restaurando backup...'
+                        : 'Restaurar Backup Local'}
+                    </span>
                   </span>
                 </button>
+
+                <input
+                  ref={restoreInputRef}
+                  type="file"
+                  accept=".zip,.json,application/zip,application/x-zip-compressed,application/json"
+                  onChange={handleRestoreFileInputChange}
+                  className="hidden"
+                  aria-hidden="true"
+                />
 
                 {backupFeedback && (
                   <p
@@ -377,16 +480,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       )}
 
       {/* Independent Scrollable Main Content Area (header scrolls with page; only bottom timer bar stays fixed) */}
-      <main className="flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden overscroll-contain px-safe pb-safe">
-        <header className="w-full pt-safe-header bg-white/95 dark:bg-[#18171C]/95 border-b border-[#18171C]/10 dark:border-white/[0.08]">
-          <div
-            className={`mx-auto w-full h-[56px] sm:h-[60px] px-3 min-[390px]:px-4 sm:px-5 flex items-center justify-between gap-2 ${
-              activeSidebarTab === 'coordenador_oradores' &&
-              speakersSubTab === 'planilha'
-                ? 'md:max-w-[840px] lg:landscape:max-w-[960px]'
-                : 'md:max-w-[840px]'
-            }`}
-          >
+      <main className="flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden overscroll-contain pb-safe">
+        <header className="w-full pt-safe-header px-safe bg-white/95 dark:bg-[#18171C]/95 border-b border-[#18171C]/10 dark:border-white/[0.08]">
+          <div className="mx-auto w-full md:max-w-[840px] landscape:max-w-none h-[56px] sm:h-[60px] px-3 min-[390px]:px-4 sm:px-5 flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={() => setMenuOpen(true)}
@@ -406,17 +502,33 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <div
-          className={`mx-auto w-full px-3 min-[390px]:px-4 sm:px-5 pt-4 sm:pt-6 pb-4 sm:pb-5 ${
-            activeSidebarTab === 'coordenador_oradores' &&
-            speakersSubTab === 'planilha'
-              ? 'md:max-w-[840px] lg:landscape:max-w-[960px]'
-              : 'md:max-w-[840px]'
-          }`}
-        >
-          {children}
+        <div className="w-full px-safe">
+          <div className="mx-auto w-full md:max-w-[840px] landscape:max-w-none px-3 min-[390px]:px-4 sm:px-5 pt-4 sm:pt-6 pb-4 sm:pb-5">
+            {children}
+          </div>
         </div>
       </main>
+
+      <ConfirmDialog
+        open={Boolean(pendingRestore)}
+        title="Restaurar backup local"
+        description={
+          pendingRestore
+            ? `Deseja restaurar o backup "${pendingRestore.backupFolderLabel}"${
+                pendingRestore.createdAtLabel
+                  ? ` (${pendingRestore.createdAtLabel})`
+                  : ''
+              }${
+                pendingRestore.letters.length > 0
+                  ? ` com ${pendingRestore.letters.length} carta(s) em PDF`
+                  : ''
+              }? Os dados atuais salvos neste dispositivo serão substituídos.`
+            : ''
+        }
+        confirmLabel="Restaurar"
+        onConfirm={() => void handleConfirmRestore()}
+        onCancel={() => setPendingRestore(null)}
+      />
     </div>
   );
 }

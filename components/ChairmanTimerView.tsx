@@ -1114,7 +1114,7 @@ export default function ChairmanTimerView() {
       {/* Barra Fixa no Final da Página: altura útil 60-64px + safe-area-inset-bottom */}
       {!meetings[activeMeetingType].noTimedParts && hasTimedParts && (
       <div className="fixed bottom-0 left-0 right-0 w-full z-30 bg-white/95 dark:bg-[#18171C]/95 backdrop-blur-md border-t border-[#18171C]/10 dark:border-white/[0.1] pb-safe-bar px-safe">
-        <div className="mx-auto w-full md:max-w-[840px] h-[60px] sm:h-[64px] px-3 min-[390px]:px-4 sm:px-5 flex items-center justify-between gap-2 sm:gap-4">
+        <div className="mx-auto w-full md:max-w-[840px] landscape:max-w-none h-[60px] sm:h-[64px] px-3 min-[390px]:px-4 sm:px-5 flex items-center justify-between gap-2 sm:gap-4">
           {/* Esquerda: Duração Total da Reunião (só pausa quando acionar Fim) */}
           <div className="flex flex-col min-w-0 shrink-0">
             <span className="text-[11px] font-medium text-[#18171C]/60 dark:text-[#F4F4F6]/60 leading-none mb-1 whitespace-nowrap">

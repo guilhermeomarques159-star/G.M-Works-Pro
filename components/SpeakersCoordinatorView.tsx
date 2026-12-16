@@ -1659,7 +1659,7 @@ export default function SpeakersCoordinatorView() {
                           return (
                             <div
                               key={item.id}
-                              className="py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+                              className="py-3.5 flex flex-col md:landscape:flex-row md:landscape:items-center lg:flex-row lg:items-center justify-between gap-3"
                             >
                               {/* Bloco esquerdo organizado: Data/Tipo -> Orador & Congregação -> Tema -> Detalhes */}
                               <div className="min-w-0 flex-1 grid grid-cols-1 sm:grid-cols-12 gap-2.5 sm:gap-4 items-start">
@@ -1813,7 +1813,7 @@ export default function SpeakersCoordinatorView() {
                               </div>
 
                               {/* Botões de ação à direita */}
-                              <div className="flex flex-wrap items-center gap-1.5 shrink-0 self-end lg:self-center">
+                              <div className="flex flex-wrap items-center gap-1.5 shrink-0 self-end md:landscape:self-center lg:self-center">
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -1902,7 +1902,7 @@ export default function SpeakersCoordinatorView() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+        <div className="grid grid-cols-1 md:landscape:grid-cols-2 lg:grid-cols-2 gap-5 items-start">
           {/* Coluna Esquerda: Seletor + Campos editáveis */}
           <div className="space-y-3.5 min-w-0">
             <div className="space-y-1.5 min-w-0">
