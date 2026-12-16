@@ -308,12 +308,12 @@ function OratoriaRatingSelect({
 
   const triggerClassName =
     variant === 'modal'
-      ? `w-full min-h-[40px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 inline-flex items-center justify-between gap-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#2756CA]/40 cursor-pointer transition-colors ${
+      ? `w-full min-h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 inline-flex items-center justify-between gap-2 text-base focus:outline-none focus:ring-2 focus:ring-[#2756CA]/40 cursor-pointer transition-colors ${
           value
             ? getSpeakerRatingTextTone(value)
             : 'text-[#18171C]/65 dark:text-[#F4F4F6]/65'
         }`
-      : `w-full min-h-[32px] px-1.5 rounded-md bg-transparent hover:bg-black/[0.04] dark:hover:bg-white/[0.06] inline-flex items-center justify-center gap-1 text-xs focus:outline-none focus:ring-2 focus:ring-[#2756CA]/40 cursor-pointer transition-colors ${getSpeakerRatingTextTone(
+      : `w-full min-h-[44px] px-1.5 rounded-md bg-transparent hover:bg-black/[0.04] dark:hover:bg-white/[0.06] inline-flex items-center justify-center gap-1 text-xs focus:outline-none focus:ring-2 focus:ring-[#2756CA]/40 cursor-pointer transition-colors ${getSpeakerRatingTextTone(
           value || undefined
         )}`;
 
@@ -370,7 +370,7 @@ function OratoriaRatingSelect({
                     onChange(opt.value ? opt.value : undefined);
                     setOpen(false);
                   }}
-                  className={`w-full min-h-[34px] px-2.5 py-1.5 rounded-lg text-xs text-left inline-flex items-center justify-between gap-2 transition-colors ${
+                  className={`w-full min-h-[44px] px-3 py-1.5 rounded-lg text-sm text-left inline-flex items-center justify-between gap-2 transition-colors ${
                     isSelected
                       ? isBom
                         ? 'bg-[#2756CA]/10 dark:bg-[#7AA2FF]/15'
@@ -1647,7 +1647,7 @@ export default function SpeakersSpreadsheetView() {
               <button
                 type="button"
                 onClick={handleExportPdf}
-                className="min-h-[40px] px-3 py-2 rounded-xl bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
               >
                 <FileDown className="w-3.5 h-3.5 shrink-0 text-[#2756CA] dark:text-[#7AA2FF]" />
                 <span>Baixar PDF</span>
@@ -1658,7 +1658,7 @@ export default function SpeakersSpreadsheetView() {
               type="button"
               onClick={() => openNewRowModal('talk')}
               aria-label="+ Discurso/ Eventos"
-              className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
             >
               <Plus className="w-4 h-4 shrink-0" />
               <span>Discurso/ Eventos</span>
@@ -1681,7 +1681,7 @@ export default function SpeakersSpreadsheetView() {
                   ? 'Buscar coordenador, congregação, telefone ou observação...'
                   : 'Buscar orador, congregação, tema, coordenador ou anotação...'
               }
-              className="w-full min-w-0 h-[42px] pl-9 pr-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08] text-xs sm:text-sm text-[#18171C] dark:text-[#F4F4F6]"
+              className="w-full min-w-0 h-[44px] pl-9 pr-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08] text-base text-[#18171C] dark:text-[#F4F4F6]"
             />
           </div>
 
@@ -1695,7 +1695,7 @@ export default function SpeakersSpreadsheetView() {
                     e.target.value as 'all' | 'pending' | SpeakerPerformanceRating
                   )
                 }
-                className={`w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08] text-xs sm:text-sm ${
+                className={`w-full min-w-0 h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08] text-base ${
                   speakerRatingFilter === 'bom'
                     ? 'font-semibold text-[#2756CA] dark:text-[#7AA2FF]'
                     : 'text-[#18171C] dark:text-[#F4F4F6]'
@@ -1742,7 +1742,7 @@ export default function SpeakersSpreadsheetView() {
                   e.target.value as 'all' | 'pending' | SpeakerPerformanceRating
                 )
               }
-              className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08] text-xs sm:text-sm text-[#18171C] dark:text-[#F4F4F6]"
+              className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08] text-base text-[#18171C] dark:text-[#F4F4F6]"
             >
               <option value="all">Coordenador: Todas as notas</option>
               <option value="bom">Coordenador: Bom</option>
@@ -1784,7 +1784,7 @@ export default function SpeakersSpreadsheetView() {
                         setEditingCoordKey(null);
                         setActiveScopeFilter(btn.id);
                       }}
-                      className={`min-h-[36px] px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold tabular-nums transition-colors whitespace-nowrap ${
+                      className={`min-h-[44px] px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold tabular-nums transition-colors whitespace-nowrap ${
                         isActive
                           ? 'bg-[#2756CA] text-white shadow-xs'
                           : 'text-[#18171C]/75 dark:text-[#F4F4F6]/75 hover:text-[#18171C] dark:hover:text-[#F4F4F6] hover:bg-white/80 dark:hover:bg-white/[0.06]'
@@ -1801,7 +1801,7 @@ export default function SpeakersSpreadsheetView() {
                     setShowCoordSummary(true);
                     setConfirmClearAllCoords(false);
                   }}
-                  className={`min-h-[36px] px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold tabular-nums inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                  className={`min-h-[44px] px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold tabular-nums inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
                     showCoordSummary
                       ? 'bg-[#2756CA] text-white shadow-xs'
                       : 'text-[#18171C]/75 dark:text-[#F4F4F6]/75 hover:text-[#18171C] dark:hover:text-[#F4F4F6] hover:bg-white/80 dark:hover:bg-white/[0.06]'
@@ -1830,7 +1830,7 @@ export default function SpeakersSpreadsheetView() {
                     ? `Ir para ${prevExistingYear}`
                     : 'Não há ano anterior cadastrado'
                 }
-                className="min-h-[38px] min-w-[38px] rounded-xl flex items-center justify-center text-[#2B579A] dark:text-[#6DA2F5] hover:bg-[#2B579A]/10 dark:hover:bg-[#6DA2F5]/15 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-[#2B579A] dark:text-[#6DA2F5] hover:bg-[#2B579A]/10 dark:hover:bg-[#6DA2F5]/15 disabled:opacity-30 disabled:pointer-events-none transition-colors"
               >
                 <ChevronLeft className="w-6 h-6" />
               </button>
@@ -1847,7 +1847,7 @@ export default function SpeakersSpreadsheetView() {
                     ? `Ir para ${nextExistingYear}`
                     : 'Use "+ Ano" para adicionar novos anos'
                 }
-                className="min-h-[38px] min-w-[38px] rounded-xl flex items-center justify-center text-[#2B579A] dark:text-[#6DA2F5] hover:bg-[#2B579A]/10 dark:hover:bg-[#6DA2F5]/15 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-[#2B579A] dark:text-[#6DA2F5] hover:bg-[#2B579A]/10 dark:hover:bg-[#6DA2F5]/15 disabled:opacity-30 disabled:pointer-events-none transition-colors"
               >
                 <ChevronRight className="w-6 h-6" />
               </button>
@@ -1871,21 +1871,21 @@ export default function SpeakersSpreadsheetView() {
             <div className="flex flex-wrap items-center gap-2 shrink-0">
               {coordinatorDirectory.length > 0 &&
                 (confirmClearAllCoords ? (
-                  <div className="inline-flex items-center gap-1.5 rounded-lg bg-rose-500/10 dark:bg-rose-500/15 border border-rose-500/25 px-2 py-1">
+                  <div className="inline-flex items-center gap-1.5 rounded-lg bg-rose-500/10 dark:bg-rose-500/15 border border-rose-500/25 px-2.5 py-1">
                     <span className="text-[11px] font-semibold text-rose-700 dark:text-rose-300">
                       Apagar todos?
                     </span>
                     <button
                       type="button"
                       onClick={handleDeleteAllCoordinators}
-                      className="px-2 py-1 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold transition-colors"
+                      className="min-h-[44px] px-2.5 py-1 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition-colors"
                     >
                       Confirmar
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmClearAllCoords(false)}
-                      className="px-2 py-1 rounded-md bg-black/10 hover:bg-black/15 dark:bg-white/10 dark:hover:bg-white/15 text-[#18171C] dark:text-[#F4F4F6] text-[11px] font-semibold transition-colors"
+                      className="min-h-[44px] px-2.5 py-1 rounded-md bg-black/10 hover:bg-black/15 dark:bg-white/10 dark:hover:bg-white/15 text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold transition-colors"
                     >
                       Cancelar
                     </button>
@@ -1894,7 +1894,7 @@ export default function SpeakersSpreadsheetView() {
                   <button
                     type="button"
                     onClick={() => setConfirmClearAllCoords(true)}
-                    className="min-h-[36px] px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/18 dark:bg-rose-500/15 dark:hover:bg-rose-500/25 text-rose-700 dark:text-rose-300 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                    className="min-h-[44px] px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/18 dark:bg-rose-500/15 dark:hover:bg-rose-500/25 text-rose-700 dark:text-rose-300 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                   >
                     <Trash2 className="w-3.5 h-3.5 shrink-0" />
                     <span>Apagar todos</span>
@@ -1905,7 +1905,7 @@ export default function SpeakersSpreadsheetView() {
                 type="button"
                 onClick={openNewCoordinatorModal}
                 aria-label="+ Coordenador de Oradores"
-                className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                className="min-h-[44px] px-3.5 py-1.5 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
               >
                 <Plus className="w-4 h-4 shrink-0" />
                 <span>Coordenador de Oradores</span>
@@ -1920,7 +1920,7 @@ export default function SpeakersSpreadsheetView() {
                 : 'Nenhum coordenador encontrado com os filtros atuais.'}
             </p>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {filteredCoordinatorDirectory.map((item) => {
                 const isEditing = editingCoordKey === item.key;
 
@@ -1939,9 +1939,9 @@ export default function SpeakersSpreadsheetView() {
                           type="button"
                           onClick={() => setEditingCoordKey(null)}
                           aria-label="Cancelar edição do coordenador"
-                          className="p-1 rounded-md text-[#18171C]/60 dark:text-[#F4F4F6]/60 hover:bg-black/5 dark:hover:bg-white/10"
+                          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-[#18171C]/60 dark:text-[#F4F4F6]/60 hover:bg-black/5 dark:hover:bg-white/10"
                         >
-                          <X className="w-3.5 h-3.5" />
+                          <X className="w-4 h-4" />
                         </button>
                       </div>
 
@@ -1952,7 +1952,7 @@ export default function SpeakersSpreadsheetView() {
                           onChange={(e) => setCoordEditName(e.target.value)}
                           placeholder="Nome do coordenador"
                           aria-label="Nome do coordenador"
-                          className="w-full min-w-0 h-[38px] px-2.5 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/12 text-xs text-[#18171C] dark:text-[#F4F4F6]"
+                          className="w-full min-w-0 h-[44px] px-3 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/12 text-base text-[#18171C] dark:text-[#F4F4F6]"
                         />
                         <input
                           type="text"
@@ -1960,7 +1960,7 @@ export default function SpeakersSpreadsheetView() {
                           onChange={(e) => setCoordEditCong(e.target.value)}
                           placeholder="Congregação e cidade"
                           aria-label="Congregação e cidade"
-                          className="w-full min-w-0 h-[38px] px-2.5 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/12 text-xs text-[#18171C] dark:text-[#F4F4F6]"
+                          className="w-full min-w-0 h-[44px] px-3 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/12 text-base text-[#18171C] dark:text-[#F4F4F6]"
                         />
                         <div className="space-y-1.5">
                           <input
@@ -1975,7 +1975,7 @@ export default function SpeakersSpreadsheetView() {
                             }
                             placeholder="(00) 00000-0000"
                             aria-label="Telefone do coordenador"
-                            className="w-full min-w-0 h-[38px] px-2.5 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/12 text-xs tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
+                            className="w-full min-w-0 h-[44px] px-3 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/12 text-base tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
                           />
                           <div className="flex items-center gap-1.5 min-w-0">
                             <select
@@ -1990,7 +1990,7 @@ export default function SpeakersSpreadsheetView() {
                                   e.target.value as SpeakerPerformanceRating | ''
                                 )
                               }
-                              className="w-full min-w-0 h-[38px] px-2 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/12 text-xs text-[#18171C] dark:text-[#F4F4F6]"
+                              className="w-full min-w-0 h-[44px] px-2.5 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/12 text-base text-[#18171C] dark:text-[#F4F4F6]"
                             >
                               <option value="">Sem Nota</option>
                               {COORDINATOR_RATING_OPTIONS.map((opt) => (
@@ -2000,7 +2000,7 @@ export default function SpeakersSpreadsheetView() {
                               ))}
                             </select>
                             <span
-                              className={`h-[38px] px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center justify-center shrink-0 ${getRatingColorBadgeClass(coordEditRating)}`}
+                              className={`h-[44px] px-2.5 rounded-lg text-xs font-bold inline-flex items-center justify-center shrink-0 ${getRatingColorBadgeClass(coordEditRating)}`}
                             >
                               {coordEditRating
                                 ? RATING_LABEL[coordEditRating]
@@ -2016,7 +2016,7 @@ export default function SpeakersSpreadsheetView() {
                           }
                           placeholder="Texto de arranjo / status (opcional)"
                           aria-label="Texto de arranjo do coordenador"
-                          className="w-full min-w-0 h-[38px] px-2.5 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/12 text-xs text-[#18171C] dark:text-[#F4F4F6]"
+                          className="w-full min-w-0 h-[44px] px-3 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/12 text-base text-[#18171C] dark:text-[#F4F4F6]"
                         />
                         <textarea
                           rows={2}
@@ -2024,32 +2024,32 @@ export default function SpeakersSpreadsheetView() {
                           onChange={(e) => setCoordEditNotes(e.target.value)}
                           placeholder="Observações sobre o coordenador..."
                           aria-label="Observações sobre o coordenador"
-                          className="w-full p-2 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/12 text-xs text-[#18171C] dark:text-[#F4F4F6]"
+                          className="w-full p-2.5 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/12 text-base text-[#18171C] dark:text-[#F4F4F6]"
                         />
                       </div>
 
-                      <div className="flex items-center justify-between gap-1.5 pt-0.5">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5 pt-0.5">
                         <button
                           type="button"
                           onClick={() => handleDeleteCoordinatorCard(item)}
-                          className="min-h-[32px] px-2.5 rounded-lg bg-rose-500/12 hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 text-[11px] font-semibold inline-flex items-center gap-1"
+                          className="min-h-[44px] px-3 rounded-lg bg-rose-500/12 hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 text-xs font-semibold inline-flex items-center gap-1"
                         >
-                          <Trash2 className="w-3 h-3" />
+                          <Trash2 className="w-3.5 h-3.5" />
                           <span>Apagar</span>
                         </button>
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
                             onClick={() => setEditingCoordKey(null)}
-                            className="min-h-[32px] px-2.5 rounded-lg bg-black/8 hover:bg-black/12 dark:bg-white/10 dark:hover:bg-white/15 text-[#18171C] dark:text-[#F4F4F6] text-[11px] font-semibold"
+                            className="min-h-[44px] px-3 rounded-lg bg-black/8 hover:bg-black/12 dark:bg-white/10 dark:hover:bg-white/15 text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold"
                           >
                             Cancelar
                           </button>
                           <button
                             type="submit"
-                            className="min-h-[32px] px-3 rounded-lg bg-[#2756CA] hover:bg-[#1E46AD] text-white text-[11px] font-semibold inline-flex items-center gap-1"
+                            className="min-h-[44px] px-3.5 rounded-lg bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs font-semibold inline-flex items-center gap-1"
                           >
-                            <Check className="w-3 h-3" />
+                            <Check className="w-3.5 h-3.5" />
                             <span>Salvar</span>
                           </button>
                         </div>
@@ -2083,9 +2083,9 @@ export default function SpeakersSpreadsheetView() {
                           onClick={() => handleStartEditCoordinator(item)}
                           aria-label={`Editar coordenador ${item.coordinatorName}`}
                           title="Editar Coordenador"
-                          className="min-h-[30px] px-2 py-1 rounded-md bg-[#2756CA]/10 hover:bg-[#2756CA]/18 text-[#2756CA] dark:text-[#7AA2FF] text-[11px] font-semibold inline-flex items-center gap-1 transition-colors"
+                          className="min-h-[44px] px-2.5 py-1 rounded-lg bg-[#2756CA]/10 hover:bg-[#2756CA]/18 text-[#2756CA] dark:text-[#7AA2FF] text-xs font-semibold inline-flex items-center gap-1 transition-colors"
                         >
-                          <Pencil className="w-3 h-3 shrink-0" />
+                          <Pencil className="w-3.5 h-3.5 shrink-0" />
                           <span>Editar Coordenador</span>
                         </button>
                         <button
@@ -2093,9 +2093,9 @@ export default function SpeakersSpreadsheetView() {
                           onClick={() => handleDeleteCoordinatorCard(item)}
                           aria-label={`Apagar coordenador ${item.coordinatorName}`}
                           title="Apagar coordenador"
-                          className="min-h-[30px] min-w-[30px] p-1.5 rounded-md hover:bg-rose-500/15 text-rose-600 dark:text-rose-400 inline-flex items-center justify-center transition-colors"
+                          className="min-h-[44px] min-w-[44px] rounded-lg hover:bg-rose-500/15 text-rose-600 dark:text-rose-400 inline-flex items-center justify-center transition-colors"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
                     </div>
@@ -2196,7 +2196,7 @@ export default function SpeakersSpreadsheetView() {
                       <button
                         type="button"
                         onClick={() => openNewRowModal('talk')}
-                        className="min-h-[40px] px-4 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                        className="min-h-[44px] px-4 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs font-semibold inline-flex items-center gap-1.5"
                       >
                         <Plus className="w-4 h-4" />
                         <span>Adicionar Primeiro Discurso</span>
@@ -2497,7 +2497,7 @@ export default function SpeakersSpreadsheetView() {
             return (
               <div
                 key={yr}
-                className={`min-h-[34px] rounded-t-lg rounded-b-md text-xs font-bold tabular-nums transition-colors inline-flex items-center overflow-hidden ${
+                className={`min-h-[44px] rounded-t-lg rounded-b-md text-xs font-bold tabular-nums transition-colors inline-flex items-center overflow-hidden ${
                   isActive
                     ? 'bg-white dark:bg-[#1E5266] text-[#1E5266] dark:text-white border border-[#18171C]/15 dark:border-white/20 shadow-xs'
                     : 'bg-[#1E5266] hover:bg-[#25657D] text-white/90 dark:bg-[#23222A] dark:hover:bg-[#2E2D37] dark:text-[#F4F4F6]/80'
@@ -2508,7 +2508,7 @@ export default function SpeakersSpreadsheetView() {
                   onClick={() => {
                     setSelectedYear(yr);
                   }}
-                  className={`min-h-[34px] py-1 text-left ${
+                  className={`min-h-[44px] py-1 text-left ${
                     canDelete ? 'pl-3.5 pr-1.5' : 'px-3.5'
                   }`}
                 >
@@ -2520,13 +2520,13 @@ export default function SpeakersSpreadsheetView() {
                     onClick={() => handleRequestDeleteYear(yr)}
                     aria-label={`Apagar ano ${yr}`}
                     title={`Apagar ano ${yr}`}
-                    className={`min-h-[34px] px-1.5 inline-flex items-center justify-center transition-colors ${
+                    className={`min-h-[44px] min-w-[44px] inline-flex items-center justify-center transition-colors ${
                       isActive
                         ? 'text-[#1E5266]/60 hover:text-rose-600 hover:bg-rose-500/10 dark:text-white/65 dark:hover:text-rose-300'
                         : 'text-white/65 hover:text-rose-200 hover:bg-black/15 dark:text-[#F4F4F6]/55 dark:hover:text-rose-300'
                     }`}
                   >
-                    <X className="w-3.5 h-3.5" />
+                    <X className="w-4 h-4" />
                   </button>
                 )}
               </div>
@@ -2536,7 +2536,7 @@ export default function SpeakersSpreadsheetView() {
           {addingYear ? (
             <form
               onSubmit={handleAddYearSubmit}
-              className="inline-flex items-center gap-1"
+              className="inline-flex items-center gap-1.5"
             >
               <input
                 type="number"
@@ -2545,22 +2545,22 @@ export default function SpeakersSpreadsheetView() {
                 value={newYearInput}
                 onChange={(e) => setNewYearInput(e.target.value)}
                 aria-label="Novo ano da planilha"
-                className="w-[74px] h-[34px] px-2 rounded-md bg-white dark:bg-[#18171C] border border-[#18171C]/20 dark:border-white/20 text-xs font-bold tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
+                className="w-[84px] h-[44px] px-2.5 rounded-md bg-white dark:bg-[#18171C] border border-[#18171C]/20 dark:border-white/20 text-base font-bold tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
               />
               <button
                 type="submit"
                 aria-label="Confirmar ano"
-                className="h-[34px] px-2 rounded-md bg-[#2756CA] text-white text-xs font-semibold"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-md bg-[#2756CA] text-white text-xs font-semibold"
               >
-                <Check className="w-3.5 h-3.5" />
+                <Check className="w-4 h-4" />
               </button>
               <button
                 type="button"
                 onClick={() => setAddingYear(false)}
                 aria-label="Cancelar"
-                className="h-[34px] px-2 rounded-md bg-black/10 dark:bg-white/10 text-xs"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-md bg-black/10 dark:bg-white/10 text-xs"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-4 h-4" />
               </button>
             </form>
           ) : (
@@ -2573,7 +2573,7 @@ export default function SpeakersSpreadsheetView() {
                 setAddingYear(true);
               }}
               aria-label="Adicionar ano à planilha"
-              className="min-h-[34px] px-2.5 rounded-md bg-white/80 hover:bg-white dark:bg-[#23222A] dark:hover:bg-[#2E2D37] border border-[#18171C]/15 dark:border-white/10 text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold inline-flex items-center gap-1"
+              className="min-h-[44px] px-3 rounded-md bg-white/80 hover:bg-white dark:bg-[#23222A] dark:hover:bg-[#2E2D37] border border-[#18171C]/15 dark:border-white/10 text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold inline-flex items-center gap-1"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Ano</span>
@@ -2587,7 +2587,7 @@ export default function SpeakersSpreadsheetView() {
       {/* Modal de Adição / Edição de Linha, Anotações Atuais/Futuras e Notas */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-3 sm:p-4">
-          <div className="w-full max-w-2xl max-h-[90dvh] overflow-y-auto rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/12 p-4 sm:p-6 shadow-2xl space-y-4">
+          <div className="w-[90vw] max-w-[90vw] sm:max-w-[500px] max-h-[88dvh] overflow-y-auto rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/12 p-4 sm:p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#18171C]/10 dark:border-white/10">
               <h3 className="font-display text-base sm:text-lg font-bold text-[#18171C] dark:text-[#F4F4F6]">
                 {editingRowId
@@ -2598,7 +2598,7 @@ export default function SpeakersSpreadsheetView() {
                 type="button"
                 onClick={() => setModalOpen(false)}
                 aria-label="Fechar janela"
-                className="min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center text-[#18171C]/65 dark:text-[#F4F4F6]/65 hover:bg-black/5 dark:hover:bg-white/[0.08]"
+                className="min-h-[44px] min-w-[44px] rounded-lg flex items-center justify-center text-[#18171C]/65 dark:text-[#F4F4F6]/65 hover:bg-black/5 dark:hover:bg-white/[0.08]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2610,7 +2610,7 @@ export default function SpeakersSpreadsheetView() {
                 <button
                   type="button"
                   onClick={() => setFormKind('talk')}
-                  className={`min-h-[40px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                  className={`min-h-[44px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                     formKind === 'talk'
                       ? 'bg-[#2756CA] text-white'
                       : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:bg-white/70 dark:hover:bg-white/[0.06]'
@@ -2621,7 +2621,7 @@ export default function SpeakersSpreadsheetView() {
                 <button
                   type="button"
                   onClick={() => setFormKind('event')}
-                  className={`min-h-[40px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                  className={`min-h-[44px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                     formKind === 'event'
                       ? 'bg-[#765528] text-white'
                       : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:bg-white/70 dark:hover:bg-white/[0.06]'
@@ -2648,7 +2648,7 @@ export default function SpeakersSpreadsheetView() {
                         key={opt.value}
                         type="button"
                         onClick={() => setFormArrangementType(opt.value)}
-                        className={`min-h-[40px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                        className={`min-h-[44px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                           formArrangementType === opt.value
                             ? 'bg-[#2756CA] text-white'
                             : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:bg-white/70 dark:hover:bg-white/[0.06]'
@@ -2676,7 +2676,7 @@ export default function SpeakersSpreadsheetView() {
                     required
                     value={formDateISO}
                     onChange={(e) => setFormDateISO(e.target.value)}
-                    className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
+                    className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
                   />
                 </div>
 
@@ -2698,7 +2698,7 @@ export default function SpeakersSpreadsheetView() {
                         ? 'Ex: 28-30/08/2026 ou 10 à 15 nov'
                         : 'Ex: 2-ago (automático se vazio)'
                     }
-                    className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                    className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
                   />
                 </div>
 
@@ -2736,19 +2736,19 @@ export default function SpeakersSpreadsheetView() {
                         ? 'Ex: Congresso Regional / Visita do Superintendente'
                         : 'Digite ou escolha uma congregação cadastrada (ex: Altinópolis - SP)'
                     }
-                    className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                    className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
                   />
 
                   {formKind === 'talk' &&
                     congDropdownOpen &&
                     matchingCongregations.length > 0 && (
                       <div className="rounded-xl border border-[#18171C]/15 dark:border-white/15 bg-white dark:bg-[#1E1D24] shadow-lg max-h-48 overflow-y-auto divide-y divide-[#18171C]/8 dark:divide-white/8">
-                        <div className="px-3 py-1.5 flex items-center justify-between text-[11px] font-semibold text-[#18171C]/65 dark:text-[#F4F4F6]/65 bg-[#F4F4F6]/70 dark:bg-[#141318]">
+                        <div className="px-3 py-1 flex items-center justify-between text-[11px] font-semibold text-[#18171C]/65 dark:text-[#F4F4F6]/65 bg-[#F4F4F6]/70 dark:bg-[#141318]">
                           <span>Congregações cadastradas ({matchingCongregations.length})</span>
                           <button
                             type="button"
                             onClick={() => setCongDropdownOpen(false)}
-                            className="text-[#2756CA] dark:text-[#89A8FF] hover:underline"
+                            className="min-h-[44px] px-2 text-xs text-[#2756CA] dark:text-[#89A8FF] hover:underline"
                           >
                             Fechar
                           </button>
@@ -2761,7 +2761,7 @@ export default function SpeakersSpreadsheetView() {
                               e.preventDefault();
                               applyCongregationData(c);
                             }}
-                            className="w-full px-3 py-2 text-left hover:bg-[#2756CA]/8 dark:hover:bg-[#2756CA]/20 transition-colors flex flex-wrap items-center justify-between gap-2"
+                            className="w-full min-h-[44px] px-3 py-2 text-left hover:bg-[#2756CA]/8 dark:hover:bg-[#2756CA]/20 transition-colors flex flex-wrap items-center justify-between gap-2"
                           >
                             <div className="min-w-0">
                               <div className="text-xs font-semibold text-[#18171C] dark:text-[#F4F4F6]">
@@ -2804,7 +2804,7 @@ export default function SpeakersSpreadsheetView() {
                           onClick={() =>
                             applyCongregationData(matchedExactCongregation)
                           }
-                          className="text-[11px] font-semibold text-[#2756CA] dark:text-[#89A8FF] hover:underline"
+                          className="min-h-[44px] px-2 text-xs font-semibold text-[#2756CA] dark:text-[#89A8FF] hover:underline"
                         >
                           Aplicar dados
                         </button>
@@ -2846,7 +2846,7 @@ export default function SpeakersSpreadsheetView() {
                         value={formSpeakerName}
                         onChange={(e) => setFormSpeakerName(e.target.value)}
                         placeholder="Ex: Miguel Patachi"
-                        className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                        className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
                       />
                     </div>
 
@@ -2864,7 +2864,7 @@ export default function SpeakersSpreadsheetView() {
                         value={formOutlineNumber}
                         onChange={(e) => handleOutlineChange(e.target.value)}
                         placeholder="Ex: 111"
-                        className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
+                        className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
                       />
                     </div>
 
@@ -2884,7 +2884,7 @@ export default function SpeakersSpreadsheetView() {
                             e.target.value as SpecialTalkType
                           )
                         }
-                        className={`w-full min-w-0 h-[42px] px-3 rounded-xl border text-sm transition-colors ${
+                        className={`w-full min-w-0 h-[44px] px-3 rounded-xl border text-base transition-colors ${
                           formSpecialTalkType !== 'public'
                             ? 'bg-[#E6F4EA] dark:bg-[#1F3A2E]/55 border-[#244437]/30 dark:border-[#5EC498]/35 font-semibold text-[#1E4631] dark:text-[#86E0B7]'
                             : 'bg-[#F4F4F6] dark:bg-[#111015] border-[#18171C]/15 dark:border-white/10 text-[#18171C] dark:text-[#F4F4F6]'
@@ -2913,7 +2913,7 @@ export default function SpeakersSpreadsheetView() {
                         onChange={(e) => setFormThemeTitle(e.target.value)}
                         onBlur={handleThemeTitleBlur}
                         placeholder="Preenchido automaticamente pelo número do S-99"
-                        className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                        className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
                       />
                     </div>
                   </>
@@ -2933,7 +2933,7 @@ export default function SpeakersSpreadsheetView() {
                     value={formTalkNotes}
                     onChange={(e) => setFormTalkNotes(e.target.value)}
                     placeholder="Observações sobre entrega, pontos fortes, lembretes futuros, hospedagem ou substituição..."
-                    className="w-full p-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-xs sm:text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                    className="w-full p-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
                   />
                 </div>
               </div>
@@ -2953,7 +2953,7 @@ export default function SpeakersSpreadsheetView() {
                   <button
                     type="button"
                     onClick={handleDeleteEditingRow}
-                    className="min-h-[42px] px-4 rounded-xl bg-rose-500/12 hover:bg-rose-500/20 dark:bg-rose-500/15 dark:hover:bg-rose-500/25 border border-rose-500/25 text-rose-700 dark:text-rose-300 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors"
+                    className="min-h-[44px] px-4 rounded-xl bg-rose-500/12 hover:bg-rose-500/20 dark:bg-rose-500/15 dark:hover:bg-rose-500/25 border border-rose-500/25 text-rose-700 dark:text-rose-300 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors"
                   >
                     <Trash2 className="w-4 h-4 shrink-0" />
                     <span>Excluir</span>
@@ -2964,13 +2964,13 @@ export default function SpeakersSpreadsheetView() {
                   <button
                     type="button"
                     onClick={() => setModalOpen(false)}
-                    className="min-h-[42px] px-4 rounded-xl bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] text-xs sm:text-sm font-semibold"
+                    className="min-h-[44px] px-4 rounded-xl bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] text-xs sm:text-sm font-semibold"
                   >
                     Cancelar
                   </button>
                   <button
                     type="submit"
-                    className="min-h-[42px] px-5 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold"
+                    className="min-h-[44px] px-5 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold"
                   >
                     {editingRowId ? 'Salvar Alterações' : 'Adicionar à Planilha'}
                   </button>
@@ -2984,7 +2984,7 @@ export default function SpeakersSpreadsheetView() {
       {/* Modal de Cadastro de Coordenador de Oradores & Arranjo (Outra Congregação) */}
       {coordModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-3 sm:p-4">
-          <div className="w-full max-w-xl max-h-[90dvh] overflow-y-auto rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/12 p-4 sm:p-6 shadow-2xl space-y-4">
+          <div className="w-[90vw] max-w-[90vw] sm:max-w-[500px] max-h-[88dvh] overflow-y-auto rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/12 p-4 sm:p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#18171C]/10 dark:border-white/10">
               <div className="flex items-center gap-2 min-w-0">
                 <Award className="w-4 h-4 shrink-0 text-[#2756CA] dark:text-[#7AA2FF]" />
@@ -2996,7 +2996,7 @@ export default function SpeakersSpreadsheetView() {
                 type="button"
                 onClick={() => setCoordModalOpen(false)}
                 aria-label="Fechar janela"
-                className="min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center text-[#18171C]/65 dark:text-[#F4F4F6]/65 hover:bg-black/5 dark:hover:bg-white/[0.08]"
+                className="min-h-[44px] min-w-[44px] rounded-lg flex items-center justify-center text-[#18171C]/65 dark:text-[#F4F4F6]/65 hover:bg-black/5 dark:hover:bg-white/[0.08]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -3018,7 +3018,7 @@ export default function SpeakersSpreadsheetView() {
                     value={newCoordCong}
                     onChange={(e) => setNewCoordCong(e.target.value)}
                     placeholder="Ex: Altinópolis - SP"
-                    className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                    className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
                   />
                 </div>
 
@@ -3036,7 +3036,7 @@ export default function SpeakersSpreadsheetView() {
                     value={newCoordName}
                     onChange={(e) => setNewCoordName(e.target.value)}
                     placeholder="Ex: Igor Gomes"
-                    className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                    className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
                   />
                 </div>
 
@@ -3059,7 +3059,7 @@ export default function SpeakersSpreadsheetView() {
                       )
                     }
                     placeholder="(00) 00000-0000"
-                    className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
+                    className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
                   />
                 </div>
 
@@ -3079,7 +3079,7 @@ export default function SpeakersSpreadsheetView() {
                           e.target.value as SpeakerPerformanceRating | ''
                         )
                       }
-                      className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                      className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
                     >
                       <option value="">Sem Nota</option>
                       {COORDINATOR_RATING_OPTIONS.map((opt) => (
@@ -3089,7 +3089,7 @@ export default function SpeakersSpreadsheetView() {
                       ))}
                     </select>
                     <span
-                      className={`h-[42px] px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center shrink-0 ${getRatingColorBadgeClass(newCoordRating)}`}
+                      className={`h-[44px] px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center shrink-0 ${getRatingColorBadgeClass(newCoordRating)}`}
                     >
                       {newCoordRating ? RATING_LABEL[newCoordRating] : 'Sem Nota'}
                     </span>
@@ -3109,7 +3109,7 @@ export default function SpeakersSpreadsheetView() {
                     value={newCoordArrangementText}
                     onChange={(e) => setNewCoordArrangementText(e.target.value)}
                     placeholder="Ex: Substituição para... / (Falta o Contato)"
-                    className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                    className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
                   />
                 </div>
 
@@ -3126,7 +3126,7 @@ export default function SpeakersSpreadsheetView() {
                     value={newCoordNotes}
                     onChange={(e) => setNewCoordNotes(e.target.value)}
                     placeholder="Notas sobre o coordenador dessa congregação..."
-                    className="w-full p-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-xs sm:text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                    className="w-full p-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
                   />
                 </div>
               </div>
@@ -3141,13 +3141,13 @@ export default function SpeakersSpreadsheetView() {
                 <button
                   type="button"
                   onClick={() => setCoordModalOpen(false)}
-                  className="min-h-[42px] px-4 rounded-xl bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] text-xs sm:text-sm font-semibold"
+                  className="min-h-[44px] px-4 rounded-xl bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] text-xs sm:text-sm font-semibold"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="min-h-[42px] px-5 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold"
+                  className="min-h-[44px] px-5 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold"
                 >
                   Cadastrar Coordenador
                 </button>

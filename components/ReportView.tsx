@@ -242,7 +242,7 @@ export default function ReportView() {
                     <button
                       type="button"
                       onClick={() => exportReportToPdf(rep)}
-                      className="flex-1 sm:flex-initial min-h-[42px] px-3.5 sm:px-4 py-2 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+                      className="flex-1 sm:flex-initial min-h-[44px] px-3.5 sm:px-4 py-2 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
                     >
                       <FileDown className="w-4 h-4 shrink-0" />
                       <span>Exportar PDF</span>
@@ -251,7 +251,7 @@ export default function ReportView() {
                     <button
                       type="button"
                       onClick={() => handleCopy(rep)}
-                      className="flex-1 sm:flex-initial min-h-[42px] px-3.5 sm:px-4 py-2 rounded-xl bg-[#244437]/15 hover:bg-[#244437]/25 dark:bg-[#244437]/50 dark:hover:bg-[#244437]/70 text-[#244437] dark:text-[#5EC498] text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+                      className="flex-1 sm:flex-initial min-h-[44px] px-3.5 sm:px-4 py-2 rounded-xl bg-[#244437]/15 hover:bg-[#244437]/25 dark:bg-[#244437]/50 dark:hover:bg-[#244437]/70 text-[#244437] dark:text-[#5EC498] text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
                     >
                       {copiedId === rep.id ? (
                         <>
@@ -276,7 +276,7 @@ export default function ReportView() {
                         })
                       }
                       aria-label="Excluir relatório"
-                      className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl bg-[#F4F4F6] dark:bg-[#23222A] hover:bg-rose-500/20 text-[#18171C]/60 dark:text-[#F4F4F6]/60 hover:text-rose-600 dark:hover:text-rose-400 transition-colors shrink-0"
+                      className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-[#F4F4F6] dark:bg-[#23222A] hover:bg-rose-500/20 text-[#18171C]/60 dark:text-[#F4F4F6]/60 hover:text-rose-600 dark:hover:text-rose-400 transition-colors shrink-0"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>

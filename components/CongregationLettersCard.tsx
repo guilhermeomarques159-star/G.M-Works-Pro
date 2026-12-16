@@ -747,14 +747,14 @@ export default function CongregationLettersCard({
             <button
               type="button"
               onClick={() => setConfirmClearLetters(true)}
-              className="flex-auto sm:flex-initial max-w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+              className="flex-auto sm:flex-initial max-w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
             >
               <Trash2 className="w-4 h-4 shrink-0" />
               <span>Excluir tudo</span>
             </button>
           )}
 
-          <label className="flex-auto sm:flex-initial max-w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors">
+          <label className="flex-auto sm:flex-initial max-w-full min-h-[44px] px-4 py-2 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors">
             <Plus className="w-4 h-4 shrink-0" />
             <span>
               {isLoadingFiles
@@ -812,7 +812,7 @@ export default function CongregationLettersCard({
               <button
                 type="button"
                 onClick={handleNextOrRestartPdf}
-                className={`min-h-[42px] px-4 py-2 rounded-xl text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors max-w-full ${
+                className={`min-h-[44px] px-4 py-2 rounded-xl text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors max-w-full ${
                   isLastPdf
                     ? 'bg-[#244437] hover:bg-[#1D372C]'
                     : 'bg-[#2756CA] hover:bg-[#1E46AD]'
@@ -855,7 +855,7 @@ export default function CongregationLettersCard({
               <button
                 type="button"
                 onClick={handleToggleLockText}
-                className={`min-h-[34px] px-3 py-1 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                className={`min-h-[44px] px-3.5 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
                   isTextLocked
                     ? 'bg-[#2756CA]/10 hover:bg-[#2756CA]/20 border-[#2756CA]/30 text-[#2756CA] dark:bg-[#2756CA]/20 dark:hover:bg-[#2756CA]/30 dark:text-[#7AA2FF]'
                     : 'bg-[#244437] hover:bg-[#1D372C] border-[#244437] text-white'
@@ -877,7 +877,7 @@ export default function CongregationLettersCard({
               <button
                 type="button"
                 onClick={() => setConfirmClearText(true)}
-                className="min-h-[34px] px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 text-rose-700 dark:text-rose-300 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                className="min-h-[44px] px-3 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 text-rose-700 dark:text-rose-300 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
               >
                 <Trash2 className="w-3.5 h-3.5 shrink-0" />
                 <span>Limpar texto</span>
@@ -901,7 +901,7 @@ export default function CongregationLettersCard({
             onClick={handleToggleHeading}
             title="Título"
             aria-pressed={formatState.heading}
-            className={`min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 border transition-colors ${
+            className={`min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 border transition-colors ${
               formatState.heading
                 ? 'bg-[#2756CA] text-white border-[#2756CA]'
                 : 'bg-white dark:bg-[#1D1C24] text-[#18171C] dark:text-[#F4F4F6] border-[#18171C]/12 dark:border-white/10 hover:bg-[#E7E9F0] dark:hover:bg-[#262530]'
@@ -917,7 +917,7 @@ export default function CongregationLettersCard({
             onClick={() => executeEditorCommand('bold')}
             title="Negrito"
             aria-pressed={formatState.bold}
-            className={`min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 border transition-colors ${
+            className={`min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 border transition-colors ${
               formatState.bold
                 ? 'bg-[#2756CA] text-white border-[#2756CA]'
                 : 'bg-white dark:bg-[#1D1C24] text-[#18171C] dark:text-[#F4F4F6] border-[#18171C]/12 dark:border-white/10 hover:bg-[#E7E9F0] dark:hover:bg-[#262530]'
@@ -939,7 +939,7 @@ export default function CongregationLettersCard({
               title="Alinhar à esquerda"
               aria-label="Alinhar à esquerda"
               aria-pressed={formatState.align === 'left'}
-              className={`min-h-[36px] min-w-[36px] px-2 inline-flex items-center justify-center transition-colors ${
+              className={`min-h-[44px] min-w-[44px] px-2 inline-flex items-center justify-center transition-colors ${
                 formatState.align === 'left'
                   ? 'bg-[#2756CA] text-white'
                   : 'text-[#18171C] dark:text-[#F4F4F6] hover:bg-[#E7E9F0] dark:hover:bg-[#262530]'
@@ -954,7 +954,7 @@ export default function CongregationLettersCard({
               title="Centralizar"
               aria-label="Centralizar"
               aria-pressed={formatState.align === 'center'}
-              className={`min-h-[36px] min-w-[36px] px-2 border-l border-[#18171C]/10 dark:border-white/10 inline-flex items-center justify-center transition-colors ${
+              className={`min-h-[44px] min-w-[44px] px-2 border-l border-[#18171C]/10 dark:border-white/10 inline-flex items-center justify-center transition-colors ${
                 formatState.align === 'center'
                   ? 'bg-[#2756CA] text-white'
                   : 'text-[#18171C] dark:text-[#F4F4F6] hover:bg-[#E7E9F0] dark:hover:bg-[#262530]'
@@ -969,7 +969,7 @@ export default function CongregationLettersCard({
               title="Alinhar à direita"
               aria-label="Alinhar à direita"
               aria-pressed={formatState.align === 'right'}
-              className={`min-h-[36px] min-w-[36px] px-2 border-l border-[#18171C]/10 dark:border-white/10 inline-flex items-center justify-center transition-colors ${
+              className={`min-h-[44px] min-w-[44px] px-2 border-l border-[#18171C]/10 dark:border-white/10 inline-flex items-center justify-center transition-colors ${
                 formatState.align === 'right'
                   ? 'bg-[#2756CA] text-white'
                   : 'text-[#18171C] dark:text-[#F4F4F6] hover:bg-[#E7E9F0] dark:hover:bg-[#262530]'
@@ -984,7 +984,7 @@ export default function CongregationLettersCard({
               title="Justificar"
               aria-label="Justificar"
               aria-pressed={formatState.align === 'justify'}
-              className={`min-h-[36px] min-w-[36px] px-2 border-l border-[#18171C]/10 dark:border-white/10 inline-flex items-center justify-center transition-colors ${
+              className={`min-h-[44px] min-w-[44px] px-2 border-l border-[#18171C]/10 dark:border-white/10 inline-flex items-center justify-center transition-colors ${
                 formatState.align === 'justify'
                   ? 'bg-[#2756CA] text-white'
                   : 'text-[#18171C] dark:text-[#F4F4F6] hover:bg-[#E7E9F0] dark:hover:bg-[#262530]'
@@ -1000,7 +1000,7 @@ export default function CongregationLettersCard({
             onClick={() => executeEditorCommand('insertUnorderedList')}
             title="Lista de marcadores"
             aria-pressed={formatState.unorderedList}
-            className={`min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 border transition-colors ${
+            className={`min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 border transition-colors ${
               formatState.unorderedList
                 ? 'bg-[#2756CA] text-white border-[#2756CA]'
                 : 'bg-white dark:bg-[#1D1C24] text-[#18171C] dark:text-[#F4F4F6] border-[#18171C]/12 dark:border-white/10 hover:bg-[#E7E9F0] dark:hover:bg-[#262530]'
@@ -1016,7 +1016,7 @@ export default function CongregationLettersCard({
             onClick={() => executeEditorCommand('insertOrderedList')}
             title="Lista numerada"
             aria-pressed={formatState.orderedList}
-            className={`min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 border transition-colors ${
+            className={`min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 border transition-colors ${
               formatState.orderedList
                 ? 'bg-[#2756CA] text-white border-[#2756CA]'
                 : 'bg-white dark:bg-[#1D1C24] text-[#18171C] dark:text-[#F4F4F6] border-[#18171C]/12 dark:border-white/10 hover:bg-[#E7E9F0] dark:hover:bg-[#262530]'
@@ -1032,7 +1032,7 @@ export default function CongregationLettersCard({
           {!hasAnnouncementText && (
             <p
               aria-hidden="true"
-              className="pointer-events-none select-none absolute top-3.5 sm:top-4 left-3.5 sm:left-4 right-3.5 sm:right-4 text-sm sm:text-base text-[#18171C]/40 dark:text-[#F4F4F6]/35 leading-relaxed"
+              className="pointer-events-none select-none absolute top-3.5 sm:top-4 left-3.5 sm:left-4 right-3.5 sm:right-4 text-base text-[#18171C]/40 dark:text-[#F4F4F6]/35 leading-relaxed"
             >
               Escreva aqui anúncios, avisos ou textos livres para leitura na reunião...
             </p>
@@ -1065,7 +1065,7 @@ export default function CongregationLettersCard({
                 persistEditorContent();
               }
             }}
-            className={`w-full min-h-[180px] sm:min-h-[210px] p-3.5 sm:p-4 text-[15px] sm:text-base leading-relaxed text-[#18171C] dark:text-[#F4F4F6] focus:outline-none break-words [&_h2]:font-display [&_h2]:text-lg sm:[&_h2]:text-xl [&_h2]:font-bold [&_h2]:leading-snug [&_h2]:mt-2 [&_h2]:mb-1.5 [&_h2]:text-[#18171C] dark:[&_h2]:text-white [&_p]:my-1 [&_b]:font-bold [&_strong]:font-bold [&_ul]:list-disc [&_ul]:pl-6 [&_ul]:my-1.5 [&_ul]:space-y-0.5 [&_ol]:list-decimal [&_ol]:pl-6 [&_ol]:my-1.5 [&_ol]:space-y-0.5 [&_li]:pl-0.5 ${
+            className={`w-full min-h-[180px] sm:min-h-[210px] p-3.5 sm:p-4 text-base leading-relaxed text-[#18171C] dark:text-[#F4F4F6] focus:outline-none break-words [&_h2]:font-display [&_h2]:text-lg sm:[&_h2]:text-xl [&_h2]:font-bold [&_h2]:leading-snug [&_h2]:mt-2 [&_h2]:mb-1.5 [&_h2]:text-[#18171C] dark:[&_h2]:text-white [&_p]:my-1 [&_b]:font-bold [&_strong]:font-bold [&_ul]:list-disc [&_ul]:pl-6 [&_ul]:my-1.5 [&_ul]:space-y-0.5 [&_ol]:list-decimal [&_ol]:pl-6 [&_ol]:my-1.5 [&_ol]:space-y-0.5 [&_li]:pl-0.5 ${
               isTextLocked ? 'cursor-default' : ''
             }`}
           />

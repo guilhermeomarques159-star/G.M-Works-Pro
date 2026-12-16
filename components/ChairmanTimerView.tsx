@@ -579,7 +579,7 @@ export default function ChairmanTimerView() {
             setNewPartDraft({ ...newPartDraft, title: e.target.value })
           }
           placeholder="Tema da nova parte"
-          className="sm:col-span-2 h-[40px] px-3 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+          className="sm:col-span-2 h-[44px] px-3 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
         />
         <input
           type="text"
@@ -591,7 +591,7 @@ export default function ChairmanTimerView() {
             })
           }
           placeholder="Estudante"
-          className="h-[40px] px-3 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+          className="h-[44px] px-3 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
         />
         <input
           type="text"
@@ -603,7 +603,7 @@ export default function ChairmanTimerView() {
             })
           }
           placeholder="Ajudante"
-          className="h-[40px] px-3 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+          className="h-[44px] px-3 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
         />
         <div className="flex items-center gap-2 sm:col-span-2">
           <label className="text-xs text-[#18171C]/65 dark:text-[#F4F4F6]/65 whitespace-nowrap">
@@ -622,7 +622,7 @@ export default function ChairmanTimerView() {
                 minutes: e.target.value.replace(/\D/g, ''),
               })
             }
-            className="w-24 h-[40px] px-3 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6] font-display tabular-nums"
+            className="w-24 h-[44px] px-3 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6] font-display tabular-nums"
           />
         </div>
       </div>
@@ -630,13 +630,13 @@ export default function ChairmanTimerView() {
         <button
           type="button"
           onClick={() => setAddFormLocation(null)}
-          className="min-h-[40px] px-3.5 rounded-lg bg-white hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] border border-[#18171C]/10 dark:border-transparent text-[#18171C] dark:text-[#F4F4F6] text-xs font-medium"
+          className="min-h-[44px] px-3.5 rounded-lg bg-white hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] border border-[#18171C]/10 dark:border-transparent text-[#18171C] dark:text-[#F4F4F6] text-xs font-medium"
         >
           Cancelar
         </button>
         <button
           type="submit"
-          className="min-h-[40px] px-4 rounded-lg bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs font-semibold"
+          className="min-h-[44px] px-4 rounded-lg bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs font-semibold"
         >
           Adicionar Parte
         </button>
@@ -648,7 +648,7 @@ export default function ChairmanTimerView() {
     !meetings[activeMeetingType].noTimedParts && hasTimedParts;
 
   return (
-    <div className={`space-y-5 ${showFixedBottomBar ? 'pb-[68px]' : ''}`}>
+    <div className={`space-y-5 ${showFixedBottomBar ? 'pb-[84px]' : ''}`}>
       {/* Top Meeting Bar: organizado em todas as larguras */}
       <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-[#18171C]/10 dark:border-white/[0.08]">
         <div className="flex items-center gap-2 text-sm sm:text-base text-[#18171C]/80 dark:text-[#F4F4F6]/80 shrink-0">
@@ -673,7 +673,7 @@ export default function ChairmanTimerView() {
                   ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
               }, 80);
             }}
-            className="min-h-[42px] px-3 sm:px-3.5 py-1.5 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors max-w-full"
+            className="min-h-[44px] px-3 sm:px-3.5 py-1.5 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors max-w-full"
           >
             <FileInput className="w-4 h-4 shrink-0" />
             <span>Enviar PDF</span>
@@ -683,7 +683,7 @@ export default function ChairmanTimerView() {
             type="button"
             onClick={() => resetMeetingTimers(activeMeetingType)}
             title="Zerar todos os cronômetros mantendo os nomes dos designados"
-            className="min-h-[42px] px-3 sm:px-3.5 py-1.5 rounded-xl bg-white hover:bg-[#E7E9F0] dark:bg-[#18171C] dark:hover:bg-[#23222A] border border-[#18171C]/10 dark:border-white/[0.08] text-[#18171C] dark:text-[#F4F4F6] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors max-w-full"
+            className="min-h-[44px] px-3 sm:px-3.5 py-1.5 rounded-xl bg-white hover:bg-[#E7E9F0] dark:bg-[#18171C] dark:hover:bg-[#23222A] border border-[#18171C]/10 dark:border-white/[0.08] text-[#18171C] dark:text-[#F4F4F6] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors max-w-full"
           >
             <RotateCcw className="w-4 h-4 text-[#765528] dark:text-[#D4A359] shrink-0" />
             <span translate="no" className="notranslate">
@@ -712,7 +712,7 @@ export default function ChairmanTimerView() {
               setSettingsSubSection('importar');
               setChairmanSubTab('configuracoes');
             }}
-            className="min-h-[42px] px-4 py-2 rounded-xl bg-[#765528] hover:bg-[#614520] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 sm:ml-auto transition-colors"
+            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#765528] hover:bg-[#614520] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 sm:ml-auto transition-colors"
           >
             <FileInput className="w-4 h-4" />
             <span>Baixar e Extrair</span>
@@ -732,7 +732,7 @@ export default function ChairmanTimerView() {
             type="button"
             onClick={dismissWeekSyncNotice}
             aria-label="Fechar aviso"
-            className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg text-[#244437] dark:text-[#5EC498] hover:bg-[#244437]/10 dark:hover:bg-white/[0.06] shrink-0"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-[#244437] dark:text-[#5EC498] hover:bg-[#244437]/10 dark:hover:bg-white/[0.06] shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -763,7 +763,7 @@ export default function ChairmanTimerView() {
                       selectSavedWeek(e.target.value);
                     }
                   }}
-                  className="h-[40px] min-w-0 w-full sm:w-auto flex-1 sm:flex-initial max-w-full sm:max-w-xs px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm font-medium text-[#18171C] dark:text-[#F4F4F6] truncate"
+                  className="h-[44px] min-w-0 w-full sm:w-auto flex-1 sm:flex-initial max-w-full sm:max-w-xs px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base font-medium text-[#18171C] dark:text-[#F4F4F6] truncate"
                 >
                   {!selectedWeekKey && (
                     <option value="">Selecionar semana salva...</option>
@@ -922,7 +922,7 @@ export default function ChairmanTimerView() {
                               })
                             }
                             placeholder="Tema da parte"
-                            className="sm:col-span-2 h-[40px] px-3 rounded-lg bg-white dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                            className="sm:col-span-2 h-[44px] px-3 rounded-lg bg-white dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
                           />
                           <input
                             type="text"
@@ -934,7 +934,7 @@ export default function ChairmanTimerView() {
                               })
                             }
                             placeholder="Estudante"
-                            className="h-[40px] px-3 rounded-lg bg-white dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                            className="h-[44px] px-3 rounded-lg bg-white dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
                           />
                           <input
                             type="text"
@@ -946,7 +946,7 @@ export default function ChairmanTimerView() {
                               })
                             }
                             placeholder="Ajudante"
-                            className="h-[40px] px-3 rounded-lg bg-white dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                            className="h-[44px] px-3 rounded-lg bg-white dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
                           />
                           <div className="flex items-center gap-2 sm:col-span-2">
                             <label className="text-xs text-[#18171C]/65 dark:text-[#F4F4F6]/65 whitespace-nowrap">
@@ -965,7 +965,7 @@ export default function ChairmanTimerView() {
                                   minutes: e.target.value.replace(/\D/g, ''),
                                 })
                               }
-                              className="w-24 h-[40px] px-3 rounded-lg bg-white dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6] font-display tabular-nums"
+                              className="w-24 h-[44px] px-3 rounded-lg bg-white dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6] font-display tabular-nums"
                             />
                           </div>
                         </div>
@@ -981,7 +981,7 @@ export default function ChairmanTimerView() {
                                 })
                               }
                               aria-label="Remover parte"
-                              className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg bg-rose-500/15 text-rose-600 dark:text-rose-400 hover:bg-rose-500/25"
+                              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg bg-rose-500/15 text-rose-600 dark:text-rose-400 hover:bg-rose-500/25"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -994,7 +994,7 @@ export default function ChairmanTimerView() {
                                 setEditingPartId(null);
                                 setEditDraft(null);
                               }}
-                              className="min-h-[38px] px-3 rounded-lg bg-white dark:bg-[#23222A] border border-[#18171C]/10 dark:border-transparent text-[#18171C] dark:text-[#F4F4F6] text-xs font-medium inline-flex items-center gap-1"
+                              className="min-h-[44px] px-3.5 rounded-lg bg-white dark:bg-[#23222A] border border-[#18171C]/10 dark:border-transparent text-[#18171C] dark:text-[#F4F4F6] text-xs font-medium inline-flex items-center gap-1.5"
                             >
                               <X className="w-3.5 h-3.5" />
                               <span>Cancelar</span>
@@ -1002,7 +1002,7 @@ export default function ChairmanTimerView() {
                             <button
                               type="button"
                               onClick={() => saveEditingPart(part.id)}
-                              className="min-h-[38px] px-3 rounded-lg bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs font-semibold inline-flex items-center gap-1"
+                              className="min-h-[44px] px-3.5 rounded-lg bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs font-semibold inline-flex items-center gap-1.5"
                             >
                               <Check className="w-3.5 h-3.5" />
                               <span>Salvar</span>
@@ -1111,10 +1111,10 @@ export default function ChairmanTimerView() {
         }
       />
 
-      {/* Barra Fixa no Final da Página: altura útil 64px + safe-area-inset-bottom (mín. 16px) */}
+      {/* Barra Fixa no Final da Página: altura útil 60-64px + safe-area-inset-bottom */}
       {!meetings[activeMeetingType].noTimedParts && hasTimedParts && (
-      <div className="fixed bottom-0 left-0 right-0 w-full z-30 bg-white/95 dark:bg-[#18171C]/95 backdrop-blur-md border-t border-[#18171C]/10 dark:border-white/[0.1] pb-safe">
-        <div className="mx-auto w-full max-w-6xl h-[64px] px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
+      <div className="fixed bottom-0 left-0 right-0 w-full z-30 bg-white/95 dark:bg-[#18171C]/95 backdrop-blur-md border-t border-[#18171C]/10 dark:border-white/[0.1] pb-safe-bar px-safe">
+        <div className="mx-auto w-full md:max-w-[840px] h-[60px] sm:h-[64px] px-3 min-[390px]:px-4 sm:px-5 flex items-center justify-between gap-2 sm:gap-4">
           {/* Esquerda: Duração Total da Reunião (só pausa quando acionar Fim) */}
           <div className="flex flex-col min-w-0 shrink-0">
             <span className="text-[11px] font-medium text-[#18171C]/60 dark:text-[#F4F4F6]/60 leading-none mb-1 whitespace-nowrap">

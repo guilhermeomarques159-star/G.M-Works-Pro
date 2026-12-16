@@ -47,7 +47,7 @@ export default function ConfirmDialog({
         aria-labelledby="confirm-dialog-title"
         aria-describedby="confirm-dialog-desc"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/15 p-5 shadow-2xl space-y-4"
+        className="w-[90vw] max-w-[90vw] sm:max-w-[500px] max-h-[88dvh] overflow-y-auto rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/15 p-5 shadow-2xl space-y-4"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-3 min-w-0">
@@ -74,7 +74,7 @@ export default function ConfirmDialog({
             type="button"
             onClick={onCancel}
             aria-label="Fechar"
-            className="min-h-[34px] min-w-[34px] rounded-lg flex items-center justify-center text-[#18171C]/55 dark:text-[#F4F4F6]/55 hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
+            className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-[#18171C]/55 dark:text-[#F4F4F6]/55 hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -84,14 +84,14 @@ export default function ConfirmDialog({
           <button
             type="button"
             onClick={onCancel}
-            className="min-h-[40px] px-4 rounded-xl bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] text-xs sm:text-sm font-semibold transition-colors"
+            className="min-h-[44px] px-4 rounded-xl bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] text-xs sm:text-sm font-semibold transition-colors"
           >
             {cancelLabel}
           </button>
           <button
             type="button"
             onClick={onConfirm}
-            className="min-h-[40px] px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-semibold transition-colors"
+            className="min-h-[44px] px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-semibold transition-colors"
           >
             {confirmLabel}
           </button>

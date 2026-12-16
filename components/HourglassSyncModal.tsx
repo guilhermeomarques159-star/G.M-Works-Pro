@@ -205,7 +205,7 @@ export default function HourglassSyncModal({
       aria-labelledby="hourglass-sync-modal-title"
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/65 backdrop-blur-xs"
     >
-      <div className="w-full max-w-xl max-h-[92vh] overflow-y-auto rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/[0.12] shadow-2xl">
+      <div className="w-[90vw] max-w-[90vw] sm:max-w-[500px] max-h-[88dvh] overflow-y-auto rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/[0.12] shadow-2xl">
         {/* Header */}
         <div className="px-4 sm:px-5 py-3.5 border-b border-[#18171C]/10 dark:border-white/[0.08] flex items-center justify-between gap-3 sticky top-0 bg-white/95 dark:bg-[#18171C]/95 backdrop-blur-md z-10">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -229,7 +229,7 @@ export default function HourglassSyncModal({
             type="button"
             onClick={onClose}
             aria-label="Fechar janela de conexão Hourglass"
-            className="min-h-[38px] min-w-[38px] rounded-xl flex items-center justify-center text-[#18171C]/60 dark:text-[#F4F4F6]/60 hover:text-[#18171C] dark:hover:text-white hover:bg-[#F4F4F6] dark:hover:bg-white/[0.08] transition-colors shrink-0"
+            className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-[#18171C]/60 dark:text-[#F4F4F6]/60 hover:text-[#18171C] dark:hover:text-white hover:bg-[#F4F4F6] dark:hover:bg-white/[0.08] transition-colors shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -272,7 +272,7 @@ export default function HourglassSyncModal({
                   type="button"
                   disabled={isBusy}
                   onClick={handleDirectSyncWithSession}
-                  className="min-h-[34px] px-3 rounded-lg bg-[#244437] hover:bg-[#1D372C] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                  className="min-h-[44px] px-3 rounded-lg bg-[#244437] hover:bg-[#1D372C] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-50"
                 >
                   <RefreshCw
                     className={`w-3.5 h-3.5 ${isBusy ? 'animate-spin' : ''}`}
@@ -283,7 +283,7 @@ export default function HourglassSyncModal({
                   type="button"
                   disabled={isBusy}
                   onClick={handleDisconnect}
-                  className="min-h-[34px] px-2.5 rounded-lg bg-rose-500/12 hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 text-xs font-semibold inline-flex items-center gap-1 transition-colors"
+                  className="min-h-[44px] px-3 rounded-lg bg-rose-500/12 hover:bg-rose-500/20 text-rose-700 dark:text-rose-300 text-xs font-semibold inline-flex items-center gap-1 transition-colors"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                   <span>Sair</span>
@@ -293,15 +293,15 @@ export default function HourglassSyncModal({
           </div>
 
           {/* Seletor de Semana */}
-          <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08]">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 p-2.5 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08]">
             <span className="text-xs font-semibold text-[#18171C]/75 dark:text-[#F4F4F6]/75">
               Semana alvo:
             </span>
-            <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08]">
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] w-full sm:w-auto">
               <button
                 type="button"
                 onClick={() => onChangeWeekTarget('current')}
-                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                className={`min-h-[44px] px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
                   weekTarget === 'current'
                     ? 'bg-[#2756CA] text-white'
                     : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:bg-[#F4F4F6] dark:hover:bg-white/[0.06]'
@@ -312,7 +312,7 @@ export default function HourglassSyncModal({
               <button
                 type="button"
                 onClick={() => onChangeWeekTarget('next')}
-                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                className={`min-h-[44px] px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
                   weekTarget === 'next'
                     ? 'bg-[#2756CA] text-white'
                     : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:bg-[#F4F4F6] dark:hover:bg-white/[0.06]'
@@ -331,7 +331,7 @@ export default function HourglassSyncModal({
                 setActiveTab('login');
                 setErrorMsg(null);
               }}
-              className={`min-h-[38px] px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
+              className={`min-h-[44px] px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
                 activeTab === 'login'
                   ? 'bg-white dark:bg-[#23222A] text-[#2756CA] dark:text-[#7AA2FF] shadow-xs'
                   : 'text-[#18171C]/65 dark:text-[#F4F4F6]/65 hover:text-[#18171C] dark:hover:text-white'
@@ -346,7 +346,7 @@ export default function HourglassSyncModal({
                 setActiveTab('capture');
                 setErrorMsg(null);
               }}
-              className={`min-h-[38px] px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
+              className={`min-h-[44px] px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
                 activeTab === 'capture'
                   ? 'bg-white dark:bg-[#23222A] text-[#2756CA] dark:text-[#7AA2FF] shadow-xs'
                   : 'text-[#18171C]/65 dark:text-[#F4F4F6]/65 hover:text-[#18171C] dark:hover:text-white'
@@ -368,7 +368,7 @@ export default function HourglassSyncModal({
                 <button
                   type="button"
                   onClick={() => setActiveTab('capture')}
-                  className="px-3 py-1.5 rounded-lg bg-[#2756CA] text-white text-xs font-semibold hover:bg-[#1E46AD] transition-colors"
+                  className="min-h-[44px] px-3 py-1.5 rounded-lg bg-[#2756CA] text-white text-xs font-semibold hover:bg-[#1E46AD] transition-colors"
                 >
                   Abrir Captura / JSON (E2E)
                 </button>
@@ -400,7 +400,7 @@ export default function HourglassSyncModal({
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="seu.email@exemplo.com"
-                  className="w-full h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                  className="w-full h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
                 />
               </div>
 
@@ -421,13 +421,13 @@ export default function HourglassSyncModal({
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="••••••••"
-                      className="w-full h-[42px] pl-3 pr-10 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                      className="w-full h-[44px] pl-3 pr-12 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword((prev) => !prev)}
                       aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-[#18171C]/50 dark:text-[#F4F4F6]/50 hover:text-[#18171C] dark:hover:text-white"
+                      className="absolute right-0.5 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-[#18171C]/50 dark:text-[#F4F4F6]/50 hover:text-[#18171C] dark:hover:text-white"
                     >
                       {showPassword ? (
                         <EyeOff className="w-4 h-4" />
@@ -452,18 +452,18 @@ export default function HourglassSyncModal({
                     value={webviewToken}
                     onChange={(e) => setWebviewToken(e.target.value)}
                     placeholder="Bearer eyJ..."
-                    className="w-full h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm font-mono text-[#18171C] dark:text-[#F4F4F6]"
+                    className="w-full h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base font-mono text-[#18171C] dark:text-[#F4F4F6]"
                   />
                 </div>
               )}
 
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <button
                   type="button"
                   onClick={() =>
                     setShowWebviewTokenField((prev) => !prev)
                   }
-                  className="text-xs font-medium text-[#2756CA] dark:text-[#7AA2FF] hover:underline"
+                  className="min-h-[44px] inline-flex items-center text-xs font-medium text-[#2756CA] dark:text-[#7AA2FF] hover:underline"
                 >
                   {showWebviewTokenField
                     ? 'Usar e-mail e senha'
@@ -506,7 +506,7 @@ export default function HourglassSyncModal({
                   value={capturedPayload}
                   onChange={(e) => setCapturedPayload(e.target.value)}
                   placeholder='Cole aqui o JSON exportado/interceptado do Hourglass ou o conteúdo copiado da página da semana (suporta dados descriptografados por WebView E2E).'
-                  className="w-full p-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-xs font-mono text-[#18171C] dark:text-[#F4F4F6]"
+                  className="w-full p-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base font-mono text-[#18171C] dark:text-[#F4F4F6]"
                 />
               </div>
 
@@ -532,7 +532,7 @@ export default function HourglassSyncModal({
             <button
               type="button"
               onClick={() => setShowArchitectureGuide((prev) => !prev)}
-              className="w-full flex items-center justify-between text-xs font-semibold text-[#18171C]/75 dark:text-[#F4F4F6]/75 hover:text-[#2756CA] dark:hover:text-[#7AA2FF] py-1"
+              className="w-full min-h-[44px] flex items-center justify-between text-xs font-semibold text-[#18171C]/75 dark:text-[#F4F4F6]/75 hover:text-[#2756CA] dark:hover:text-[#7AA2FF] py-1"
             >
               <span>Arquitetura E2E & Bridge JS para Headless WebView</span>
               <span>{showArchitectureGuide ? 'Ocultar' : 'Mostrar'}</span>
@@ -548,7 +548,7 @@ export default function HourglassSyncModal({
                   <button
                     type="button"
                     onClick={handleCopyBridgeScript}
-                    className="absolute top-2 right-2 px-2.5 py-1 rounded-lg bg-[#2756CA] text-white text-[11px] font-semibold inline-flex items-center gap-1"
+                    className="min-h-[44px] absolute top-2 right-2 px-3 py-1 rounded-lg bg-[#2756CA] text-white text-xs font-semibold inline-flex items-center gap-1"
                   >
                     {copiedBridge ? (
                       <>

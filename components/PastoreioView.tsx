@@ -862,7 +862,7 @@ export default function PastoreioView() {
                 setProfilePersonId(person.id);
                 setPersonQuickFamDraft(person.familyId ?? '');
               }}
-              className="font-display text-sm sm:text-base font-bold text-[#18171C] dark:text-[#F4F4F6] hover:text-[#2756CA] dark:hover:text-[#7AA2FF] text-left transition-colors break-words"
+              className="min-h-[44px] inline-flex items-center font-display text-sm sm:text-base font-bold text-[#18171C] dark:text-[#F4F4F6] hover:text-[#2756CA] dark:hover:text-[#7AA2FF] text-left transition-colors break-words"
             >
               {person.fullName}
             </button>
@@ -959,7 +959,7 @@ export default function PastoreioView() {
               type="button"
               onClick={() => setPersonFamily(person.id, undefined)}
               title="Desvincular desta família"
-              className="min-h-[38px] px-2.5 rounded-lg bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C]/75 dark:text-[#F4F4F6]/75 text-xs font-medium inline-flex items-center gap-1"
+              className="min-h-[44px] px-3 rounded-lg bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C]/75 dark:text-[#F4F4F6]/75 text-xs font-medium inline-flex items-center gap-1"
             >
               <Unlink className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Desvincular</span>
@@ -974,7 +974,7 @@ export default function PastoreioView() {
                     setPersonFamily(person.id, e.target.value);
                   }
                 }}
-                className="h-[38px] min-w-0 max-w-full px-2.5 rounded-lg bg-[#F4F4F6] dark:bg-[#23222A] border border-[#18171C]/10 dark:border-white/10 text-xs text-[#18171C] dark:text-[#F4F4F6]"
+                className="h-[44px] min-w-0 max-w-full px-2.5 rounded-lg bg-[#F4F4F6] dark:bg-[#23222A] border border-[#18171C]/10 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
               >
                 <option value="">Vincular família...</option>
                 {pastoreioFamilies.map((f) => (
@@ -990,9 +990,9 @@ export default function PastoreioView() {
             type="button"
             onClick={() => openEditPersonModal(person)}
             aria-label={`Editar ${person.fullName}`}
-            className="min-h-[38px] min-w-[38px] rounded-lg bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] inline-flex items-center justify-center"
+            className="min-h-[44px] min-w-[44px] rounded-lg bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] inline-flex items-center justify-center"
           >
-            <Pencil className="w-3.5 h-3.5 text-[#2756CA] dark:text-[#7AA2FF]" />
+            <Pencil className="w-4 h-4 text-[#2756CA] dark:text-[#7AA2FF]" />
           </button>
 
           <button
@@ -1008,7 +1008,7 @@ export default function PastoreioView() {
               })
             }
             aria-label={`Excluir ${person.fullName}`}
-            className="min-h-[38px] min-w-[38px] rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 inline-flex items-center justify-center"
+            className="min-h-[44px] min-w-[44px] rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 inline-flex items-center justify-center"
           >
             <Trash2 className="w-4 h-4" />
           </button>
@@ -1039,7 +1039,7 @@ export default function PastoreioView() {
                 <button
                   type="button"
                   onClick={() => openNewPersonModal()}
-                  className="min-h-[42px] px-4 py-2 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                  className="min-h-[44px] px-4 py-2 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
                 >
                   <UserPlus className="w-4 h-4 shrink-0" />
                   <span>Novo Cadastro</span>
@@ -1057,7 +1057,7 @@ export default function PastoreioView() {
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Buscar por nome, família, telefone ou bairro..."
                   aria-label="Buscar pessoas ou famílias"
-                  className="w-full min-w-0 h-[42px] pl-10 pr-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                  className="w-full min-w-0 h-[44px] pl-10 pr-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
                 />
               </div>
 
@@ -1066,7 +1066,7 @@ export default function PastoreioView() {
                   <button
                     type="button"
                     onClick={() => setPersonFilter('all')}
-                    className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                    className={`min-h-[44px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                       personFilter === 'all'
                         ? 'bg-[#2756CA] text-white'
                         : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:bg-white/70 dark:hover:bg-white/[0.06]'
@@ -1077,7 +1077,7 @@ export default function PastoreioView() {
                   <button
                     type="button"
                     onClick={() => setPersonFilter('scheduled')}
-                    className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                    className={`min-h-[44px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                       personFilter === 'scheduled'
                         ? 'bg-[#2756CA] text-white'
                         : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:bg-white/70 dark:hover:bg-white/[0.06]'
@@ -1088,7 +1088,7 @@ export default function PastoreioView() {
                   <button
                     type="button"
                     onClick={() => setPersonFilter('no_recent')}
-                    className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                    className={`min-h-[44px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                       personFilter === 'no_recent'
                         ? 'bg-[#765528] text-white'
                         : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:bg-white/70 dark:hover:bg-white/[0.06]'
@@ -1102,7 +1102,7 @@ export default function PastoreioView() {
                   <button
                     type="button"
                     onClick={() => setViewMode('families')}
-                    className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                    className={`min-h-[44px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                       viewMode === 'families'
                         ? 'bg-[#18171C] dark:bg-white text-white dark:text-[#18171C]'
                         : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70'
@@ -1113,7 +1113,7 @@ export default function PastoreioView() {
                   <button
                     type="button"
                     onClick={() => setViewMode('individual')}
-                    className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                    className={`min-h-[44px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                       viewMode === 'individual'
                         ? 'bg-[#18171C] dark:bg-white text-white dark:text-[#18171C]'
                         : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70'
@@ -1128,7 +1128,7 @@ export default function PastoreioView() {
 
           {/* Lista Principal */}
           {pastoreioPeople.length === 0 && pastoreioFamilies.length === 0 ? (
-            <section className="rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none p-8 text-center space-y-3">
+            <section className="rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none p-6 sm:p-8 text-center space-y-3">
               <Users className="w-10 h-10 text-[#18171C]/25 dark:text-[#F4F4F6]/25 mx-auto" />
               <div className="space-y-1">
                 <h3 className="font-display text-base font-bold text-[#18171C] dark:text-[#F4F4F6]">
@@ -1142,7 +1142,7 @@ export default function PastoreioView() {
                 <button
                   type="button"
                   onClick={() => openNewPersonModal()}
-                  className="min-h-[42px] px-4 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2"
+                  className="min-h-[44px] px-4 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2"
                 >
                   <UserPlus className="w-4 h-4" />
                   <span>Fazer Primeiro Cadastro</span>
@@ -1204,7 +1204,7 @@ export default function PastoreioView() {
                       <button
                         type="button"
                         onClick={() => toggleFamilyExpanded(fam.id)}
-                        className="min-w-0 flex-1 text-left flex items-start gap-3 group"
+                        className="min-h-[44px] min-w-0 flex-1 text-left flex items-start gap-3 group"
                       >
                         <span className="mt-0.5 w-9 h-9 rounded-xl bg-[#2756CA]/10 dark:bg-[#2756CA]/20 text-[#2756CA] dark:text-[#7AA2FF] flex items-center justify-center shrink-0">
                           {isExpanded ? (
@@ -1262,7 +1262,7 @@ export default function PastoreioView() {
                         <button
                           type="button"
                           onClick={() => openNewPersonModal(fam.id)}
-                          className="min-h-[38px] px-3 rounded-lg bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold inline-flex items-center gap-1.5"
+                          className="min-h-[44px] px-3 rounded-lg bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold inline-flex items-center gap-1.5"
                         >
                           <Plus className="w-3.5 h-3.5 text-[#2756CA] dark:text-[#7AA2FF]" />
                           <span>Membro</span>
@@ -1274,7 +1274,7 @@ export default function PastoreioView() {
                           onClick={() =>
                             openScheduleVisitModal({ familyId: fam.id })
                           }
-                          className="min-h-[38px] px-3 rounded-lg bg-[#2756CA] hover:bg-[#1E46AD] disabled:opacity-40 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                          className="min-h-[44px] px-3 rounded-lg bg-[#2756CA] hover:bg-[#1E46AD] disabled:opacity-40 text-white text-xs font-semibold inline-flex items-center gap-1.5"
                         >
                           <CalendarPlus className="w-3.5 h-3.5" />
                           <span>Agendar Família</span>
@@ -1286,7 +1286,7 @@ export default function PastoreioView() {
                           onClick={() =>
                             openPostVisitModal({ familyId: fam.id })
                           }
-                          className="min-h-[38px] px-3 rounded-lg bg-[#244437] hover:bg-[#1D372C] disabled:opacity-40 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                          className="min-h-[44px] px-3 rounded-lg bg-[#244437] hover:bg-[#1D372C] disabled:opacity-40 text-white text-xs font-semibold inline-flex items-center gap-1.5"
                         >
                           <ClipboardCheck className="w-3.5 h-3.5" />
                           <span>Registrar Visita</span>
@@ -1298,7 +1298,7 @@ export default function PastoreioView() {
                             setFamilyHistoryId(fam.id);
                             setAddMemberSelectId('');
                           }}
-                          className="min-h-[38px] px-3 rounded-lg bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold inline-flex items-center gap-1.5"
+                          className="min-h-[44px] px-3 rounded-lg bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold inline-flex items-center gap-1.5"
                         >
                           <History className="w-3.5 h-3.5 text-[#2756CA] dark:text-[#7AA2FF]" />
                           <span>Histórico</span>
@@ -1308,9 +1308,9 @@ export default function PastoreioView() {
                           type="button"
                           onClick={() => openEditFamilyModal(fam)}
                           aria-label={`Editar ${fam.name}`}
-                          className="min-h-[38px] min-w-[38px] rounded-lg bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] inline-flex items-center justify-center"
+                          className="min-h-[44px] min-w-[44px] rounded-lg bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] inline-flex items-center justify-center"
                         >
-                          <Pencil className="w-3.5 h-3.5 text-[#2756CA] dark:text-[#7AA2FF]" />
+                          <Pencil className="w-4 h-4 text-[#2756CA] dark:text-[#7AA2FF]" />
                         </button>
 
                         <button
@@ -1326,7 +1326,7 @@ export default function PastoreioView() {
                             })
                           }
                           aria-label={`Excluir ${fam.name}`}
-                          className="min-h-[38px] min-w-[38px] rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 inline-flex items-center justify-center"
+                          className="min-h-[44px] min-w-[44px] rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 inline-flex items-center justify-center"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -1413,16 +1413,16 @@ export default function PastoreioView() {
                   dateISO: selectedAgendaDateISO || todayISO,
                 })
               }
-              className="min-h-[42px] px-4 py-2 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
             >
               <CalendarPlus className="w-4 h-4 shrink-0" />
               <span>Agendar Visita</span>
             </button>
           </section>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
             {/* Calendário Mensal Interativo */}
-            <section className="lg:col-span-5 rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none p-4 sm:p-5 space-y-4">
+            <section className="md:col-span-5 rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none p-4 sm:p-5 space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-display text-base font-bold text-[#18171C] dark:text-[#F4F4F6]">
                   {calendarMonthLabel}
@@ -1438,7 +1438,7 @@ export default function PastoreioView() {
                           : { year: prev.year, month: prev.month - 1 }
                       )
                     }
-                    className="min-h-[38px] min-w-[38px] rounded-lg bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] inline-flex items-center justify-center"
+                    className="min-h-[44px] min-w-[44px] rounded-lg bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] inline-flex items-center justify-center"
                   >
                     <ChevronLeft className="w-4 h-4" />
                   </button>
@@ -1452,7 +1452,7 @@ export default function PastoreioView() {
                           : { year: prev.year, month: prev.month + 1 }
                       )
                     }
-                    className="min-h-[38px] min-w-[38px] rounded-lg bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] inline-flex items-center justify-center"
+                    className="min-h-[44px] min-w-[44px] rounded-lg bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] inline-flex items-center justify-center"
                   >
                     <ChevronRight className="w-4 h-4" />
                   </button>
@@ -1471,7 +1471,7 @@ export default function PastoreioView() {
 
                 {calendarDays.map((cell, idx) => {
                   if (!cell.dateISO || !cell.dayNum) {
-                    return <div key={`empty-${idx}`} className="h-10" />;
+                    return <div key={`empty-${idx}`} className="h-[44px]" />;
                   }
 
                   const isSelected = selectedAgendaDateISO === cell.dateISO;
@@ -1486,7 +1486,7 @@ export default function PastoreioView() {
                           prev === cell.dateISO ? null : cell.dateISO
                         )
                       }
-                      className={`h-10 rounded-xl flex flex-col items-center justify-center relative text-xs font-display tabular-nums transition-colors ${
+                      className={`min-h-[44px] h-[44px] rounded-xl flex flex-col items-center justify-center relative text-xs font-display tabular-nums transition-colors ${
                         isSelected
                           ? 'bg-[#2756CA] text-white font-bold'
                           : isToday
@@ -1529,7 +1529,7 @@ export default function PastoreioView() {
                   <span className="text-[#18171C]/75 dark:text-[#F4F4F6]/75">
                     Filtrando: <strong>{formatDateBR(selectedAgendaDateISO)}</strong>
                   </span>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1">
                     <button
                       type="button"
                       onClick={() =>
@@ -1537,14 +1537,14 @@ export default function PastoreioView() {
                           dateISO: selectedAgendaDateISO,
                         })
                       }
-                      className="text-[#2756CA] dark:text-[#7AA2FF] font-semibold hover:underline"
+                      className="min-h-[44px] px-2.5 inline-flex items-center text-[#2756CA] dark:text-[#7AA2FF] font-semibold hover:underline"
                     >
                       + Agendar neste dia
                     </button>
                     <button
                       type="button"
                       onClick={() => setSelectedAgendaDateISO(null)}
-                      className="text-[#18171C]/60 dark:text-[#F4F4F6]/60 hover:underline"
+                      className="min-h-[44px] px-2.5 inline-flex items-center text-[#18171C]/60 dark:text-[#F4F4F6]/60 hover:underline"
                     >
                       Ver todas
                     </button>
@@ -1554,7 +1554,7 @@ export default function PastoreioView() {
             </section>
 
             {/* Lista Cronológica de Visitas */}
-            <div className="lg:col-span-7 space-y-4">
+            <div className="md:col-span-7 space-y-4">
               {/* Visitas de Hoje */}
               {todayScheduledVisits.length > 0 && (
                 <section className="rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none p-4 sm:p-5 space-y-3">
@@ -1603,7 +1603,7 @@ export default function PastoreioView() {
                             <button
                               type="button"
                               onClick={() => openPostVisitModal({ visit: v })}
-                              className="min-h-[38px] px-3 rounded-lg bg-[#244437] hover:bg-[#1D372C] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                              className="min-h-[44px] px-3 rounded-lg bg-[#244437] hover:bg-[#1D372C] text-white text-xs font-semibold inline-flex items-center gap-1.5"
                             >
                               <ClipboardCheck className="w-3.5 h-3.5" />
                               <span>Concluir e Registrar</span>
@@ -1614,9 +1614,9 @@ export default function PastoreioView() {
                                 openScheduleVisitModal({ existingVisit: v })
                               }
                               aria-label="Editar agendamento"
-                              className="min-h-[38px] min-w-[38px] rounded-lg bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] inline-flex items-center justify-center"
+                              className="min-h-[44px] min-w-[44px] rounded-lg bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] inline-flex items-center justify-center"
                             >
-                              <Pencil className="w-3.5 h-3.5 text-[#2756CA] dark:text-[#7AA2FF]" />
+                              <Pencil className="w-4 h-4 text-[#2756CA] dark:text-[#7AA2FF]" />
                             </button>
                             <button
                               type="button"
@@ -1631,7 +1631,7 @@ export default function PastoreioView() {
                                 })
                               }
                               aria-label="Excluir visita"
-                              className="min-h-[38px] min-w-[38px] rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 inline-flex items-center justify-center"
+                              className="min-h-[44px] min-w-[44px] rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 inline-flex items-center justify-center"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -1694,7 +1694,7 @@ export default function PastoreioView() {
                           <button
                             type="button"
                             onClick={() => openPostVisitModal({ visit: v })}
-                            className="min-h-[38px] px-3 rounded-lg bg-[#244437]/12 hover:bg-[#244437]/20 dark:bg-[#244437]/35 dark:hover:bg-[#244437]/50 text-[#244437] dark:text-[#5EC498] text-xs font-semibold inline-flex items-center gap-1.5"
+                            className="min-h-[44px] px-3 rounded-lg bg-[#244437]/12 hover:bg-[#244437]/20 dark:bg-[#244437]/35 dark:hover:bg-[#244437]/50 text-[#244437] dark:text-[#5EC498] text-xs font-semibold inline-flex items-center gap-1.5"
                           >
                             <ClipboardCheck className="w-3.5 h-3.5" />
                             <span>Concluir</span>
@@ -1705,9 +1705,9 @@ export default function PastoreioView() {
                               openScheduleVisitModal({ existingVisit: v })
                             }
                             aria-label="Editar visita"
-                            className="min-h-[38px] min-w-[38px] rounded-lg bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] inline-flex items-center justify-center"
+                            className="min-h-[44px] min-w-[44px] rounded-lg bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] inline-flex items-center justify-center"
                           >
-                            <Pencil className="w-3.5 h-3.5 text-[#2756CA] dark:text-[#7AA2FF]" />
+                            <Pencil className="w-4 h-4 text-[#2756CA] dark:text-[#7AA2FF]" />
                           </button>
                           <button
                             type="button"
@@ -1722,7 +1722,7 @@ export default function PastoreioView() {
                               })
                             }
                             aria-label="Excluir visita"
-                            className="min-h-[38px] min-w-[38px] rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 inline-flex items-center justify-center"
+                            className="min-h-[44px] min-w-[44px] rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 inline-flex items-center justify-center"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -1775,7 +1775,7 @@ export default function PastoreioView() {
                             <button
                               type="button"
                               onClick={() => openPostVisitModal({ visit: v })}
-                              className="min-h-[34px] px-2.5 rounded-lg bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold inline-flex items-center gap-1"
+                              className="min-h-[44px] px-3 rounded-lg bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold inline-flex items-center gap-1.5"
                             >
                               <Pencil className="w-3.5 h-3.5 text-[#2756CA] dark:text-[#7AA2FF]" />
                               <span>Editar Registro</span>
@@ -1793,9 +1793,9 @@ export default function PastoreioView() {
                                 })
                               }
                               aria-label="Excluir registro"
-                              className="min-h-[34px] min-w-[34px] rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 inline-flex items-center justify-center"
+                              className="min-h-[44px] min-w-[44px] rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 inline-flex items-center justify-center"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              <Trash2 className="w-4 h-4" />
                             </button>
                           </div>
                         </div>
@@ -1838,7 +1838,7 @@ export default function PastoreioView() {
       {/* ---------------- MODAL 1: NOVO / EDITAR CADASTRO DE PESSOA ---------------- */}
       {personModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-3 sm:p-4">
-          <div className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/10 p-5 shadow-2xl space-y-4">
+          <div className="w-[90vw] max-w-[90vw] sm:max-w-[500px] max-h-[88dvh] overflow-y-auto rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/10 p-4 sm:p-5 shadow-2xl space-y-4">
             <div className="flex items-center justify-between gap-2">
               <h3 className="font-display text-lg font-bold text-[#18171C] dark:text-[#F4F4F6]">
                 {editingPersonId ? 'Editar Cadastro' : 'Novo Cadastro'}
@@ -1847,7 +1847,7 @@ export default function PastoreioView() {
                 type="button"
                 onClick={() => setPersonModalOpen(false)}
                 aria-label="Fechar"
-                className="min-h-[38px] min-w-[38px] rounded-lg flex items-center justify-center text-[#18171C]/60 dark:text-[#F4F4F6]/60 hover:bg-black/5 dark:hover:bg-white/10"
+                className="min-h-[44px] min-w-[44px] rounded-lg flex items-center justify-center text-[#18171C]/60 dark:text-[#F4F4F6]/60 hover:bg-black/5 dark:hover:bg-white/10"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1868,7 +1868,7 @@ export default function PastoreioView() {
                   value={personFullName}
                   onChange={(e) => setPersonFullName(e.target.value)}
                   placeholder="Ex: Kleber Jayme"
-                  className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                  className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
                 />
               </div>
 
@@ -1891,7 +1891,7 @@ export default function PastoreioView() {
                       setNewInlineFamilyName('');
                     }
                   }}
-                  className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                  className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
                 >
                   <option value="individual">Cadastro Individual</option>
                   <option value="family">Nome da Família</option>
@@ -1922,7 +1922,7 @@ export default function PastoreioView() {
                                   setNewInlineFamilyName('');
                                   setPersonFormError(null);
                                 }}
-                                className={`w-full min-h-[38px] px-3 py-1.5 rounded-lg border text-left text-xs sm:text-sm font-medium flex items-center justify-between gap-2 transition-colors ${
+                                className={`w-full min-h-[44px] px-3 py-1.5 rounded-lg border text-left text-xs sm:text-sm font-medium flex items-center justify-between gap-2 transition-colors ${
                                   isSelected
                                     ? 'bg-[#2756CA] border-[#2756CA] text-white'
                                     : 'bg-white dark:bg-[#18171C] border-[#18171C]/10 dark:border-white/10 text-[#18171C] dark:text-[#F4F4F6] hover:bg-[#E7E9F0] dark:hover:bg-[#23222A]'
@@ -1958,7 +1958,7 @@ export default function PastoreioView() {
                           setPersonFormError(null);
                         }}
                         placeholder="Ex: Família Silva"
-                        className="w-full min-w-0 h-[42px] px-3 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                        className="w-full min-w-0 h-[44px] px-3 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
                       />
                     </div>
                   </div>
@@ -1978,7 +1978,7 @@ export default function PastoreioView() {
                   value={personNotes}
                   onChange={(e) => setPersonNotes(e.target.value)}
                   placeholder="Informações importantes, horários preferidos, necessidades..."
-                  className="w-full p-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                  className="w-full p-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
                 />
               </div>
 
@@ -1992,13 +1992,13 @@ export default function PastoreioView() {
                 <button
                   type="button"
                   onClick={() => setPersonModalOpen(false)}
-                  className="min-h-[42px] px-4 rounded-xl bg-[#F4F4F6] dark:bg-[#23222A] text-[#18171C] dark:text-[#F4F4F6] text-xs sm:text-sm font-semibold"
+                  className="min-h-[44px] px-4 rounded-xl bg-[#F4F4F6] dark:bg-[#23222A] text-[#18171C] dark:text-[#F4F4F6] text-xs sm:text-sm font-semibold"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="min-h-[42px] px-4 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold"
+                  className="min-h-[44px] px-4 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold"
                 >
                   {editingPersonId ? 'Salvar Alterações' : 'Salvar Cadastro'}
                 </button>
@@ -2011,7 +2011,7 @@ export default function PastoreioView() {
       {/* ---------------- MODAL 2: CRIAR / EDITAR FAMÍLIA ---------------- */}
       {familyModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-3 sm:p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/10 p-5 shadow-2xl space-y-4">
+          <div className="w-[90vw] max-w-[90vw] sm:max-w-[500px] max-h-[88dvh] overflow-y-auto rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/10 p-4 sm:p-5 shadow-2xl space-y-4">
             <div className="flex items-center justify-between gap-2">
               <h3 className="font-display text-lg font-bold text-[#18171C] dark:text-[#F4F4F6]">
                 {editingFamilyId ? 'Editar Família' : 'Nova Família'}
@@ -2020,7 +2020,7 @@ export default function PastoreioView() {
                 type="button"
                 onClick={() => setFamilyModalOpen(false)}
                 aria-label="Fechar"
-                className="min-h-[38px] min-w-[38px] rounded-lg flex items-center justify-center text-[#18171C]/60 dark:text-[#F4F4F6]/60 hover:bg-black/5 dark:hover:bg-white/10"
+                className="min-h-[44px] min-w-[44px] rounded-lg flex items-center justify-center text-[#18171C]/60 dark:text-[#F4F4F6]/60 hover:bg-black/5 dark:hover:bg-white/10"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -2041,7 +2041,7 @@ export default function PastoreioView() {
                   value={familyNameInput}
                   onChange={(e) => setFamilyNameInput(e.target.value)}
                   placeholder="Ex: Família Jayme"
-                  className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                  className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
                 />
               </div>
 
@@ -2058,7 +2058,7 @@ export default function PastoreioView() {
                   value={familyAddressInput}
                   onChange={(e) => setFamilyAddressInput(e.target.value)}
                   placeholder="Ex: Jardim Canadá"
-                  className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                  className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
                 />
               </div>
 
@@ -2075,7 +2075,7 @@ export default function PastoreioView() {
                   value={familyNotesInput}
                   onChange={(e) => setFamilyNotesInput(e.target.value)}
                   placeholder="Observações gerais do núcleo familiar..."
-                  className="w-full p-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                  className="w-full p-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
                 />
               </div>
 
@@ -2089,13 +2089,13 @@ export default function PastoreioView() {
                 <button
                   type="button"
                   onClick={() => setFamilyModalOpen(false)}
-                  className="min-h-[42px] px-4 rounded-xl bg-[#F4F4F6] dark:bg-[#23222A] text-[#18171C] dark:text-[#F4F4F6] text-xs sm:text-sm font-semibold"
+                  className="min-h-[44px] px-4 rounded-xl bg-[#F4F4F6] dark:bg-[#23222A] text-[#18171C] dark:text-[#F4F4F6] text-xs sm:text-sm font-semibold"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="min-h-[42px] px-4 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold"
+                  className="min-h-[44px] px-4 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold"
                 >
                   {editingFamilyId ? 'Salvar Alterações' : 'Criar Família'}
                 </button>
@@ -2108,7 +2108,7 @@ export default function PastoreioView() {
       {/* ---------------- MODAL 3: AGENDAR VISITA ---------------- */}
       {scheduleModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-3 sm:p-4">
-          <div className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/10 p-5 shadow-2xl space-y-4">
+          <div className="w-[90vw] max-w-[90vw] sm:max-w-[500px] max-h-[88dvh] overflow-y-auto rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/10 p-4 sm:p-5 shadow-2xl space-y-4">
             <div className="flex items-center justify-between gap-2">
               <h3 className="font-display text-lg font-bold text-[#18171C] dark:text-[#F4F4F6]">
                 {editingVisitId ? 'Editar Agendamento' : 'Agendar Visita'}
@@ -2117,7 +2117,7 @@ export default function PastoreioView() {
                 type="button"
                 onClick={() => setScheduleModalOpen(false)}
                 aria-label="Fechar"
-                className="min-h-[38px] min-w-[38px] rounded-lg flex items-center justify-center text-[#18171C]/60 dark:text-[#F4F4F6]/60 hover:bg-black/5 dark:hover:bg-white/10"
+                className="min-h-[44px] min-w-[44px] rounded-lg flex items-center justify-center text-[#18171C]/60 dark:text-[#F4F4F6]/60 hover:bg-black/5 dark:hover:bg-white/10"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -2138,7 +2138,7 @@ export default function PastoreioView() {
                       setVisitFamilyId('');
                       setVisitPersonIds([]);
                     }}
-                    className={`min-h-[40px] px-3 rounded-lg text-xs font-semibold disabled:opacity-40 transition-colors ${
+                    className={`min-h-[44px] px-3 rounded-lg text-xs font-semibold disabled:opacity-40 transition-colors ${
                       visitTargetMode === 'family'
                         ? 'bg-[#2756CA] text-white'
                         : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70'
@@ -2152,7 +2152,7 @@ export default function PastoreioView() {
                       setVisitTargetMode('people');
                       setVisitFamilyId('');
                     }}
-                    className={`min-h-[40px] px-3 rounded-lg text-xs font-semibold transition-colors ${
+                    className={`min-h-[44px] px-3 rounded-lg text-xs font-semibold transition-colors ${
                       visitTargetMode === 'people'
                         ? 'bg-[#2756CA] text-white'
                         : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70'
@@ -2167,7 +2167,7 @@ export default function PastoreioView() {
                     value={visitFamilyId}
                     onChange={(e) => handleSelectVisitFamily(e.target.value)}
                     aria-label="Selecionar família"
-                    className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                    className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
                   >
                     <option value="">Escolher família...</option>
                     {pastoreioFamilies.map((f) => (
@@ -2193,13 +2193,13 @@ export default function PastoreioView() {
                       return (
                         <label
                           key={p.id}
-                          className="flex items-center gap-2.5 px-2 py-1.5 rounded-lg hover:bg-white dark:hover:bg-[#18171C] cursor-pointer text-xs sm:text-sm"
+                          className="min-h-[44px] flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg hover:bg-white dark:hover:bg-[#18171C] cursor-pointer text-xs sm:text-sm"
                         >
                           <input
                             type="checkbox"
                             checked={checked}
                             onChange={() => toggleVisitPersonId(p.id)}
-                            className="w-4 h-4 accent-[#2756CA]"
+                            className="w-5 h-5 accent-[#2756CA] shrink-0"
                           />
                           <span className="font-medium text-[#18171C] dark:text-[#F4F4F6]">
                             {p.fullName}
@@ -2230,7 +2230,7 @@ export default function PastoreioView() {
                     required
                     value={visitDateISO}
                     onChange={(e) => setVisitDateISO(e.target.value)}
-                    className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
+                    className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
                   />
                 </div>
 
@@ -2246,7 +2246,7 @@ export default function PastoreioView() {
                     type="time"
                     value={visitTime}
                     onChange={(e) => setVisitTime(e.target.value)}
-                    className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
+                    className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
                   />
                 </div>
               </div>
@@ -2264,7 +2264,7 @@ export default function PastoreioView() {
                   value={visitLocation}
                   onChange={(e) => setVisitLocation(e.target.value)}
                   placeholder="Ex: Residência da família, Salão do Reino ou videochamada"
-                  className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                  className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
                 />
               </div>
 
@@ -2281,7 +2281,7 @@ export default function PastoreioView() {
                   value={visitAgendaNotes}
                   onChange={(e) => setVisitAgendaNotes(e.target.value)}
                   placeholder="Motivo da visita, pedidos de oração, textos bíblicos ou assuntos a tratar..."
-                  className="w-full p-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                  className="w-full p-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
                 />
               </div>
 
@@ -2295,13 +2295,13 @@ export default function PastoreioView() {
                 <button
                   type="button"
                   onClick={() => setScheduleModalOpen(false)}
-                  className="min-h-[42px] px-4 rounded-xl bg-[#F4F4F6] dark:bg-[#23222A] text-[#18171C] dark:text-[#F4F4F6] text-xs sm:text-sm font-semibold"
+                  className="min-h-[44px] px-4 rounded-xl bg-[#F4F4F6] dark:bg-[#23222A] text-[#18171C] dark:text-[#F4F4F6] text-xs sm:text-sm font-semibold"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="min-h-[42px] px-4 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold"
+                  className="min-h-[44px] px-4 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold"
                 >
                   {editingVisitId ? 'Salvar Alterações' : 'Salvar Agendamento'}
                 </button>
@@ -2314,7 +2314,7 @@ export default function PastoreioView() {
       {/* ---------------- MODAL 4: REGISTRO PÓS-VISITA INDIVIDUALIZADO ---------------- */}
       {logModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-3 sm:p-4">
-          <div className="w-full max-w-2xl max-h-[92dvh] overflow-y-auto rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/10 p-5 shadow-2xl space-y-4">
+          <div className="w-[90vw] max-w-[90vw] sm:max-w-[500px] max-h-[88dvh] overflow-y-auto rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/10 p-4 sm:p-5 shadow-2xl space-y-4">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <h3 className="font-display text-lg font-bold text-[#18171C] dark:text-[#F4F4F6]">
@@ -2330,7 +2330,7 @@ export default function PastoreioView() {
                 type="button"
                 onClick={() => setLogModalOpen(false)}
                 aria-label="Fechar"
-                className="min-h-[38px] min-w-[38px] rounded-lg flex items-center justify-center text-[#18171C]/60 dark:text-[#F4F4F6]/60 hover:bg-black/5 dark:hover:bg-white/10"
+                className="min-h-[44px] min-w-[44px] rounded-lg flex items-center justify-center text-[#18171C]/60 dark:text-[#F4F4F6]/60 hover:bg-black/5 dark:hover:bg-white/10"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -2362,7 +2362,7 @@ export default function PastoreioView() {
                     required
                     value={logDateISO}
                     onChange={(e) => setLogDateISO(e.target.value)}
-                    className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
+                    className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
                   />
                 </div>
 
@@ -2380,7 +2380,7 @@ export default function PastoreioView() {
                       value={logLocation}
                       onChange={(e) => setLogLocation(e.target.value)}
                       placeholder="Ex: Residência da família"
-                      className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                      className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
                     />
                   </div>
                 )}
@@ -2397,7 +2397,7 @@ export default function PastoreioView() {
                     return (
                       <label
                         key={p.id}
-                        className={`min-h-[36px] px-3 py-1 rounded-lg border text-xs font-medium inline-flex items-center gap-2 cursor-pointer transition-colors ${
+                        className={`min-h-[44px] px-3 py-1.5 rounded-lg border text-xs font-medium inline-flex items-center gap-2 cursor-pointer transition-colors ${
                           checked
                             ? 'bg-[#2756CA] border-[#2756CA] text-white'
                             : 'bg-white dark:bg-[#18171C] border-[#18171C]/10 dark:border-white/10 text-[#18171C] dark:text-[#F4F4F6]'
@@ -2430,7 +2430,7 @@ export default function PastoreioView() {
                   value={logGeneralNotes}
                   onChange={(e) => setLogGeneralNotes(e.target.value)}
                   placeholder="Resumo geral da visita, textos considerados, ambiente e próximos passos..."
-                  className="w-full p-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                  className="w-full p-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
                 />
               </div>
 
@@ -2464,7 +2464,7 @@ export default function PastoreioView() {
                               }))
                             }
                             placeholder={`Observações individuais, progresso ou necessidades de ${person.fullName}...`}
-                            className="w-full p-2.5 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                            className="w-full p-2.5 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
                           />
                         </div>
                       );
@@ -2483,13 +2483,13 @@ export default function PastoreioView() {
                 <button
                   type="button"
                   onClick={() => setLogModalOpen(false)}
-                  className="min-h-[42px] px-4 rounded-xl bg-[#F4F4F6] dark:bg-[#23222A] text-[#18171C] dark:text-[#F4F4F6] text-xs sm:text-sm font-semibold"
+                  className="min-h-[44px] px-4 rounded-xl bg-[#F4F4F6] dark:bg-[#23222A] text-[#18171C] dark:text-[#F4F4F6] text-xs sm:text-sm font-semibold"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="min-h-[42px] px-4 rounded-xl bg-[#244437] hover:bg-[#1D372C] text-white text-xs sm:text-sm font-semibold"
+                  className="min-h-[44px] px-4 rounded-xl bg-[#244437] hover:bg-[#1D372C] text-white text-xs sm:text-sm font-semibold"
                 >
                   Salvar Registro da Visita
                 </button>
@@ -2502,7 +2502,7 @@ export default function PastoreioView() {
       {/* ---------------- MODAL 5: PERFIL E HISTÓRICO DA PESSOA ---------------- */}
       {profilePerson && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-3 sm:p-4">
-          <div className="w-full max-w-xl max-h-[90dvh] overflow-y-auto rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/10 p-5 shadow-2xl space-y-4">
+          <div className="w-[90vw] max-w-[90vw] sm:max-w-[500px] max-h-[88dvh] overflow-y-auto rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/10 p-4 sm:p-5 shadow-2xl space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 space-y-1">
                 <h3 className="font-display text-lg font-bold text-[#18171C] dark:text-[#F4F4F6]">
@@ -2520,7 +2520,7 @@ export default function PastoreioView() {
                 type="button"
                 onClick={() => setProfilePersonId(null)}
                 aria-label="Fechar perfil"
-                className="min-h-[38px] min-w-[38px] rounded-lg flex items-center justify-center text-[#18171C]/60 dark:text-[#F4F4F6]/60 hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
+                className="min-h-[44px] min-w-[44px] rounded-lg flex items-center justify-center text-[#18171C]/60 dark:text-[#F4F4F6]/60 hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -2550,7 +2550,7 @@ export default function PastoreioView() {
                     setPersonQuickFamDraft(val);
                     setPersonFamily(profilePerson.id, val || undefined);
                   }}
-                  className="w-full sm:w-auto min-w-0 max-w-full h-[38px] px-2.5 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-xs text-[#18171C] dark:text-[#F4F4F6]"
+                  className="w-full sm:w-auto min-w-0 max-w-full h-[44px] px-3 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
                 >
                   <option value="">Sem família (individual)</option>
                   {pastoreioFamilies.map((f) => (
@@ -2570,7 +2570,7 @@ export default function PastoreioView() {
                   setProfilePersonId(null);
                   openScheduleVisitModal({ personIds: [profilePerson.id] });
                 }}
-                className="min-h-[38px] px-3.5 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                className="min-h-[44px] px-3.5 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs font-semibold inline-flex items-center gap-1.5"
               >
                 <CalendarPlus className="w-3.5 h-3.5" />
                 <span>Agendar Visita</span>
@@ -2581,7 +2581,7 @@ export default function PastoreioView() {
                   setProfilePersonId(null);
                   openPostVisitModal({ personIds: [profilePerson.id] });
                 }}
-                className="min-h-[38px] px-3.5 rounded-xl bg-[#244437] hover:bg-[#1D372C] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                className="min-h-[44px] px-3.5 rounded-xl bg-[#244437] hover:bg-[#1D372C] text-white text-xs font-semibold inline-flex items-center gap-1.5"
               >
                 <ClipboardCheck className="w-3.5 h-3.5" />
                 <span>Registrar Visita Agora</span>
@@ -2647,7 +2647,7 @@ export default function PastoreioView() {
       {/* ---------------- MODAL 6: HISTÓRICO E MEMBROS DA FAMÍLIA ---------------- */}
       {activeHistoryFamily && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-3 sm:p-4">
-          <div className="w-full max-w-2xl max-h-[90dvh] overflow-y-auto rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/10 p-5 shadow-2xl space-y-4">
+          <div className="w-[90vw] max-w-[90vw] sm:max-w-[500px] max-h-[88dvh] overflow-y-auto rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/10 p-4 sm:p-5 shadow-2xl space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 space-y-0.5">
                 <h3 className="font-display text-lg font-bold text-[#18171C] dark:text-[#F4F4F6]">
@@ -2663,7 +2663,7 @@ export default function PastoreioView() {
                 type="button"
                 onClick={() => setFamilyHistoryId(null)}
                 aria-label="Fechar histórico da família"
-                className="min-h-[38px] min-w-[38px] rounded-lg flex items-center justify-center text-[#18171C]/60 dark:text-[#F4F4F6]/60 hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
+                className="min-h-[44px] min-w-[44px] rounded-lg flex items-center justify-center text-[#18171C]/60 dark:text-[#F4F4F6]/60 hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -2684,7 +2684,7 @@ export default function PastoreioView() {
                 {pastoreioPeople.some(
                   (p) => p.familyId !== activeHistoryFamily.id
                 ) && (
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 w-full sm:w-auto">
                     <select
                       aria-label="Vincular pessoa existente a esta família"
                       value={addMemberSelectId}
@@ -2694,7 +2694,7 @@ export default function PastoreioView() {
                           setAddMemberSelectId('');
                         }
                       }}
-                      className="w-full sm:w-auto min-w-0 max-w-full h-[36px] px-2.5 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-xs text-[#18171C] dark:text-[#F4F4F6]"
+                      className="w-full sm:w-auto min-w-0 max-w-full h-[44px] px-2.5 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
                     >
                       <option value="">+ Vincular pessoa cadastrada...</option>
                       {pastoreioPeople
@@ -2714,16 +2714,16 @@ export default function PastoreioView() {
                   {activeFamilyMembers.map((m) => (
                     <span
                       key={m.id}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/10 text-xs font-medium text-[#18171C] dark:text-[#F4F4F6]"
+                      className="min-h-[44px] inline-flex items-center gap-1 pl-3 pr-0.5 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/10 text-xs font-medium text-[#18171C] dark:text-[#F4F4F6]"
                     >
                       <span>{m.fullName}</span>
                       <button
                         type="button"
                         onClick={() => setPersonFamily(m.id, undefined)}
                         aria-label={`Desvincular ${m.fullName}`}
-                        className="text-[#18171C]/45 hover:text-rose-600 dark:text-[#F4F4F6]/45 dark:hover:text-rose-400"
+                        className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-md text-[#18171C]/45 hover:text-rose-600 dark:text-[#F4F4F6]/45 dark:hover:text-rose-400"
                       >
-                        <X className="w-3.5 h-3.5" />
+                        <X className="w-4 h-4" />
                       </button>
                     </span>
                   ))}

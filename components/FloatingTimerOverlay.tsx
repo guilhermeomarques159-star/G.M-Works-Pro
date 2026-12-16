@@ -127,24 +127,49 @@ export default function FloatingTimerOverlay() {
         ? 'text-amber-400'
         : 'text-[#5EC498]';
 
+  const getSafeInsets = useCallback(() => {
+    if (typeof window === 'undefined') {
+      return { top: 0, bottom: 0, left: 0, right: 0 };
+    }
+    const header = document.querySelector('header');
+    const top = header
+      ? parseFloat(window.getComputedStyle(header).paddingTop) || 0
+      : 0;
+    const rootStyle = window.getComputedStyle(document.documentElement);
+    const bottom = parseFloat(rootStyle.getPropertyValue('--safe-bottom')) || 0;
+    const left = parseFloat(rootStyle.getPropertyValue('--safe-left')) || 0;
+    const right = parseFloat(rootStyle.getPropertyValue('--safe-right')) || 0;
+    return { top, bottom, left, right };
+  }, []);
+
   const clampPosition = useCallback(
     (rawX: number, rawY: number) => {
       if (typeof window === 'undefined') return { x: rawX, y: rawY };
       const margin = isMobile ? MOBILE_MARGIN : DESKTOP_MARGIN;
+      const safe = getSafeInsets();
       const el = overlayRef.current;
       const cardWidth =
-        el?.offsetWidth || (isMobile ? Math.min(328, window.innerWidth - 16) : 336);
+        el?.offsetWidth ||
+        (isMobile ? Math.min(328, Math.floor(window.innerWidth * 0.9)) : 336);
       const cardHeight = el?.offsetHeight || 226;
 
-      const maxX = Math.max(margin, window.innerWidth - cardWidth - margin);
-      const maxY = Math.max(margin, window.innerHeight - cardHeight - margin);
+      const minX = margin + safe.left;
+      const minY = margin + safe.top;
+      const maxX = Math.max(
+        minX,
+        window.innerWidth - cardWidth - margin - safe.right
+      );
+      const maxY = Math.max(
+        minY,
+        window.innerHeight - cardHeight - margin - safe.bottom
+      );
 
       return {
-        x: Math.min(Math.max(margin, rawX), maxX),
-        y: Math.min(Math.max(margin, rawY), maxY),
+        x: Math.min(Math.max(minX, rawX), maxX),
+        y: Math.min(Math.max(minY, rawY), maxY),
       };
     },
-    [isMobile]
+    [isMobile, getSafeInsets]
   );
 
   // Initialize and keep position within viewport bounds when toggled or resized
@@ -153,19 +178,21 @@ export default function FloatingTimerOverlay() {
 
     const frameId = window.requestAnimationFrame(() => {
       const margin = isMobile ? MOBILE_MARGIN : DESKTOP_MARGIN;
+      const safe = getSafeInsets();
       const el = overlayRef.current;
       const cardWidth =
-        el?.offsetWidth || (isMobile ? Math.min(328, window.innerWidth - 16) : 336);
+        el?.offsetWidth ||
+        (isMobile ? Math.min(328, Math.floor(window.innerWidth * 0.9)) : 336);
       const cardHeight = el?.offsetHeight || 226;
 
       setPosition((prev) => {
         if (!prev) {
           const defaultX = isMobile
-            ? Math.max(margin, Math.round((window.innerWidth - cardWidth) / 2))
-            : Math.max(margin, window.innerWidth - cardWidth - 20);
+            ? Math.max(margin + safe.left, Math.round((window.innerWidth - cardWidth) / 2))
+            : Math.max(margin + safe.left, window.innerWidth - cardWidth - 20 - safe.right);
           const defaultY = isMobile
-            ? 14
-            : Math.max(margin, window.innerHeight - cardHeight - 92);
+            ? safe.top + 14
+            : Math.max(margin + safe.top, window.innerHeight - cardHeight - 92 - safe.bottom);
           return clampPosition(defaultX, defaultY);
         }
         return clampPosition(prev.x, prev.y);
@@ -183,7 +210,7 @@ export default function FloatingTimerOverlay() {
       window.removeEventListener('resize', handleResize);
       window.removeEventListener('orientationchange', handleResize);
     };
-  }, [isEnabled, isMobile, clampPosition]);
+  }, [isEnabled, isMobile, clampPosition, getSafeInsets]);
 
   const stopVideoPipResources = useCallback(() => {
     if (canvasDrawIntervalRef.current !== null) {
@@ -639,13 +666,13 @@ export default function FloatingTimerOverlay() {
                 onClick={handleToggleExternalPip}
                 title="Fixar sobre outros aplicativos (Picture-in-Picture)"
                 aria-label="Fixar sobre outros aplicativos"
-                className={`min-h-[30px] min-w-[30px] px-2 rounded-lg text-[11px] font-medium inline-flex items-center justify-center gap-1 transition-colors ${
+                className={`min-h-[44px] min-w-[44px] px-2 rounded-lg text-[11px] font-medium inline-flex items-center justify-center gap-1 transition-colors ${
                   pipTarget || videoPipActive
                     ? 'bg-[#2756CA] text-white'
                     : 'text-[#F4F4F6]/70 hover:text-white hover:bg-white/[0.1]'
                 }`}
               >
-                <PictureInPicture2 className="w-3.5 h-3.5 shrink-0" />
+                <PictureInPicture2 className="w-4 h-4 shrink-0" />
               </button>
             )}
             <button
@@ -653,7 +680,7 @@ export default function FloatingTimerOverlay() {
               onClick={handleCloseAndDeactivate}
               title="Desativar janela flutuante e parar cronômetro"
               aria-label="Fechar e desativar"
-              className="min-h-[30px] min-w-[30px] flex items-center justify-center rounded-lg text-[#F4F4F6]/70 hover:text-white hover:bg-rose-500/25 transition-colors"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-[#F4F4F6]/70 hover:text-white hover:bg-rose-500/25 transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
@@ -741,7 +768,7 @@ export default function FloatingTimerOverlay() {
               type="button"
               disabled={!hasTimedParts}
               onClick={handlePrimaryTimerAction}
-              className={`min-h-[40px] px-2.5 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-40 ${
+              className={`min-h-[44px] px-2.5 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-40 ${
                 timer.phase === 'part_running'
                   ? 'bg-[#765528] hover:bg-[#614520] text-white'
                   : timer.phase === 'idle'
@@ -766,7 +793,7 @@ export default function FloatingTimerOverlay() {
                 timer.phase === 'meeting_started'
               }
               onClick={nextPartAndStart}
-              className="min-h-[40px] px-2.5 rounded-xl bg-[#2756CA]/25 hover:bg-[#2756CA]/40 disabled:opacity-35 text-[#7AA2FF] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+              className="min-h-[44px] px-2.5 rounded-xl bg-[#2756CA]/25 hover:bg-[#2756CA]/40 disabled:opacity-35 text-[#7AA2FF] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
             >
               <SkipForward className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">Próximo</span>
@@ -776,7 +803,7 @@ export default function FloatingTimerOverlay() {
               type="button"
               disabled={!hasTimedParts}
               onClick={() => resetMeetingTimers('midweek')}
-              className="min-h-[40px] px-2.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.15] disabled:opacity-35 text-[#F4F4F6] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+              className="min-h-[44px] px-2.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.15] disabled:opacity-35 text-[#F4F4F6] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
             >
               <RotateCcw className="w-3.5 h-3.5 text-[#D4A359] shrink-0" />
               <span className="truncate">Reset</span>
@@ -822,7 +849,7 @@ export default function FloatingTimerOverlay() {
           }}
           className={`fixed left-0 top-0 z-50 ${
             isMobile
-              ? 'w-[min(328px,calc(100vw-16px))]'
+              ? 'w-[min(328px,90vw)]'
               : 'w-[336px]'
           } ${isDragging ? '' : 'transition-transform duration-150 ease-out'}`}
         >

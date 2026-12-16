@@ -11,10 +11,14 @@ import {
   Lock,
   Download,
   Share,
+  FolderArchive,
+  Loader2,
+  Check,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useMeeting } from './MeetingProvider';
 import { usePWAInstall } from '@/hooks/use-pwa-install';
+import { createAndSaveLocalBackup } from '@/lib/local-backup';
 import {
   LOGOTIPO_DATA_URI,
   LOGOTIPO_HEIGHT,
@@ -26,6 +30,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     activeSidebarTab,
     setActiveSidebarTab,
     setChairmanSubTab,
+    speakersSubTab,
     timer,
     wakeLockActive,
     pastoreioVisits,
@@ -33,7 +38,41 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   } = useMeeting();
   const [menuOpen, setMenuOpen] = useState(true);
   const [showIOSGuide, setShowIOSGuide] = useState(false);
+  const [backingUp, setBackingUp] = useState(false);
+  const [backupFeedback, setBackupFeedback] = useState<{
+    kind: 'success' | 'error';
+    message: string;
+  } | null>(null);
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
+
+  const handleLocalBackup = async () => {
+    if (backingUp) return;
+    setBackingUp(true);
+    setBackupFeedback(null);
+    try {
+      const result = await createAndSaveLocalBackup();
+      if (result.status === 'cancelled') {
+        return;
+      }
+      const message =
+        result.status === 'saved_in_folder'
+          ? `Backup salvo em "${result.destinationFolder}/${result.zipFileName}"`
+          : `Backup gerado: "${result.zipFileName}"`;
+      setBackupFeedback({ kind: 'success', message });
+      window.setTimeout(() => {
+        setBackupFeedback((prev) =>
+          prev?.message === message ? null : prev
+        );
+      }, 6000);
+    } catch {
+      setBackupFeedback({
+        kind: 'error',
+        message: 'Não foi possível gerar o arquivo ZIP de backup.',
+      });
+    } finally {
+      setBackingUp(false);
+    }
+  };
 
   const todayDate = nowMs > 0 ? new Date(nowMs) : new Date();
   const todayISO = `${todayDate.getFullYear()}-${String(todayDate.getMonth() + 1).padStart(2, '0')}-${String(todayDate.getDate()).padStart(2, '0')}`;
@@ -112,7 +151,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                   type="button"
                   onClick={() => setMenuOpen(false)}
                   aria-label="Fechar menu"
-                  className="absolute top-1.5 right-1.5 z-10 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-[#18171C]/70 dark:text-[#F4F4F6]/80 hover:text-[#18171C] dark:hover:text-[#F4F4F6] hover:bg-[#18171C]/[0.06] dark:hover:bg-white/[0.1] transition-colors"
+                  className="absolute top-1.5 right-1.5 z-10 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#18171C]/70 dark:text-[#F4F4F6]/80 hover:text-[#18171C] dark:hover:text-[#F4F4F6] hover:bg-[#18171C]/[0.06] dark:hover:bg-white/[0.1] transition-colors"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -220,6 +259,45 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                   </button>
                 )}
 
+                <button
+                  type="button"
+                  onClick={handleLocalBackup}
+                  disabled={backingUp}
+                  className="w-full min-h-[48px] px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#1F1E25] hover:bg-[#2756CA]/10 dark:hover:bg-[#2756CA]/20 disabled:opacity-60 border border-[#18171C]/12 dark:border-white/[0.1] text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold flex items-center justify-between gap-2 transition-colors"
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    {backingUp ? (
+                      <Loader2 className="w-4 h-4 text-[#2756CA] dark:text-[#7AA2FF] animate-spin shrink-0" />
+                    ) : (
+                      <FolderArchive className="w-4 h-4 text-[#2756CA] dark:text-[#7AA2FF] shrink-0" />
+                    )}
+                    <span className="truncate">
+                      {backingUp ? 'Gerando backup...' : 'Fazer Backup Local'}
+                    </span>
+                  </span>
+                  <span className="text-[11px] font-medium text-[#18171C]/55 dark:text-[#F4F4F6]/55 shrink-0">
+                    .ZIP
+                  </span>
+                </button>
+
+                {backupFeedback && (
+                  <p
+                    role="status"
+                    className={`px-2.5 py-2 rounded-lg text-[11px] leading-snug font-medium flex items-start gap-1.5 break-words ${
+                      backupFeedback.kind === 'success'
+                        ? 'bg-[#244437]/12 dark:bg-[#244437]/30 text-[#244437] dark:text-[#5EC498]'
+                        : 'bg-rose-500/12 text-rose-600 dark:text-rose-400'
+                    }`}
+                  >
+                    {backupFeedback.kind === 'success' && (
+                      <Check className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                    )}
+                    <span className="min-w-0 break-words">
+                      {backupFeedback.message}
+                    </span>
+                  </p>
+                )}
+
                 <div className="flex items-center justify-between text-xs text-[#18171C]/65 dark:text-[#F4F4F6]/65 pt-0.5">
                   <span>Tela ativa</span>
                   <span
@@ -247,7 +325,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       {/* iOS Safari Add-to-Home-Screen guide modal */}
       {showIOSGuide && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/10 p-5 shadow-2xl space-y-4">
+          <div className="w-[90vw] max-w-[90vw] sm:max-w-[500px] max-h-[88dvh] overflow-y-auto rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/10 p-5 shadow-2xl space-y-4">
             <div className="flex items-center gap-3">
               <Image
                 src="/app-icon.webp"
@@ -299,14 +377,21 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       )}
 
       {/* Independent Scrollable Main Content Area (header scrolls with page; only bottom timer bar stays fixed) */}
-      <main className="flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden overscroll-contain pb-safe">
+      <main className="flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden overscroll-contain px-safe pb-safe">
         <header className="w-full pt-safe-header bg-white/95 dark:bg-[#18171C]/95 border-b border-[#18171C]/10 dark:border-white/[0.08]">
-          <div className="h-[56px] sm:h-[60px] px-3 sm:px-6 flex items-center justify-between gap-2">
+          <div
+            className={`mx-auto w-full h-[56px] sm:h-[60px] px-3 min-[390px]:px-4 sm:px-5 flex items-center justify-between gap-2 ${
+              activeSidebarTab === 'coordenador_oradores' &&
+              speakersSubTab === 'planilha'
+                ? 'md:max-w-[840px] lg:landscape:max-w-[960px]'
+                : 'md:max-w-[840px]'
+            }`}
+          >
             <button
               type="button"
               onClick={() => setMenuOpen(true)}
               aria-label="Abrir menu lateral"
-              className="min-h-[48px] min-w-[48px] -ml-1 flex items-center justify-center rounded-xl text-[#18171C] dark:text-[#F4F4F6] hover:bg-[#2756CA]/10 dark:hover:bg-white/[0.07] active:scale-[0.97] transition shrink-0"
+              className="min-h-[48px] min-w-[48px] -ml-1.5 flex items-center justify-center rounded-xl text-[#18171C] dark:text-[#F4F4F6] hover:bg-[#2756CA]/10 dark:hover:bg-white/[0.07] active:scale-[0.97] transition shrink-0"
             >
               <Menu className="w-6 h-6" />
             </button>
@@ -321,7 +406,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <div className="mx-auto w-full max-w-6xl px-3 sm:px-6 lg:px-8 pt-4 sm:pt-6 pb-3 sm:pb-4">
+        <div
+          className={`mx-auto w-full px-3 min-[390px]:px-4 sm:px-5 pt-4 sm:pt-6 pb-4 sm:pb-5 ${
+            activeSidebarTab === 'coordenador_oradores' &&
+            speakersSubTab === 'planilha'
+              ? 'md:max-w-[840px] lg:landscape:max-w-[960px]'
+              : 'md:max-w-[840px]'
+          }`}
+        >
           {children}
         </div>
       </main>

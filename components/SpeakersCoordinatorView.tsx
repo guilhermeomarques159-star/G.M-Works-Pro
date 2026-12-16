@@ -983,7 +983,7 @@ export default function SpeakersCoordinatorView() {
         </div>
 
         <label
-          className={`min-h-[42px] px-4 py-2 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+          className={`min-h-[44px] px-4 py-2 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
             importingPdf ? 'opacity-70 pointer-events-none' : ''
           }`}
         >
@@ -1026,9 +1026,9 @@ export default function SpeakersCoordinatorView() {
             type="button"
             onClick={() => setPdfFeedback(null)}
             aria-label="Fechar aviso"
-            className="p-1 rounded-md hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
           >
-            <X className="w-3.5 h-3.5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
       )}
@@ -1060,7 +1060,7 @@ export default function SpeakersCoordinatorView() {
             type="button"
             onClick={handleChoosePlaylistFolder}
             disabled={selectingPlaylistFolder}
-            className="min-h-[42px] px-4 py-2 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] disabled:opacity-70 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] disabled:opacity-70 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
           >
             {selectingPlaylistFolder ? (
               <>
@@ -1108,9 +1108,9 @@ export default function SpeakersCoordinatorView() {
             type="button"
             onClick={() => setPlaylistFolderFeedback(null)}
             aria-label="Fechar aviso"
-            className="p-1 rounded-md hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
           >
-            <X className="w-3.5 h-3.5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
       )}
@@ -1169,7 +1169,7 @@ export default function SpeakersCoordinatorView() {
               setEditingArrangementId(null);
             }}
             aria-label="Fechar formulário de arranjo"
-            className="min-h-[34px] min-w-[34px] rounded-lg flex items-center justify-center text-[#18171C]/60 dark:text-[#F4F4F6]/60 hover:bg-black/5 dark:hover:bg-white/[0.06]"
+            className="min-h-[44px] min-w-[44px] rounded-lg flex items-center justify-center text-[#18171C]/60 dark:text-[#F4F4F6]/60 hover:bg-black/5 dark:hover:bg-white/[0.06]"
           >
             <X className="w-4 h-4" />
           </button>
@@ -1184,7 +1184,7 @@ export default function SpeakersCoordinatorView() {
             <button
               type="button"
               onClick={() => setArrType('incoming')}
-              className={`min-h-[40px] px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+              className={`min-h-[44px] px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
                 arrType === 'incoming'
                   ? 'bg-[#2756CA] text-white'
                   : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:bg-[#F4F4F6] dark:hover:bg-white/[0.06]'
@@ -1196,7 +1196,7 @@ export default function SpeakersCoordinatorView() {
             <button
               type="button"
               onClick={() => setArrType('outgoing')}
-              className={`min-h-[40px] px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+              className={`min-h-[44px] px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
                 arrType === 'outgoing'
                   ? 'bg-[#244437] text-white'
                   : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:bg-[#F4F4F6] dark:hover:bg-white/[0.06]'
@@ -1208,7 +1208,7 @@ export default function SpeakersCoordinatorView() {
             <button
               type="button"
               onClick={() => setArrType('local_home')}
-              className={`min-h-[40px] px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+              className={`min-h-[44px] px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
                 arrType === 'local_home'
                   ? 'bg-[#244437] text-white'
                   : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:bg-[#F4F4F6] dark:hover:bg-white/[0.06]'
@@ -1234,7 +1234,7 @@ export default function SpeakersCoordinatorView() {
               required
               value={arrDateISO}
               onChange={(e) => setArrDateISO(e.target.value)}
-              className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
+              className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-base font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
             />
           </div>
 
@@ -1256,7 +1256,7 @@ export default function SpeakersCoordinatorView() {
               value={arrCongregation}
               onChange={(e) => setArrCongregation(e.target.value)}
               placeholder="Ex: Congregação Jardim Paulista"
-              className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+              className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
             />
           </div>
 
@@ -1288,7 +1288,7 @@ export default function SpeakersCoordinatorView() {
                     }
                   }}
                   aria-label="Selecionar orador local cadastrado"
-                  className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                  className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
                 >
                   <option value="">
                     Selecionar orador cadastrado (opcional)...
@@ -1306,7 +1306,7 @@ export default function SpeakersCoordinatorView() {
                   value={arrSpeakerName}
                   onChange={(e) => setArrSpeakerName(e.target.value)}
                   placeholder="Nome completo do orador"
-                  className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                  className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
                 />
               </div>
             ) : (
@@ -1317,7 +1317,7 @@ export default function SpeakersCoordinatorView() {
                 value={arrSpeakerName}
                 onChange={(e) => setArrSpeakerName(e.target.value)}
                 placeholder="Ex: Marcos Antônio Ferreira"
-                className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
               />
             )}
           </div>
@@ -1335,7 +1335,7 @@ export default function SpeakersCoordinatorView() {
               value={arrOpeningSong}
               onChange={(e) => setArrOpeningSong(e.target.value)}
               placeholder="Ex: 118 ou 118 - Dá-nos mais fé"
-              className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+              className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
             />
           </div>
 
@@ -1360,7 +1360,7 @@ export default function SpeakersCoordinatorView() {
                       setArrThemeTitle(t.title);
                     }
                   }}
-                  className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                  className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
                 >
                   <option value="">Escolher esboço do orador...</option>
                   {selectedLocalSpeakerForArr.themes.map((t) => (
@@ -1400,7 +1400,7 @@ export default function SpeakersCoordinatorView() {
                 }
               }}
               placeholder="Ex: 62"
-              className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
+              className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-base font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
             />
           </div>
 
@@ -1426,7 +1426,7 @@ export default function SpeakersCoordinatorView() {
                 }
               }}
               placeholder="Ex: Onde encontrar uma esperança real para o futuro?"
-              className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+              className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
             />
           </div>
 
@@ -1443,12 +1443,12 @@ export default function SpeakersCoordinatorView() {
               value={arrScheduleNote}
               onChange={(e) => setArrScheduleNote(e.target.value)}
               placeholder="Ex: 9:00 domingo ou 18:00 domingo"
-              className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+              className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
             />
           </div>
         </div>
 
-        <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] cursor-pointer">
+        <label className="min-h-[44px] flex items-center justify-between gap-3 p-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] cursor-pointer">
           <div className="min-w-0">
             <span className="block text-xs sm:text-sm font-semibold text-[#18171C] dark:text-[#F4F4F6]">
               Possui imagens ou mídia para playlist do JW Library?
@@ -1481,13 +1481,13 @@ export default function SpeakersCoordinatorView() {
               setArrangementFormOpen(false);
               setEditingArrangementId(null);
             }}
-            className="min-h-[40px] px-4 rounded-xl bg-white dark:bg-[#23222A] border border-[#18171C]/10 dark:border-transparent text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold"
+            className="min-h-[44px] px-4 rounded-xl bg-white dark:bg-[#23222A] border border-[#18171C]/10 dark:border-transparent text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold"
           >
             Cancelar
           </button>
           <button
             type="submit"
-            className="min-h-[40px] px-4 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs font-semibold"
+            className="min-h-[44px] px-4 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs font-semibold"
           >
             {editingArrangementId ? 'Salvar Alterações' : 'Salvar Arranjo'}
           </button>
@@ -1514,7 +1514,7 @@ export default function SpeakersCoordinatorView() {
               <button
                 type="button"
                 onClick={() => setSpeakersSubTab('planilha')}
-                className="min-h-[42px] px-3.5 py-2 rounded-xl bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
               >
                 <Table2 className="w-4 h-4 shrink-0 text-[#2756CA] dark:text-[#7AA2FF]" />
                 <span>Abrir Planilha</span>
@@ -1523,7 +1523,7 @@ export default function SpeakersCoordinatorView() {
               <button
                 type="button"
                 onClick={openNewArrangementForm}
-                className="min-h-[42px] px-4 py-2 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
               >
                 <Plus className="w-4 h-4 shrink-0" />
                 <span>Registrar Arranjo</span>
@@ -1543,7 +1543,7 @@ export default function SpeakersCoordinatorView() {
                   setEditingArrangementId(null);
                   setArrangementFormOpen(false);
                 }}
-                className={`min-h-[36px] px-3.5 rounded-lg text-xs font-semibold tabular-nums transition-colors whitespace-nowrap ${
+                className={`min-h-[44px] px-3.5 rounded-lg text-xs font-semibold tabular-nums transition-colors whitespace-nowrap ${
                   arrangementFilter === 'incoming'
                     ? 'bg-[#2756CA] text-white'
                     : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:bg-white/70 dark:hover:bg-white/[0.06]'
@@ -1558,7 +1558,7 @@ export default function SpeakersCoordinatorView() {
                   setEditingArrangementId(null);
                   setArrangementFormOpen(false);
                 }}
-                className={`min-h-[36px] px-3.5 rounded-lg text-xs font-semibold tabular-nums transition-colors whitespace-nowrap ${
+                className={`min-h-[44px] px-3.5 rounded-lg text-xs font-semibold tabular-nums transition-colors whitespace-nowrap ${
                   arrangementFilter === 'local'
                     ? 'bg-[#244437] text-white'
                     : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:bg-white/70 dark:hover:bg-white/[0.06]'
@@ -1572,7 +1572,7 @@ export default function SpeakersCoordinatorView() {
               <button
                 type="button"
                 onClick={handleToggleAllMonths}
-                className="min-h-[34px] px-3 rounded-lg text-xs font-semibold text-[#2756CA] dark:text-[#7AA2FF] hover:bg-[#2756CA]/8 dark:hover:bg-[#7AA2FF]/10 transition-colors whitespace-nowrap"
+                className="min-h-[44px] px-3 rounded-lg text-xs font-semibold text-[#2756CA] dark:text-[#7AA2FF] hover:bg-[#2756CA]/8 dark:hover:bg-[#7AA2FF]/10 transition-colors whitespace-nowrap"
               >
                 {allMonthsExpanded ? 'Minimizar todos' : 'Expandir todos'}
               </button>
@@ -1598,7 +1598,7 @@ export default function SpeakersCoordinatorView() {
                 <button
                   type="button"
                   onClick={openNewArrangementForm}
-                  className="min-h-[42px] px-4 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2"
+                  className="min-h-[44px] px-4 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Registrar Arranjo</span>
@@ -1749,23 +1749,23 @@ export default function SpeakersCoordinatorView() {
                                             placeholder="Ex: 118"
                                             autoFocus
                                             aria-label="Definir cântico manualmente"
-                                            className="w-28 h-6 px-2 rounded-md bg-[#F4F4F6] dark:bg-[#111015] border border-[#2756CA]/40 text-xs text-[#18171C] dark:text-[#F4F4F6]"
+                                            className="w-28 h-[44px] px-2.5 rounded-lg bg-[#F4F4F6] dark:bg-[#111015] border border-[#2756CA]/40 text-base text-[#18171C] dark:text-[#F4F4F6]"
                                           />
                                           <button
                                             type="button"
                                             onClick={() => saveInlineSong(item.id)}
                                             aria-label="Salvar cântico"
-                                            className="p-0.5 rounded text-[#244437] dark:text-[#5EC498] hover:bg-black/5 dark:hover:bg-white/10"
+                                            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-[#244437] dark:text-[#5EC498] hover:bg-black/5 dark:hover:bg-white/10"
                                           >
-                                            <Check className="w-3.5 h-3.5" />
+                                            <Check className="w-4 h-4" />
                                           </button>
                                           <button
                                             type="button"
                                             onClick={() => setEditingSongId(null)}
                                             aria-label="Cancelar edição do cântico"
-                                            className="p-0.5 rounded text-[#18171C]/50 dark:text-[#F4F4F6]/50 hover:bg-black/5 dark:hover:bg-white/10"
+                                            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-[#18171C]/50 dark:text-[#F4F4F6]/50 hover:bg-black/5 dark:hover:bg-white/10"
                                           >
-                                            <X className="w-3.5 h-3.5" />
+                                            <X className="w-4 h-4" />
                                           </button>
                                         </span>
                                       ) : (
@@ -1791,7 +1791,7 @@ export default function SpeakersCoordinatorView() {
                                             }
                                           }}
                                           title="Clique para definir ou editar o cântico manualmente"
-                                          className="cursor-pointer hover:text-[#2756CA] dark:hover:text-[#7AA2FF] transition-colors"
+                                          className="min-h-[44px] inline-flex items-center cursor-pointer hover:text-[#2756CA] dark:hover:text-[#7AA2FF] transition-colors"
                                         >
                                           Cântico:{' '}
                                           {item.openingSong || 'A definir'}
@@ -1823,7 +1823,7 @@ export default function SpeakersCoordinatorView() {
                                     setJustSavedAVText(false);
                                     setSpeakersSubTab('audio_video');
                                   }}
-                                  className="min-h-[38px] px-3 rounded-lg bg-[#244437]/12 hover:bg-[#244437]/20 dark:bg-[#244437]/35 dark:hover:bg-[#244437]/50 text-[#244437] dark:text-[#5EC498] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+                                  className="min-h-[44px] px-3 rounded-lg bg-[#244437]/12 hover:bg-[#244437]/20 dark:bg-[#244437]/35 dark:hover:bg-[#244437]/50 text-[#244437] dark:text-[#5EC498] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
                                 >
                                   <Radio className="w-3.5 h-3.5 shrink-0" />
                                   <span>Aviso A/V</span>
@@ -1833,7 +1833,7 @@ export default function SpeakersCoordinatorView() {
                                   type="button"
                                   onClick={() => openEditArrangementForm(item)}
                                   aria-label={`Editar arranjo de ${item.speakerName}`}
-                                  className="min-h-[38px] px-3 rounded-lg bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+                                  className="min-h-[44px] px-3 rounded-lg bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
                                 >
                                   <Pencil className="w-3.5 h-3.5 shrink-0 text-[#2756CA] dark:text-[#7AA2FF]" />
                                   <span>Editar</span>
@@ -1848,7 +1848,7 @@ export default function SpeakersCoordinatorView() {
                                     })
                                   }
                                   aria-label={`Excluir arranjo de ${item.speakerName}`}
-                                  className="min-h-[38px] min-w-[38px] rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 inline-flex items-center justify-center"
+                                  className="min-h-[44px] min-w-[44px] rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 inline-flex items-center justify-center"
                                 >
                                   <Trash2 className="w-4 h-4" />
                                 </button>
@@ -1916,7 +1916,7 @@ export default function SpeakersCoordinatorView() {
                 id="av-week-select"
                 value={activeAVFields.sourceId}
                 onChange={(e) => handleSelectArrangementForAV(e.target.value)}
-                className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6] box-border"
+                className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6] box-border"
               >
                 {sortedArrangementsForAV.map((arr) => (
                   <option key={arr.id} value={arr.id}>
@@ -1946,7 +1946,7 @@ export default function SpeakersCoordinatorView() {
                   type="date"
                   value={activeAVFields.dateISO}
                   onChange={(e) => updateAVField({ dateISO: e.target.value })}
-                  className="w-full min-w-0 max-w-full h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6] box-border"
+                  className="w-full min-w-0 max-w-full h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6] box-border"
                 />
               </div>
 
@@ -1963,7 +1963,7 @@ export default function SpeakersCoordinatorView() {
                   value={activeAVFields.meetingTime}
                   onChange={(e) => handleUpdateAVMeetingTime(e.target.value)}
                   placeholder="Ex: 18:00"
-                  className="w-full min-w-0 max-w-full h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6] box-border"
+                  className="w-full min-w-0 max-w-full h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6] box-border"
                 />
               </div>
 
@@ -1982,7 +1982,7 @@ export default function SpeakersCoordinatorView() {
                     updateAVField({ openingSong: e.target.value })
                   }
                   placeholder="Ex: 118"
-                  className="w-full min-w-0 max-w-full h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6] box-border"
+                  className="w-full min-w-0 max-w-full h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6] box-border"
                 />
               </div>
 
@@ -2001,7 +2001,7 @@ export default function SpeakersCoordinatorView() {
                     updateAVField({ speakerLabel: e.target.value })
                   }
                   placeholder="Ex: Marcos Ferreira (Orador de Fora)"
-                  className="w-full min-w-0 max-w-full h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6] box-border"
+                  className="w-full min-w-0 max-w-full h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6] box-border"
                 />
               </div>
 
@@ -2020,7 +2020,7 @@ export default function SpeakersCoordinatorView() {
                     updateAVField({ themeLabel: e.target.value })
                   }
                   placeholder="Ex: Nº 142 — Por que esperar em Jeová?"
-                  className="w-full min-w-0 max-w-full h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6] box-border"
+                  className="w-full min-w-0 max-w-full h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6] box-border"
                 />
               </div>
             </div>
@@ -2034,7 +2034,7 @@ export default function SpeakersCoordinatorView() {
                   type="button"
                   onClick={handleSelectHasMediaYes}
                   disabled={searchingPlaylistFile}
-                  className={`min-h-[40px] px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                  className={`min-h-[44px] px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
                     activeAVFields.hasMedia
                       ? 'bg-[#2756CA] text-white'
                       : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:bg-white/70 dark:hover:bg-white/[0.06]'
@@ -2048,7 +2048,7 @@ export default function SpeakersCoordinatorView() {
                 <button
                   type="button"
                   onClick={handleSelectHasMediaNo}
-                  className={`min-h-[40px] px-3 rounded-lg text-xs font-semibold transition-colors ${
+                  className={`min-h-[44px] px-3 rounded-lg text-xs font-semibold transition-colors ${
                     !activeAVFields.hasMedia
                       ? 'bg-[#18171C] dark:bg-[#2A2932] text-white'
                       : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:bg-white/70 dark:hover:bg-white/[0.06]'
@@ -2070,7 +2070,7 @@ export default function SpeakersCoordinatorView() {
                       <button
                         type="button"
                         onClick={handleChoosePlaylistFolder}
-                        className="min-h-[36px] px-3 rounded-lg bg-[#2756CA] hover:bg-[#1E46AD] text-white font-semibold inline-flex items-center justify-center gap-1.5 shrink-0"
+                        className="min-h-[44px] px-3.5 rounded-lg bg-[#2756CA] hover:bg-[#1E46AD] text-white font-semibold inline-flex items-center justify-center gap-1.5 shrink-0"
                       >
                         <FolderOpen className="w-3.5 h-3.5 shrink-0" />
                         <span>Escolher Pasta</span>
@@ -2093,7 +2093,7 @@ export default function SpeakersCoordinatorView() {
                             onClick={() =>
                               handleDownloadPlaylistFile(resolvedPlaylistFile)
                             }
-                            className="min-h-[30px] px-2.5 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/10 text-[#18171C] dark:text-[#F4F4F6] font-medium inline-flex items-center gap-1 shrink-0"
+                            className="min-h-[44px] px-3 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/10 text-[#18171C] dark:text-[#F4F4F6] font-medium inline-flex items-center gap-1.5 shrink-0"
                           >
                             <Download className="w-3.5 h-3.5 text-[#2756CA] dark:text-[#7AA2FF]" />
                             <span>Baixar</span>
@@ -2115,7 +2115,7 @@ export default function SpeakersCoordinatorView() {
                             onChange={(e) =>
                               setSelectedPlaylistPath(e.target.value)
                             }
-                            className="w-full min-w-0 h-[40px] px-2.5 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-xs text-[#18171C] dark:text-[#F4F4F6]"
+                            className="w-full min-w-0 h-[44px] px-3 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
                           >
                             {playlistFiles.map((pf) => (
                               <option
@@ -2165,7 +2165,7 @@ export default function SpeakersCoordinatorView() {
                   type="button"
                   onClick={handleSaveCustomAVText}
                   disabled={!hasUnsavedAVChanges}
-                  className="min-h-[34px] px-2.5 rounded-lg bg-[#244437] hover:bg-[#1D372C] disabled:opacity-45 disabled:pointer-events-none text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                  className="min-h-[44px] px-3 rounded-lg bg-[#244437] hover:bg-[#1D372C] disabled:opacity-45 disabled:pointer-events-none text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                 >
                   <Save className="w-3.5 h-3.5 shrink-0" />
                   <span>Salvar</span>
@@ -2174,7 +2174,7 @@ export default function SpeakersCoordinatorView() {
                   type="button"
                   onClick={handleRestoreAVText}
                   disabled={!canRestoreAVText}
-                  className="min-h-[34px] px-2.5 rounded-lg bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] disabled:opacity-45 disabled:pointer-events-none text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                  className="min-h-[44px] px-3 rounded-lg bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] disabled:opacity-45 disabled:pointer-events-none text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                 >
                   <RotateCcw className="w-3.5 h-3.5 text-[#2756CA] dark:text-[#7AA2FF] shrink-0" />
                   <span>Restaurar</span>
@@ -2194,7 +2194,7 @@ export default function SpeakersCoordinatorView() {
                 });
               }}
               aria-label="Texto editável para Áudio e Vídeo"
-              className="w-full p-4 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08] focus:outline-none focus:ring-2 focus:ring-[#2756CA]/40 text-xs sm:text-sm font-sans leading-relaxed text-[#18171C] dark:text-[#F4F4F6] resize-y"
+              className="w-full p-4 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08] focus:outline-none focus:ring-2 focus:ring-[#2756CA]/40 text-base font-sans leading-relaxed text-[#18171C] dark:text-[#F4F4F6] resize-y"
             />
 
             {sharePlaylistFeedback && (

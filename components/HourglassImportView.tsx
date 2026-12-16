@@ -242,7 +242,7 @@ export default function HourglassImportView() {
             <button
               type="button"
               onClick={() => selectMeeting(lastAppliedMeetingType)}
-              className="w-full sm:w-auto min-h-[42px] px-3.5 py-2 rounded-lg bg-[#244437] hover:bg-[#1D372C] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+              className="w-full sm:w-auto min-h-[44px] px-3.5 py-2 rounded-lg bg-[#244437] hover:bg-[#1D372C] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <Timer className="w-3.5 h-3.5" />
               <span>Abrir Cronômetro</span>
@@ -278,7 +278,7 @@ export default function HourglassImportView() {
             <button
               type="button"
               onClick={handleDeleteAllSavedWeeks}
-              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap self-start sm:self-auto shrink-0"
+              className="min-h-[44px] px-3.5 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap self-start sm:self-auto shrink-0"
             >
               <Trash2 className="w-3.5 h-3.5 shrink-0" />
               <span>Excluir todas</span>
@@ -340,9 +340,9 @@ export default function HourglassImportView() {
                           )
                         }
                         aria-label={`Remover semana ${week.datePart || week.dateLabel.split('|')[0]?.trim()}`}
-                        className="p-1.5 rounded-lg text-[#18171C]/45 dark:text-[#F4F4F6]/45 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10 transition-colors shrink-0"
+                        className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-[#18171C]/45 dark:text-[#F4F4F6]/45 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-500/10 transition-colors shrink-0"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
 
@@ -408,7 +408,7 @@ export default function HourglassImportView() {
                   <button
                     type="button"
                     onClick={() => handleApplySavedWeek(week)}
-                    className="w-full min-h-[38px] px-3.5 py-1.5 rounded-lg bg-white hover:bg-[#2756CA] hover:text-white dark:bg-[#23222A] dark:hover:bg-[#2756CA] dark:hover:text-white border border-[#18171C]/10 dark:border-transparent text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold transition-colors"
+                    className="w-full min-h-[44px] px-3.5 py-1.5 rounded-lg bg-white hover:bg-[#2756CA] hover:text-white dark:bg-[#23222A] dark:hover:bg-[#2756CA] dark:hover:text-white border border-[#18171C]/10 dark:border-transparent text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold transition-colors"
                   >
                     Abrir no Cronômetro
                   </button>
