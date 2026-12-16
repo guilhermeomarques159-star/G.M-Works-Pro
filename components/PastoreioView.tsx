@@ -462,19 +462,9 @@ export default function PastoreioView() {
     } else {
       const defaultMode = pastoreioFamilies.length > 0 ? 'family' : 'people';
       setVisitTargetMode(defaultMode);
-      const firstFam = pastoreioFamilies[0];
-      if (defaultMode === 'family' && firstFam) {
-        const members = membersByFamilyId.get(firstFam.id) ?? [];
-        setVisitFamilyId(firstFam.id);
-        setVisitPersonIds(members.map((m) => m.id));
-        setVisitLocation(
-          firstFam.address || members.find((m) => m.address)?.address || ''
-        );
-      } else {
-        setVisitFamilyId('');
-        setVisitPersonIds([]);
-        setVisitLocation('');
-      }
+      setVisitFamilyId('');
+      setVisitPersonIds([]);
+      setVisitLocation('');
     }
 
     setVisitDateISO(opts?.dateISO || todayISO);
@@ -964,36 +954,6 @@ export default function PastoreioView() {
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 shrink-0 self-end lg:self-center">
-          <button
-            type="button"
-            onClick={() => {
-              setProfilePersonId(person.id);
-              setPersonQuickFamDraft(person.familyId ?? '');
-            }}
-            className="min-h-[38px] px-3 rounded-lg bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold inline-flex items-center gap-1.5"
-          >
-            <History className="w-3.5 h-3.5 text-[#2756CA] dark:text-[#7AA2FF]" />
-            <span>Perfil</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => openScheduleVisitModal({ personIds: [person.id] })}
-            className="min-h-[38px] px-3 rounded-lg bg-[#2756CA]/10 hover:bg-[#2756CA]/18 dark:bg-[#2756CA]/25 dark:hover:bg-[#2756CA]/35 text-[#2756CA] dark:text-[#7AA2FF] text-xs font-semibold inline-flex items-center gap-1.5"
-          >
-            <CalendarPlus className="w-3.5 h-3.5" />
-            <span>Agendar</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => openPostVisitModal({ personIds: [person.id] })}
-            className="min-h-[38px] px-3 rounded-lg bg-[#244437]/12 hover:bg-[#244437]/20 dark:bg-[#244437]/35 dark:hover:bg-[#244437]/50 text-[#244437] dark:text-[#5EC498] text-xs font-semibold inline-flex items-center gap-1.5"
-          >
-            <ClipboardCheck className="w-3.5 h-3.5" />
-            <span>Registrar</span>
-          </button>
-
           {person.familyId ? (
             <button
               type="button"
@@ -2175,8 +2135,8 @@ export default function PastoreioView() {
                     disabled={pastoreioFamilies.length === 0}
                     onClick={() => {
                       setVisitTargetMode('family');
-                      const first = pastoreioFamilies[0];
-                      if (first) handleSelectVisitFamily(first.id);
+                      setVisitFamilyId('');
+                      setVisitPersonIds([]);
                     }}
                     className={`min-h-[40px] px-3 rounded-lg text-xs font-semibold disabled:opacity-40 transition-colors ${
                       visitTargetMode === 'family'
