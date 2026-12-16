@@ -974,7 +974,7 @@ export default function PastoreioView() {
                     setPersonFamily(person.id, e.target.value);
                   }
                 }}
-                className="min-h-[38px] px-2.5 rounded-lg bg-[#F4F4F6] dark:bg-[#23222A] border border-[#18171C]/10 dark:border-white/10 text-xs text-[#18171C] dark:text-[#F4F4F6]"
+                className="h-[38px] min-w-0 max-w-full px-2.5 rounded-lg bg-[#F4F4F6] dark:bg-[#23222A] border border-[#18171C]/10 dark:border-white/10 text-xs text-[#18171C] dark:text-[#F4F4F6]"
               >
                 <option value="">Vincular família...</option>
                 {pastoreioFamilies.map((f) => (
@@ -1057,7 +1057,7 @@ export default function PastoreioView() {
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Buscar por nome, família, telefone ou bairro..."
                   aria-label="Buscar pessoas ou famílias"
-                  className="w-full min-h-[42px] pl-10 pr-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                  className="w-full min-w-0 h-[42px] pl-10 pr-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
                 />
               </div>
 
@@ -1868,7 +1868,7 @@ export default function PastoreioView() {
                   value={personFullName}
                   onChange={(e) => setPersonFullName(e.target.value)}
                   placeholder="Ex: Kleber Jayme"
-                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                  className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
                 />
               </div>
 
@@ -1891,7 +1891,7 @@ export default function PastoreioView() {
                       setNewInlineFamilyName('');
                     }
                   }}
-                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                  className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
                 >
                   <option value="individual">Cadastro Individual</option>
                   <option value="family">Nome da Família</option>
@@ -1958,7 +1958,7 @@ export default function PastoreioView() {
                           setPersonFormError(null);
                         }}
                         placeholder="Ex: Família Silva"
-                        className="w-full min-h-[40px] px-3 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                        className="w-full min-w-0 h-[42px] px-3 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
                       />
                     </div>
                   </div>
@@ -2041,7 +2041,7 @@ export default function PastoreioView() {
                   value={familyNameInput}
                   onChange={(e) => setFamilyNameInput(e.target.value)}
                   placeholder="Ex: Família Jayme"
-                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                  className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
                 />
               </div>
 
@@ -2058,7 +2058,7 @@ export default function PastoreioView() {
                   value={familyAddressInput}
                   onChange={(e) => setFamilyAddressInput(e.target.value)}
                   placeholder="Ex: Jardim Canadá"
-                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                  className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
                 />
               </div>
 
@@ -2167,7 +2167,7 @@ export default function PastoreioView() {
                     value={visitFamilyId}
                     onChange={(e) => handleSelectVisitFamily(e.target.value)}
                     aria-label="Selecionar família"
-                    className="w-full min-h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                    className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
                   >
                     <option value="">Escolher família...</option>
                     {pastoreioFamilies.map((f) => (
@@ -2217,7 +2217,7 @@ export default function PastoreioView() {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1.5">
+                <div className="space-y-1.5 min-w-0">
                   <label
                     htmlFor="v-date"
                     className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
@@ -2230,11 +2230,11 @@ export default function PastoreioView() {
                     required
                     value={visitDateISO}
                     onChange={(e) => setVisitDateISO(e.target.value)}
-                    className="w-[220px] min-h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
+                    className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
                   />
                 </div>
 
-                <div className="space-y-1.5">
+                <div className="space-y-1.5 min-w-0">
                   <label
                     htmlFor="v-time"
                     className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
@@ -2246,12 +2246,12 @@ export default function PastoreioView() {
                     type="time"
                     value={visitTime}
                     onChange={(e) => setVisitTime(e.target.value)}
-                    className="w-[220px] min-h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
+                    className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
                   />
                 </div>
               </div>
 
-              <div className="space-y-1.5">
+              <div className="space-y-1.5 min-w-0">
                 <label
                   htmlFor="v-location"
                   className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
@@ -2264,7 +2264,7 @@ export default function PastoreioView() {
                   value={visitLocation}
                   onChange={(e) => setVisitLocation(e.target.value)}
                   placeholder="Ex: Residência da família, Salão do Reino ou videochamada"
-                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                  className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
                 />
               </div>
 
@@ -2349,7 +2349,7 @@ export default function PastoreioView() {
               )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1.5">
+                <div className="space-y-1.5 min-w-0">
                   <label
                     htmlFor="log-date"
                     className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
@@ -2362,12 +2362,12 @@ export default function PastoreioView() {
                     required
                     value={logDateISO}
                     onChange={(e) => setLogDateISO(e.target.value)}
-                    className="w-full min-h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
+                    className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
                   />
                 </div>
 
                 {!loggingVisitId && (
-                  <div className="space-y-1.5">
+                  <div className="space-y-1.5 min-w-0">
                     <label
                       htmlFor="log-loc"
                       className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
@@ -2380,7 +2380,7 @@ export default function PastoreioView() {
                       value={logLocation}
                       onChange={(e) => setLogLocation(e.target.value)}
                       placeholder="Ex: Residência da família"
-                      className="w-full min-h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                      className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
                     />
                   </div>
                 )}
@@ -2550,7 +2550,7 @@ export default function PastoreioView() {
                     setPersonQuickFamDraft(val);
                     setPersonFamily(profilePerson.id, val || undefined);
                   }}
-                  className="min-h-[36px] px-2.5 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-xs text-[#18171C] dark:text-[#F4F4F6]"
+                  className="w-full sm:w-auto min-w-0 max-w-full h-[38px] px-2.5 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-xs text-[#18171C] dark:text-[#F4F4F6]"
                 >
                   <option value="">Sem família (individual)</option>
                   {pastoreioFamilies.map((f) => (
@@ -2694,7 +2694,7 @@ export default function PastoreioView() {
                           setAddMemberSelectId('');
                         }
                       }}
-                      className="min-h-[34px] px-2.5 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-xs text-[#18171C] dark:text-[#F4F4F6]"
+                      className="w-full sm:w-auto min-w-0 max-w-full h-[36px] px-2.5 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-xs text-[#18171C] dark:text-[#F4F4F6]"
                     >
                       <option value="">+ Vincular pessoa cadastrada...</option>
                       {pastoreioPeople

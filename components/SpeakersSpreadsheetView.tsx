@@ -5,7 +5,6 @@ import { createPortal } from 'react-dom';
 import {
   Plus,
   Search,
-  RefreshCw,
   FileDown,
   Pencil,
   Trash2,
@@ -20,7 +19,7 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import ConfirmDialog from './ConfirmDialog';
-import { isSameTalkInSpreadsheet, useMeeting } from './MeetingProvider';
+import { useMeeting } from './MeetingProvider';
 import {
   CoordinatorStatusColor,
   SpeakerPerformanceRating,
@@ -431,8 +430,14 @@ export default function SpeakersSpreadsheetView() {
     deleteSpreadsheetYear,
     syncSpreadsheetFromArrangements,
     settings,
+    hydrated,
     nowMs,
   } = useMeeting();
+
+  useEffect(() => {
+    if (!hydrated || talkArrangements.length === 0) return;
+    syncSpreadsheetFromArrangements();
+  }, [hydrated, talkArrangements, syncSpreadsheetFromArrangements]);
 
   const currentYear = useMemo(() => {
     const baseYear = nowMs > 0 ? new Date(nowMs).getFullYear() : 2026;
@@ -452,18 +457,8 @@ export default function SpeakersSpreadsheetView() {
   const [coordRatingFilter, setCoordRatingFilter] = useState<
     'all' | 'pending' | SpeakerPerformanceRating
   >('all');
-  const [yearScopeFilters, setYearScopeFilters] = useState<
-    Record<number, SpreadsheetScopeFilter>
-  >({});
-  const activeScopeFilter: SpreadsheetScopeFilter =
-    yearScopeFilters[activeYear] ?? 'incoming_or_local';
-
-  const setActiveYearScopeFilter = (scope: SpreadsheetScopeFilter) => {
-    setYearScopeFilters((prev) => ({
-      ...prev,
-      [activeYear]: scope,
-    }));
-  };
+  const [activeScopeFilter, setActiveScopeFilter] =
+    useState<SpreadsheetScopeFilter>('incoming_or_local');
 
   const [showCoordSummary, setShowCoordSummary] = useState(false);
   const [confirmClearAllCoords, setConfirmClearAllCoords] = useState(false);
@@ -486,7 +481,6 @@ export default function SpeakersSpreadsheetView() {
   >('');
   const [newCoordNotes, setNewCoordNotes] = useState('');
   const [newCoordError, setNewCoordError] = useState<string | null>(null);
-  const [syncNotice, setSyncNotice] = useState<string | null>(null);
 
   // Year creation & deletion + confirmation modal state
   const [addingYear, setAddingYear] = useState(false);
@@ -797,33 +791,6 @@ export default function SpeakersSpreadsheetView() {
     }
     return blocks;
   }, [filteredRows, skippedDateRows]);
-
-  const pendingSyncCount = useMemo(() => {
-    const matchedArrs: typeof talkArrangements = [];
-    for (const arr of talkArrangements) {
-      const y = Number(arr.dateISO.slice(0, 4));
-      if (y !== activeYear) continue;
-      const alreadyPresent =
-        speakerSpreadsheetRows.some((r) => isSameTalkInSpreadsheet(r, arr)) ||
-        matchedArrs.some((prevArr) =>
-          isSameTalkInSpreadsheet(
-            {
-              linkedArrangementId: prevArr.id,
-              dateISO: prevArr.dateISO,
-              speakerName: prevArr.speakerName,
-              congregationCity: prevArr.congregation,
-              outlineNumber: prevArr.outlineNumber,
-              themeTitle: prevArr.themeTitle,
-            },
-            arr
-          )
-        );
-      if (!alreadyPresent) {
-        matchedArrs.push(arr);
-      }
-    }
-    return matchedArrs.length;
-  }, [talkArrangements, speakerSpreadsheetRows, activeYear]);
 
   // Coordinator summary across all rows (directory + evaluations),
   // agrupando variações abreviadas e nomes completos da mesma congregação/cidade
@@ -1330,7 +1297,7 @@ export default function SpeakersSpreadsheetView() {
               speakerName: '',
               outlineNumber: formOutlineNumber.trim(),
               themeTitle: formThemeTitle.trim(),
-              speakerRating: formSpeakerRating || undefined,
+              speakerRating: undefined,
               talkNotes: formTalkNotes.trim() || undefined,
               coordinatorStatusColor: 'none',
               highlightRow: true,
@@ -1422,21 +1389,6 @@ export default function SpeakersSpreadsheetView() {
         setEditingRowId(null);
       },
     });
-  };
-
-  const handleSyncFromArrangements = () => {
-    const countBefore = pendingSyncCount;
-    syncSpreadsheetFromArrangements(activeYear);
-    if (countBefore > 0) {
-      setSyncNotice(
-        `${countBefore} ${countBefore === 1 ? 'discurso sincronizado' : 'discursos sincronizados'} da agenda de ${activeYear}.`
-      );
-    } else {
-      setSyncNotice(
-        `Todos os discursos de ${activeYear} na agenda já estão na planilha.`
-      );
-    }
-    setTimeout(() => setSyncNotice(null), 3500);
   };
 
   const handleExportPdf = () => {
@@ -1691,18 +1643,6 @@ export default function SpeakersSpreadsheetView() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={handleSyncFromArrangements}
-              className="min-h-[40px] px-3 py-2 rounded-xl bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
-            >
-              <RefreshCw className="w-3.5 h-3.5 shrink-0 text-[#2756CA] dark:text-[#7AA2FF]" />
-              <span>
-                Puxar da Agenda
-                {pendingSyncCount > 0 ? ` (${pendingSyncCount})` : ''}
-              </span>
-            </button>
-
             {!showCoordSummary && groupedBlocks.length > 0 && (
               <button
                 type="button"
@@ -1749,7 +1689,7 @@ export default function SpeakersSpreadsheetView() {
                   setShowCoordSummary(false);
                   setConfirmClearAllCoords(false);
                   setEditingCoordKey(null);
-                  setActiveYearScopeFilter(btn.id);
+                  setActiveScopeFilter(btn.id);
                 }}
                 className={`min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-semibold tabular-nums transition-colors whitespace-nowrap ${
                   isActive
@@ -1786,9 +1726,9 @@ export default function SpeakersSpreadsheetView() {
         </div>
 
         {/* Busca e Filtros */}
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-12 gap-2.5">
           <div
-            className={`${showCoordSummary ? 'md:col-span-8' : 'md:col-span-6'} relative`}
+            className={`${showCoordSummary ? 'sm:col-span-2 md:col-span-8' : 'sm:col-span-2 md:col-span-6'} relative min-w-0`}
           >
             <Search className="w-4 h-4 text-[#18171C]/45 dark:text-[#F4F4F6]/45 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -1800,12 +1740,12 @@ export default function SpeakersSpreadsheetView() {
                   ? 'Buscar coordenador, congregação, telefone ou observação...'
                   : 'Buscar orador, congregação, tema, coordenador ou anotação...'
               }
-              className="w-full min-h-[40px] pl-9 pr-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08] text-xs sm:text-sm text-[#18171C] dark:text-[#F4F4F6]"
+              className="w-full min-w-0 h-[42px] pl-9 pr-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08] text-xs sm:text-sm text-[#18171C] dark:text-[#F4F4F6]"
             />
           </div>
 
           {!showCoordSummary && (
-            <div className="md:col-span-3">
+            <div className="md:col-span-3 min-w-0">
               <select
                 aria-label="Filtrar por nota do orador"
                 value={speakerRatingFilter}
@@ -1814,7 +1754,7 @@ export default function SpeakersSpreadsheetView() {
                     e.target.value as 'all' | 'pending' | SpeakerPerformanceRating
                   )
                 }
-                className={`w-full min-h-[40px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08] text-xs ${
+                className={`w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08] text-xs sm:text-sm ${
                   speakerRatingFilter === 'bom'
                     ? 'font-semibold text-[#2756CA] dark:text-[#7AA2FF]'
                     : 'text-[#18171C] dark:text-[#F4F4F6]'
@@ -1850,7 +1790,9 @@ export default function SpeakersSpreadsheetView() {
             </div>
           )}
 
-          <div className={showCoordSummary ? 'md:col-span-4' : 'md:col-span-3'}>
+          <div
+            className={`${showCoordSummary ? 'sm:col-span-2 md:col-span-4' : 'md:col-span-3'} min-w-0`}
+          >
             <select
               aria-label="Filtrar por nota do coordenador"
               value={coordRatingFilter}
@@ -1859,7 +1801,7 @@ export default function SpeakersSpreadsheetView() {
                   e.target.value as 'all' | 'pending' | SpeakerPerformanceRating
                 )
               }
-              className="w-full min-h-[40px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08] text-xs text-[#18171C] dark:text-[#F4F4F6]"
+              className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08] text-xs sm:text-sm text-[#18171C] dark:text-[#F4F4F6]"
             >
               <option value="all">Coordenador: Todas as notas</option>
               <option value="bom">Coordenador: Bom</option>
@@ -1869,20 +1811,6 @@ export default function SpeakersSpreadsheetView() {
             </select>
           </div>
         </div>
-
-        {syncNotice && (
-          <div className="rounded-xl px-3.5 py-2 text-xs font-medium bg-[#244437]/10 dark:bg-[#244437]/30 text-[#1E3B2F] dark:text-[#86E0B7] border border-[#244437]/20 dark:border-[#5EC498]/25 flex items-center justify-between gap-2">
-            <span>{syncNotice}</span>
-            <button
-              type="button"
-              onClick={() => setSyncNotice(null)}
-              aria-label="Fechar aviso"
-              className="p-0.5 rounded hover:bg-black/5 dark:hover:bg-white/10"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
       </section>
 
       {/* Painel exclusivo de Coordenadores de outras congregações (oculta a planilha quando ativo) */}
@@ -1982,7 +1910,7 @@ export default function SpeakersSpreadsheetView() {
                           onChange={(e) => setCoordEditName(e.target.value)}
                           placeholder="Nome do coordenador"
                           aria-label="Nome do coordenador"
-                          className="w-full min-h-[34px] px-2.5 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/12 text-xs text-[#18171C] dark:text-[#F4F4F6]"
+                          className="w-full min-w-0 h-[38px] px-2.5 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/12 text-xs text-[#18171C] dark:text-[#F4F4F6]"
                         />
                         <input
                           type="text"
@@ -1990,7 +1918,7 @@ export default function SpeakersSpreadsheetView() {
                           onChange={(e) => setCoordEditCong(e.target.value)}
                           placeholder="Congregação e cidade"
                           aria-label="Congregação e cidade"
-                          className="w-full min-h-[34px] px-2.5 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/12 text-xs text-[#18171C] dark:text-[#F4F4F6]"
+                          className="w-full min-w-0 h-[38px] px-2.5 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/12 text-xs text-[#18171C] dark:text-[#F4F4F6]"
                         />
                         <div className="space-y-1.5">
                           <input
@@ -2005,9 +1933,9 @@ export default function SpeakersSpreadsheetView() {
                             }
                             placeholder="(00) 00000-0000"
                             aria-label="Telefone do coordenador"
-                            className="w-full min-h-[34px] px-2.5 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/12 text-xs tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
+                            className="w-full min-w-0 h-[38px] px-2.5 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/12 text-xs tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
                           />
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1.5 min-w-0">
                             <select
                               aria-label="Nota do coordenador"
                               value={
@@ -2020,7 +1948,7 @@ export default function SpeakersSpreadsheetView() {
                                   e.target.value as SpeakerPerformanceRating | ''
                                 )
                               }
-                              className="w-full min-h-[34px] px-2 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/12 text-xs text-[#18171C] dark:text-[#F4F4F6]"
+                              className="w-full min-w-0 h-[38px] px-2 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/12 text-xs text-[#18171C] dark:text-[#F4F4F6]"
                             >
                               <option value="">Sem Nota</option>
                               {COORDINATOR_RATING_OPTIONS.map((opt) => (
@@ -2030,7 +1958,7 @@ export default function SpeakersSpreadsheetView() {
                               ))}
                             </select>
                             <span
-                              className={`min-h-[34px] px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center justify-center shrink-0 ${getRatingColorBadgeClass(coordEditRating)}`}
+                              className={`h-[38px] px-2.5 rounded-lg text-[11px] font-bold inline-flex items-center justify-center shrink-0 ${getRatingColorBadgeClass(coordEditRating)}`}
                             >
                               {coordEditRating
                                 ? RATING_LABEL[coordEditRating]
@@ -2046,7 +1974,7 @@ export default function SpeakersSpreadsheetView() {
                           }
                           placeholder="Texto de arranjo / status (opcional)"
                           aria-label="Texto de arranjo do coordenador"
-                          className="w-full min-h-[34px] px-2.5 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/12 text-xs text-[#18171C] dark:text-[#F4F4F6]"
+                          className="w-full min-w-0 h-[38px] px-2.5 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/12 text-xs text-[#18171C] dark:text-[#F4F4F6]"
                         />
                         <textarea
                           rows={2}
@@ -2262,7 +2190,7 @@ export default function SpeakersSpreadsheetView() {
                   </p>
                   <p className="text-xs text-[#18171C]/65 dark:text-[#F4F4F6]/65 max-w-md mx-auto">
                     {yearRows.length === 0
-                      ? 'Adicione discursos atuais ou futuros, eventos como Congresso ou Visita do Superintendente, ou clique em "Puxar da Agenda" para importar dos seus arranjos.'
+                      ? 'Adicione discursos atuais ou futuros ou eventos como Congresso ou Visita do Superintendente.'
                       : 'Limpe a busca ou altere o filtro de notas para visualizar todas as linhas.'}
                   </p>
                   {yearRows.length === 0 && (
@@ -2275,16 +2203,6 @@ export default function SpeakersSpreadsheetView() {
                         <Plus className="w-4 h-4" />
                         <span>Adicionar Primeiro Discurso</span>
                       </button>
-                      {pendingSyncCount > 0 && (
-                        <button
-                          type="button"
-                          onClick={handleSyncFromArrangements}
-                          className="min-h-[40px] px-4 rounded-xl bg-[#244437] hover:bg-[#1D372C] text-white text-xs font-semibold inline-flex items-center gap-1.5"
-                        >
-                          <RefreshCw className="w-3.5 h-3.5" />
-                          <span>Puxar {pendingSyncCount} da Agenda</span>
-                        </button>
-                      )}
                     </div>
                   )}
                 </div>
@@ -2408,6 +2326,14 @@ export default function SpeakersSpreadsheetView() {
 
                         const specialType = resolveSpecialTalkType(row);
                         const isSpecialRow = specialType !== 'public';
+                        const isOutgoingLocalArrangement =
+                          !row.speakerName.trim() &&
+                          normalizeText(row.talkNotes ?? '').includes(
+                            'feito arranjo local'
+                          );
+                        const hideOratoriaCell =
+                          isOutgoingScope &&
+                          (isSpecialRow || isOutgoingLocalArrangement);
                         const rowBgClass = isSpecialRow
                           ? 'bg-[#E6F4EA] hover:bg-[#D8EED1] dark:bg-[#1F3A2E]/50 dark:hover:bg-[#1F3A2E]/65'
                           : 'bg-white dark:bg-[#18171C] hover:bg-[#F8F9FB] dark:hover:bg-[#1E1D24]';
@@ -2502,15 +2428,17 @@ export default function SpeakersSpreadsheetView() {
 
                             {/* Oratória (Nota do Orador) */}
                             <td className="px-1.5 py-1.5 text-center border-r border-[#18171C]/15 dark:border-white/12">
-                              <OratoriaRatingSelect
-                                ariaLabel={`Nota de oratória para ${row.speakerName || 'orador'}`}
-                                value={row.speakerRating ?? ''}
-                                onChange={(nextRating) =>
-                                  updateSpreadsheetRow(row.id, {
-                                    speakerRating: nextRating,
-                                  })
-                                }
-                              />
+                              {!hideOratoriaCell && (
+                                <OratoriaRatingSelect
+                                  ariaLabel={`Nota de oratória para ${row.speakerName || 'orador'}`}
+                                  value={row.speakerRating ?? ''}
+                                  onChange={(nextRating) =>
+                                    updateSpreadsheetRow(row.id, {
+                                      speakerRating: nextRating,
+                                    })
+                                  }
+                                />
+                              )}
                             </td>
 
                             {/* Coordenador e Arranjo (apenas cor indicativa Bom=verde, Médio=amarelo, Ruim=vermelho; nota editada apenas em Editar Coordenador) */}
@@ -2749,7 +2677,7 @@ export default function SpeakersSpreadsheetView() {
                     required
                     value={formDateISO}
                     onChange={(e) => setFormDateISO(e.target.value)}
-                    className="w-full min-w-0 min-h-[40px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
+                    className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
                   />
                 </div>
 
@@ -2771,7 +2699,7 @@ export default function SpeakersSpreadsheetView() {
                         ? 'Ex: 28-30/08/2026 ou 10 à 15 nov'
                         : 'Ex: 2-ago (automático se vazio)'
                     }
-                    className="w-full min-w-0 min-h-[40px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                    className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
                   />
                 </div>
 
@@ -2809,7 +2737,7 @@ export default function SpeakersSpreadsheetView() {
                         ? 'Ex: Congresso Regional / Visita do Superintendente'
                         : 'Digite ou escolha uma congregação cadastrada (ex: Altinópolis - SP)'
                     }
-                    className="w-full min-h-[40px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                    className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
                   />
 
                   {formKind === 'talk' &&
@@ -2919,7 +2847,7 @@ export default function SpeakersSpreadsheetView() {
                         value={formSpeakerName}
                         onChange={(e) => setFormSpeakerName(e.target.value)}
                         placeholder="Ex: Miguel Patachi"
-                        className="w-full min-h-[40px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                        className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
                       />
                     </div>
 
@@ -2937,7 +2865,7 @@ export default function SpeakersSpreadsheetView() {
                         value={formOutlineNumber}
                         onChange={(e) => handleOutlineChange(e.target.value)}
                         placeholder="Ex: 111"
-                        className="w-full min-w-[40px] min-h-[40px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
+                        className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
                       />
                     </div>
 
@@ -2957,7 +2885,7 @@ export default function SpeakersSpreadsheetView() {
                             e.target.value as SpecialTalkType
                           )
                         }
-                        className={`w-full min-h-[40px] px-3 rounded-xl border text-sm transition-colors ${
+                        className={`w-full min-w-0 h-[42px] px-3 rounded-xl border text-sm transition-colors ${
                           formSpecialTalkType !== 'public'
                             ? 'bg-[#E6F4EA] dark:bg-[#1F3A2E]/55 border-[#244437]/30 dark:border-[#5EC498]/35 font-semibold text-[#1E4631] dark:text-[#86E0B7]'
                             : 'bg-[#F4F4F6] dark:bg-[#111015] border-[#18171C]/15 dark:border-white/10 text-[#18171C] dark:text-[#F4F4F6]'
@@ -2986,7 +2914,7 @@ export default function SpeakersSpreadsheetView() {
                         onChange={(e) => setFormThemeTitle(e.target.value)}
                         onBlur={handleThemeTitleBlur}
                         placeholder="Preenchido automaticamente pelo número do S-99"
-                        className="w-full min-h-[40px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                        className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
                       />
                     </div>
                   </>
@@ -3091,11 +3019,11 @@ export default function SpeakersSpreadsheetView() {
                     value={newCoordCong}
                     onChange={(e) => setNewCoordCong(e.target.value)}
                     placeholder="Ex: Altinópolis - SP"
-                    className="w-full min-h-[40px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                    className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
                   />
                 </div>
 
-                <div className="space-y-1">
+                <div className="space-y-1 min-w-0">
                   <label
                     htmlFor="new-coord-name"
                     className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
@@ -3109,11 +3037,11 @@ export default function SpeakersSpreadsheetView() {
                     value={newCoordName}
                     onChange={(e) => setNewCoordName(e.target.value)}
                     placeholder="Ex: Igor Gomes"
-                    className="w-full min-h-[40px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                    className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
                   />
                 </div>
 
-                <div className="space-y-1">
+                <div className="space-y-1 min-w-0">
                   <label
                     htmlFor="new-coord-phone"
                     className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
@@ -3132,18 +3060,18 @@ export default function SpeakersSpreadsheetView() {
                       )
                     }
                     placeholder="(00) 00000-0000"
-                    className="w-full min-h-[40px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
+                    className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
                   />
                 </div>
 
-                <div className="sm:col-span-2 space-y-1">
+                <div className="sm:col-span-2 space-y-1 min-w-0">
                   <label
                     htmlFor="new-coord-rating"
                     className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
                   >
                     Nota do Coordenador
                   </label>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
                     <select
                       id="new-coord-rating"
                       value={newCoordRating}
@@ -3152,7 +3080,7 @@ export default function SpeakersSpreadsheetView() {
                           e.target.value as SpeakerPerformanceRating | ''
                         )
                       }
-                      className="w-full min-h-[40px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                      className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
                     >
                       <option value="">Sem Nota</option>
                       {COORDINATOR_RATING_OPTIONS.map((opt) => (
@@ -3162,14 +3090,14 @@ export default function SpeakersSpreadsheetView() {
                       ))}
                     </select>
                     <span
-                      className={`min-h-[40px] px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center shrink-0 ${getRatingColorBadgeClass(newCoordRating)}`}
+                      className={`h-[42px] px-3 rounded-xl text-xs font-bold inline-flex items-center justify-center shrink-0 ${getRatingColorBadgeClass(newCoordRating)}`}
                     >
                       {newCoordRating ? RATING_LABEL[newCoordRating] : 'Sem Nota'}
                     </span>
                   </div>
                 </div>
 
-                <div className="sm:col-span-2 space-y-1">
+                <div className="sm:col-span-2 space-y-1 min-w-0">
                   <label
                     htmlFor="new-coord-arrangement"
                     className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
@@ -3182,7 +3110,7 @@ export default function SpeakersSpreadsheetView() {
                     value={newCoordArrangementText}
                     onChange={(e) => setNewCoordArrangementText(e.target.value)}
                     placeholder="Ex: Substituição para... / (Falta o Contato)"
-                    className="w-full min-h-[40px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                    className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
                   />
                 </div>
 

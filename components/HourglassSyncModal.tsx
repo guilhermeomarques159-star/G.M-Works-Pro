@@ -400,7 +400,7 @@ export default function HourglassSyncModal({
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="seu.email@exemplo.com"
-                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                  className="w-full h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
                 />
               </div>
 
@@ -421,7 +421,7 @@ export default function HourglassSyncModal({
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="••••••••"
-                      className="w-full min-h-[42px] pl-3 pr-10 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                      className="w-full h-[42px] pl-3 pr-10 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
                     />
                     <button
                       type="button"
@@ -452,7 +452,7 @@ export default function HourglassSyncModal({
                     value={webviewToken}
                     onChange={(e) => setWebviewToken(e.target.value)}
                     placeholder="Bearer eyJ..."
-                    className="w-full min-h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm font-mono text-[#18171C] dark:text-[#F4F4F6]"
+                    className="w-full h-[42px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm font-mono text-[#18171C] dark:text-[#F4F4F6]"
                   />
                 </div>
               )}

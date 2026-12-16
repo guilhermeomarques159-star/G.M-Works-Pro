@@ -301,9 +301,20 @@ export function exportSpreadsheetToPdf({
         : [];
       const totalThemeLines = themeLines.length + talkNoteLines.length;
 
-      const oratoriaLabel = row.speakerRating
-        ? RATING_LABEL[row.speakerRating]
-        : 'Avaliar';
+      const isOutgoingLocalArrangement =
+        !speakerNameTrimmed &&
+        (row.talkNotes ?? '')
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .toLowerCase()
+          .includes('feito arranjo local');
+      const hideOratoriaCell =
+        isOutgoingScope && (isSpecial || isOutgoingLocalArrangement);
+      const oratoriaLabel = hideOratoriaCell
+        ? ''
+        : row.speakerRating
+          ? RATING_LABEL[row.speakerRating]
+          : 'Avaliar';
 
       const coordLines: { text: string; bold?: boolean }[] = [];
       if (!isOutgoingScope) {
@@ -426,25 +437,27 @@ export function exportSpreadsheetToPdf({
       }
 
       // Col 5: Oratória
-      doc.setFont('helvetica', row.speakerRating ? 'bold' : 'normal');
-      doc.setFontSize(7.6);
-      if (row.speakerRating === 'acima_media') {
-        doc.setTextColor(26, 93, 58);
-      } else if (row.speakerRating === 'bom') {
-        doc.setTextColor(39, 86, 202);
-      } else if (row.speakerRating === 'medio') {
-        doc.setTextColor(139, 94, 26);
-      } else if (row.speakerRating === 'ruim') {
-        doc.setTextColor(185, 28, 28);
-      } else {
-        doc.setTextColor(130, 130, 140);
+      if (oratoriaLabel) {
+        doc.setFont('helvetica', row.speakerRating ? 'bold' : 'normal');
+        doc.setFontSize(7.6);
+        if (row.speakerRating === 'acima_media') {
+          doc.setTextColor(26, 93, 58);
+        } else if (row.speakerRating === 'bom') {
+          doc.setTextColor(39, 86, 202);
+        } else if (row.speakerRating === 'medio') {
+          doc.setTextColor(139, 94, 26);
+        } else if (row.speakerRating === 'ruim') {
+          doc.setTextColor(185, 28, 28);
+        } else {
+          doc.setTextColor(130, 130, 140);
+        }
+        doc.text(
+          oratoriaLabel,
+          colStarts[4] + colWidths[4] / 2,
+          y + rowHeight / 2 + 1.2,
+          { align: 'center' }
+        );
       }
-      doc.text(
-        oratoriaLabel,
-        colStarts[4] + colWidths[4] / 2,
-        y + rowHeight / 2 + 1.2,
-        { align: 'center' }
-      );
 
       // Col 6: Coordenador e Arranjo
       if (!isOutgoingScope && coordLines.length > 0) {

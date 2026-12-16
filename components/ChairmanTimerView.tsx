@@ -579,7 +579,7 @@ export default function ChairmanTimerView() {
             setNewPartDraft({ ...newPartDraft, title: e.target.value })
           }
           placeholder="Tema da nova parte"
-          className="sm:col-span-2 min-h-[40px] px-3 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+          className="sm:col-span-2 h-[40px] px-3 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
         />
         <input
           type="text"
@@ -591,7 +591,7 @@ export default function ChairmanTimerView() {
             })
           }
           placeholder="Estudante"
-          className="min-h-[40px] px-3 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+          className="h-[40px] px-3 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
         />
         <input
           type="text"
@@ -603,7 +603,7 @@ export default function ChairmanTimerView() {
             })
           }
           placeholder="Ajudante"
-          className="min-h-[40px] px-3 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+          className="h-[40px] px-3 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
         />
         <div className="flex items-center gap-2 sm:col-span-2">
           <label className="text-xs text-[#18171C]/65 dark:text-[#F4F4F6]/65 whitespace-nowrap">
@@ -622,7 +622,7 @@ export default function ChairmanTimerView() {
                 minutes: e.target.value.replace(/\D/g, ''),
               })
             }
-            className="w-24 min-h-[40px] px-3 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6] font-display tabular-nums"
+            className="w-24 h-[40px] px-3 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6] font-display tabular-nums"
           />
         </div>
       </div>
@@ -763,7 +763,7 @@ export default function ChairmanTimerView() {
                       selectSavedWeek(e.target.value);
                     }
                   }}
-                  className="min-h-[40px] min-w-0 w-full sm:w-auto flex-1 sm:flex-initial max-w-full sm:max-w-xs px-3 py-1.5 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm font-medium text-[#18171C] dark:text-[#F4F4F6] truncate"
+                  className="h-[40px] min-w-0 w-full sm:w-auto flex-1 sm:flex-initial max-w-full sm:max-w-xs px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm font-medium text-[#18171C] dark:text-[#F4F4F6] truncate"
                 >
                   {!selectedWeekKey && (
                     <option value="">Selecionar semana salva...</option>
@@ -922,7 +922,7 @@ export default function ChairmanTimerView() {
                               })
                             }
                             placeholder="Tema da parte"
-                            className="sm:col-span-2 min-h-[40px] px-3 rounded-lg bg-white dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                            className="sm:col-span-2 h-[40px] px-3 rounded-lg bg-white dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
                           />
                           <input
                             type="text"
@@ -934,7 +934,7 @@ export default function ChairmanTimerView() {
                               })
                             }
                             placeholder="Estudante"
-                            className="min-h-[40px] px-3 rounded-lg bg-white dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                            className="h-[40px] px-3 rounded-lg bg-white dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
                           />
                           <input
                             type="text"
@@ -946,7 +946,7 @@ export default function ChairmanTimerView() {
                               })
                             }
                             placeholder="Ajudante"
-                            className="min-h-[40px] px-3 rounded-lg bg-white dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                            className="h-[40px] px-3 rounded-lg bg-white dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
                           />
                           <div className="flex items-center gap-2 sm:col-span-2">
                             <label className="text-xs text-[#18171C]/65 dark:text-[#F4F4F6]/65 whitespace-nowrap">
@@ -965,7 +965,7 @@ export default function ChairmanTimerView() {
                                   minutes: e.target.value.replace(/\D/g, ''),
                                 })
                               }
-                              className="w-24 min-h-[40px] px-3 rounded-lg bg-white dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6] font-display tabular-nums"
+                              className="w-24 h-[40px] px-3 rounded-lg bg-white dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6] font-display tabular-nums"
                             />
                           </div>
                         </div>

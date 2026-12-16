@@ -51,6 +51,27 @@
   h6 {
     font-family: var(--font-display);
   }
+
+  select,
+  input[type='date'],
+  input[type='time'],
+  input[type='datetime-local'],
+  input[type='month'],
+  input[type='week'] {
+    box-sizing: border-box;
+    max-width: 100%;
+    min-width: 0;
+    line-height: 1.25;
+  }
+
+  input[type='date'],
+  input[type='time'],
+  input[type='datetime-local'],
+  input[type='month'],
+  input[type='week'] {
+    -webkit-appearance: none;
+    appearance: none;
+  }
 }
 
 .tabular-nums {

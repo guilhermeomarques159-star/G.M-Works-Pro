@@ -122,6 +122,33 @@ const STORAGE_KEY = 'gm_works_pro_state_v2';
 const AV_CUSTOM_TEXTS_KEY = 'gm_works_pro_av_custom_texts_v1';
 const AV_MEETING_TIME_KEY = 'gm_works_pro_av_meeting_time_v1';
 const LAST_SYNCED_UID_KEY = 'gm_works_pro_last_uid_v1';
+const DISMISSED_SYNC_ARR_KEY = 'gm_works_pro_dismissed_sync_arr_v1';
+
+function loadDismissedSyncedArrangementIds(): Set<string> {
+  if (typeof window === 'undefined') return new Set();
+  try {
+    const raw = window.localStorage.getItem(DISMISSED_SYNC_ARR_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? new Set(parsed.filter((item): item is string => typeof item === 'string'))
+      : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function saveDismissedSyncedArrangementIds(ids: Set<string>): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      DISMISSED_SYNC_ARR_KEY,
+      JSON.stringify(Array.from(ids))
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export function getWeekBlockKey(block: ExtractedMeetingBlock): string {
   return `${block.meetingType}::${block.meetingDateISO || block.weekStartISO || block.dateLabel}`;
@@ -191,6 +218,135 @@ export function isSameTalkInSpreadsheet(
     (!rowOutline && !rowTheme) ||
     (!arrOutline && !arrTheme)
   );
+}
+
+function applyArrangementsSyncToState(params: {
+  speakerSpreadsheetRows: SpeakerSpreadsheetRow[];
+  spreadsheetYears: number[];
+  talkArrangements: TalkArrangement[];
+  externalCoordinators: ExternalCoordinator[];
+  s99Overrides: Record<string, string>;
+  targetYear?: number;
+  dismissedIds?: Set<string>;
+}): {
+  changed: boolean;
+  addedCount: number;
+  spreadsheetYears: number[];
+  speakerSpreadsheetRows: SpeakerSpreadsheetRow[];
+} {
+  let updatedAnyExisting = false;
+  const arrById = new Map(params.talkArrangements.map((a) => [a.id, a]));
+  const refreshedExistingRows = params.speakerSpreadsheetRows.map((row) => {
+    if (!row.arrangementType && row.linkedArrangementId) {
+      const linked = arrById.get(row.linkedArrangementId);
+      if (linked) {
+        updatedAnyExisting = true;
+        return { ...row, arrangementType: linked.type };
+      }
+    }
+    return row;
+  });
+
+  const coordPoolFromCoords = params.externalCoordinators.map((c) => ({
+    congregationCity: c.congregationCity,
+    coordinatorName: c.coordinatorName,
+    coordinatorPhone: c.coordinatorPhone,
+    coordinatorArrangementText: c.coordinatorArrangementText,
+    coordinatorRating: c.coordinatorRating,
+    coordinatorStatusColor: (!c.coordinatorRating
+      ? 'none'
+      : c.coordinatorRating === 'ruim'
+        ? 'red'
+        : c.coordinatorRating === 'medio'
+          ? 'yellow'
+          : 'green') as CoordinatorStatusColor,
+    coordinatorNotes: c.coordinatorNotes,
+  }));
+
+  const coordRowsWithData = [
+    ...coordPoolFromCoords,
+    ...refreshedExistingRows.filter(
+      (r) =>
+        r.kind === 'talk' &&
+        Boolean(
+          r.coordinatorName?.trim() ||
+            r.coordinatorPhone?.trim() ||
+            r.coordinatorRating ||
+            r.coordinatorNotes?.trim() ||
+            r.coordinatorArrangementText?.trim()
+        )
+    ),
+  ];
+
+  const additions: SpeakerSpreadsheetRow[] = [];
+  for (const arr of params.talkArrangements) {
+    if (params.dismissedIds?.has(arr.id)) continue;
+
+    const parsedYear = Number(arr.dateISO.slice(0, 4));
+    if (!Number.isFinite(parsedYear)) continue;
+    if (params.targetYear && parsedYear !== params.targetYear) continue;
+
+    const alreadyPresent =
+      refreshedExistingRows.some((r) => isSameTalkInSpreadsheet(r, arr)) ||
+      additions.some((r) => isSameTalkInSpreadsheet(r, arr));
+
+    if (alreadyPresent) continue;
+
+    const knownCoordRow = findBestCongregationMatch(
+      arr.congregation,
+      coordRowsWithData
+    );
+
+    const enriched = enrichArrangementWithS99(
+      {
+        outlineNumber: arr.outlineNumber,
+        themeTitle: arr.themeTitle,
+      },
+      params.s99Overrides
+    );
+
+    additions.push({
+      id: `spr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      year: parsedYear,
+      kind: 'talk',
+      arrangementType: arr.type,
+      dateISO: arr.dateISO,
+      congregationCity: arr.congregation,
+      speakerName: arr.speakerName,
+      outlineNumber: enriched.outlineNumber,
+      themeTitle: enriched.themeTitle,
+      talkNotes: arr.scheduleNote || undefined,
+      coordinatorName: knownCoordRow?.coordinatorName,
+      coordinatorPhone: knownCoordRow?.coordinatorPhone,
+      coordinatorArrangementText: knownCoordRow?.coordinatorArrangementText,
+      coordinatorStatusColor: knownCoordRow?.coordinatorStatusColor ?? 'none',
+      coordinatorRating: knownCoordRow?.coordinatorRating,
+      coordinatorNotes: knownCoordRow?.coordinatorNotes,
+      linkedArrangementId: arr.id,
+    });
+  }
+
+  const addedCount = additions.length;
+  if (addedCount === 0 && !updatedAnyExisting) {
+    return {
+      changed: false,
+      addedCount: 0,
+      spreadsheetYears: params.spreadsheetYears,
+      speakerSpreadsheetRows: params.speakerSpreadsheetRows,
+    };
+  }
+
+  const yearSet = new Set(params.spreadsheetYears);
+  for (const a of additions) yearSet.add(a.year);
+
+  return {
+    changed: true,
+    addedCount,
+    spreadsheetYears: Array.from(yearSet).sort((a, b) => a - b),
+    speakerSpreadsheetRows: [...refreshedExistingRows, ...additions].sort(
+      (a, b) => a.dateISO.localeCompare(b.dateISO)
+    ),
+  };
 }
 
 function findClosestWeekBlock(
@@ -2801,16 +2957,28 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
   const addTalkArrangement = useCallback(
     (arrangement: Omit<TalkArrangement, 'id'>) => {
       const id = `arr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-      const enriched = enrichArrangementWithS99(
-        arrangement,
-        loadStoredS99Overrides()
-      );
-      setState((prev) => ({
-        ...prev,
-        talkArrangements: [...prev.talkArrangements, { ...enriched, id }].sort(
+      const s99Overrides = loadStoredS99Overrides();
+      const enriched = enrichArrangementWithS99(arrangement, s99Overrides);
+      const newArr: TalkArrangement = { ...enriched, id };
+      setState((prev) => {
+        const nextArrangements = [...prev.talkArrangements, newArr].sort(
           (a, b) => a.dateISO.localeCompare(b.dateISO)
-        ),
-      }));
+        );
+        const synced = applyArrangementsSyncToState({
+          speakerSpreadsheetRows: prev.speakerSpreadsheetRows,
+          spreadsheetYears: prev.spreadsheetYears,
+          talkArrangements: nextArrangements,
+          externalCoordinators: prev.externalCoordinators,
+          s99Overrides,
+          dismissedIds: loadDismissedSyncedArrangementIds(),
+        });
+        return {
+          ...prev,
+          talkArrangements: nextArrangements,
+          spreadsheetYears: synced.spreadsheetYears,
+          speakerSpreadsheetRows: synced.speakerSpreadsheetRows,
+        };
+      });
     },
     []
   );
@@ -2818,16 +2986,66 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
   const updateTalkArrangement = useCallback(
     (id: string, patch: Partial<TalkArrangement>) => {
       const s99Overrides = loadStoredS99Overrides();
-      setState((prev) => ({
-        ...prev,
-        talkArrangements: prev.talkArrangements
-          .map((a) =>
-            a.id === id
-              ? enrichArrangementWithS99({ ...a, ...patch }, s99Overrides)
-              : a
-          )
-          .sort((a, b) => a.dateISO.localeCompare(b.dateISO)),
-      }));
+      const dismissedIds = loadDismissedSyncedArrangementIds();
+      if (dismissedIds.delete(id)) {
+        saveDismissedSyncedArrangementIds(dismissedIds);
+      }
+      setState((prev) => {
+        let updatedArr: TalkArrangement | null = null;
+        const nextArrangements = prev.talkArrangements
+          .map((a) => {
+            if (a.id !== id) return a;
+            updatedArr = enrichArrangementWithS99(
+              { ...a, ...patch },
+              s99Overrides
+            );
+            return updatedArr;
+          })
+          .sort((a, b) => a.dateISO.localeCompare(b.dateISO));
+
+        const updatedRows = prev.speakerSpreadsheetRows.map((row) => {
+          if (row.linkedArrangementId !== id || !updatedArr) return row;
+          const parsedYear = Number(updatedArr.dateISO.slice(0, 4));
+          return {
+            ...row,
+            year: Number.isFinite(parsedYear) ? parsedYear : row.year,
+            dateISO: updatedArr.dateISO,
+            arrangementType: updatedArr.type,
+            congregationCity: updatedArr.congregation,
+            speakerName: updatedArr.speakerName,
+            outlineNumber: updatedArr.outlineNumber,
+            themeTitle: updatedArr.themeTitle,
+            talkNotes:
+              patch.scheduleNote !== undefined
+                ? updatedArr.scheduleNote || undefined
+                : row.talkNotes,
+          };
+        });
+
+        const baseYears = new Set(prev.spreadsheetYears);
+        if (updatedArr) {
+          const parsedYear = Number(
+            (updatedArr as TalkArrangement).dateISO.slice(0, 4)
+          );
+          if (Number.isFinite(parsedYear)) baseYears.add(parsedYear);
+        }
+
+        const synced = applyArrangementsSyncToState({
+          speakerSpreadsheetRows: updatedRows,
+          spreadsheetYears: Array.from(baseYears).sort((a, b) => a - b),
+          talkArrangements: nextArrangements,
+          externalCoordinators: prev.externalCoordinators,
+          s99Overrides,
+          dismissedIds,
+        });
+
+        return {
+          ...prev,
+          talkArrangements: nextArrangements,
+          spreadsheetYears: synced.spreadsheetYears,
+          speakerSpreadsheetRows: synced.speakerSpreadsheetRows,
+        };
+      });
     },
     []
   );
@@ -2955,6 +3173,15 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
 
         nextArrangements.sort((a, b) => a.dateISO.localeCompare(b.dateISO));
 
+        const synced = applyArrangementsSyncToState({
+          speakerSpreadsheetRows: prev.speakerSpreadsheetRows,
+          spreadsheetYears: prev.spreadsheetYears,
+          talkArrangements: nextArrangements,
+          externalCoordinators: prev.externalCoordinators,
+          s99Overrides: loadStoredS99Overrides(),
+          dismissedIds: loadDismissedSyncedArrangementIds(),
+        });
+
         return {
           ...prev,
           homeCongregation: payload.homeCongregation?.trim()
@@ -2962,6 +3189,8 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
             : prev.homeCongregation,
           localSpeakers: nextSpeakers,
           talkArrangements: nextArrangements,
+          spreadsheetYears: synced.spreadsheetYears,
+          speakerSpreadsheetRows: synced.speakerSpreadsheetRows,
         };
       });
     },
@@ -3050,12 +3279,20 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
   );
 
   const deleteSpreadsheetRow = useCallback((id: string) => {
-    setState((prev) => ({
-      ...prev,
-      speakerSpreadsheetRows: prev.speakerSpreadsheetRows.filter(
-        (r) => r.id !== id
-      ),
-    }));
+    setState((prev) => {
+      const targetRow = prev.speakerSpreadsheetRows.find((r) => r.id === id);
+      if (targetRow?.linkedArrangementId) {
+        const dismissedIds = loadDismissedSyncedArrangementIds();
+        dismissedIds.add(targetRow.linkedArrangementId);
+        saveDismissedSyncedArrangementIds(dismissedIds);
+      }
+      return {
+        ...prev,
+        speakerSpreadsheetRows: prev.speakerSpreadsheetRows.filter(
+          (r) => r.id !== id
+        ),
+      };
+    });
   }, []);
 
   const addSpreadsheetYear = useCallback((year: number) => {
@@ -3074,6 +3311,17 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
   const deleteSpreadsheetYear = useCallback((year: number) => {
     setState((prev) => {
       if (prev.spreadsheetYears.length <= 1) return prev;
+      const dismissedIds = loadDismissedSyncedArrangementIds();
+      let addedDismissed = false;
+      for (const row of prev.speakerSpreadsheetRows) {
+        if (row.year === year && row.linkedArrangementId) {
+          dismissedIds.add(row.linkedArrangementId);
+          addedDismissed = true;
+        }
+      }
+      if (addedDismissed) {
+        saveDismissedSyncedArrangementIds(dismissedIds);
+      }
       return {
         ...prev,
         spreadsheetYears: prev.spreadsheetYears.filter((y) => y !== year),
@@ -3088,115 +3336,26 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     (targetYear?: number): number => {
       let addedCount = 0;
       const s99Overrides = loadStoredS99Overrides();
+      const dismissedIds = loadDismissedSyncedArrangementIds();
 
       setState((prev) => {
-        // Atualiza arrangementType em linhas já sincronizadas caso esteja ausente
-        let updatedAnyExisting = false;
-        const arrById = new Map(prev.talkArrangements.map((a) => [a.id, a]));
-        const refreshedExistingRows = prev.speakerSpreadsheetRows.map((row) => {
-          if (!row.arrangementType && row.linkedArrangementId) {
-            const linked = arrById.get(row.linkedArrangementId);
-            if (linked) {
-              updatedAnyExisting = true;
-              return { ...row, arrangementType: linked.type };
-            }
-          }
-          return row;
+        const synced = applyArrangementsSyncToState({
+          speakerSpreadsheetRows: prev.speakerSpreadsheetRows,
+          spreadsheetYears: prev.spreadsheetYears,
+          talkArrangements: prev.talkArrangements,
+          externalCoordinators: prev.externalCoordinators,
+          s99Overrides,
+          targetYear,
+          dismissedIds,
         });
 
-        const coordPoolFromCoords = prev.externalCoordinators.map((c) => ({
-          congregationCity: c.congregationCity,
-          coordinatorName: c.coordinatorName,
-          coordinatorPhone: c.coordinatorPhone,
-          coordinatorArrangementText: c.coordinatorArrangementText,
-          coordinatorRating: c.coordinatorRating,
-          coordinatorStatusColor: (!c.coordinatorRating
-            ? 'none'
-            : c.coordinatorRating === 'ruim'
-              ? 'red'
-              : c.coordinatorRating === 'medio'
-                ? 'yellow'
-                : 'green') as CoordinatorStatusColor,
-          coordinatorNotes: c.coordinatorNotes,
-        }));
-
-        const coordRowsWithData = [
-          ...coordPoolFromCoords,
-          ...refreshedExistingRows.filter(
-            (r) =>
-              r.kind === 'talk' &&
-              Boolean(
-                r.coordinatorName?.trim() ||
-                  r.coordinatorPhone?.trim() ||
-                  r.coordinatorRating ||
-                  r.coordinatorNotes?.trim() ||
-                  r.coordinatorArrangementText?.trim()
-              )
-          ),
-        ];
-
-        const additions: SpeakerSpreadsheetRow[] = [];
-        for (const arr of prev.talkArrangements) {
-          const parsedYear = Number(arr.dateISO.slice(0, 4));
-          if (!Number.isFinite(parsedYear)) continue;
-          if (targetYear && parsedYear !== targetYear) continue;
-
-          const alreadyPresent =
-            refreshedExistingRows.some((r) => isSameTalkInSpreadsheet(r, arr)) ||
-            additions.some((r) => isSameTalkInSpreadsheet(r, arr));
-
-          if (alreadyPresent) continue;
-
-          // Tenta reaproveitar dados de coordenador já preenchidos para a mesma congregação ou cidade (mesmo abreviada)
-          const knownCoordRow = findBestCongregationMatch(
-            arr.congregation,
-            coordRowsWithData
-          );
-
-          const enriched = enrichArrangementWithS99(
-            {
-              outlineNumber: arr.outlineNumber,
-              themeTitle: arr.themeTitle,
-            },
-            s99Overrides
-          );
-
-          additions.push({
-            id: `spr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            year: parsedYear,
-            kind: 'talk',
-            arrangementType: arr.type,
-            dateISO: arr.dateISO,
-            congregationCity: arr.congregation,
-            speakerName: arr.speakerName,
-            outlineNumber: enriched.outlineNumber,
-            themeTitle: enriched.themeTitle,
-            talkNotes: arr.scheduleNote || undefined,
-            coordinatorName: knownCoordRow?.coordinatorName,
-            coordinatorPhone: knownCoordRow?.coordinatorPhone,
-            coordinatorArrangementText:
-              knownCoordRow?.coordinatorArrangementText,
-            coordinatorStatusColor:
-              knownCoordRow?.coordinatorStatusColor ?? 'none',
-            coordinatorRating: knownCoordRow?.coordinatorRating,
-            coordinatorNotes: knownCoordRow?.coordinatorNotes,
-            linkedArrangementId: arr.id,
-          });
-        }
-
-        addedCount = additions.length;
-        if (additions.length === 0 && !updatedAnyExisting) return prev;
-
-        const yearSet = new Set(prev.spreadsheetYears);
-        for (const a of additions) yearSet.add(a.year);
+        addedCount = synced.addedCount;
+        if (!synced.changed) return prev;
 
         return {
           ...prev,
-          spreadsheetYears: Array.from(yearSet).sort((a, b) => a - b),
-          speakerSpreadsheetRows: [
-            ...refreshedExistingRows,
-            ...additions,
-          ].sort((a, b) => a.dateISO.localeCompare(b.dateISO)),
+          spreadsheetYears: synced.spreadsheetYears,
+          speakerSpreadsheetRows: synced.speakerSpreadsheetRows,
         };
       });
 

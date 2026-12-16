@@ -24,6 +24,8 @@ import {
   Save,
   RotateCcw,
   Table2,
+  ChevronDown,
+  ChevronRight,
 } from 'lucide-react';
 import ConfirmDialog from './ConfirmDialog';
 import { useMeeting } from './MeetingProvider';
@@ -102,6 +104,21 @@ function formatShortDateBR(dateISO: string): string {
   });
 }
 
+
+const MONTH_NAMES_PT = [
+  'Janeiro',
+  'Fevereiro',
+  'Março',
+  'Abril',
+  'Maio',
+  'Junho',
+  'Julho',
+  'Agosto',
+  'Setembro',
+  'Outubro',
+  'Novembro',
+  'Dezembro',
+];
 
 function getDefaultWeekendISODate(baseMs?: number): string {
   const now = baseMs && baseMs > 0 ? new Date(baseMs) : new Date();
@@ -264,8 +281,11 @@ export default function SpeakersCoordinatorView() {
 
   // ---------------- SEÇÃO 2: AGENDA DE ARRANJOS ----------------
   const [arrangementFilter, setArrangementFilter] = useState<
-    'all' | 'incoming' | 'local'
-  >('all');
+    'incoming' | 'local'
+  >('incoming');
+  const [expandedMonthOverrides, setExpandedMonthOverrides] = useState<
+    Record<string, boolean>
+  >({});
   const [arrangementFormOpen, setArrangementFormOpen] = useState(false);
   const [editingArrangementId, setEditingArrangementId] = useState<
     string | null
@@ -308,7 +328,7 @@ export default function SpeakersCoordinatorView() {
 
   const openNewArrangementForm = () => {
     setEditingArrangementId(null);
-    setArrType('incoming');
+    setArrType(arrangementFilter === 'local' ? 'local_home' : 'incoming');
     setArrDateISO(getDefaultWeekendISODate());
     setArrSpeakerName('');
     setArrCongregation('');
@@ -322,6 +342,8 @@ export default function SpeakersCoordinatorView() {
   };
 
   const openEditArrangementForm = (item: TalkArrangement) => {
+    const monthKey = item.dateISO.slice(0, 7) || 'sem-data';
+    setExpandedMonthOverrides((prev) => ({ ...prev, [monthKey]: true }));
     setEditingArrangementId(item.id);
     setArrType(item.type);
     setArrDateISO(item.dateISO);
@@ -384,16 +406,28 @@ export default function SpeakersCoordinatorView() {
       addTalkArrangement(payload);
     }
 
+    setArrangementFilter(arrType === 'incoming' ? 'incoming' : 'local');
+    const savedMonthKey = arrDateISO.slice(0, 7) || 'sem-data';
+    setExpandedMonthOverrides((prev) => ({ ...prev, [savedMonthKey]: true }));
     setArrangementFormOpen(false);
     setEditingArrangementId(null);
     setArrError(null);
   };
 
+  const arrangementCounts = useMemo(() => {
+    let incoming = 0;
+    let local = 0;
+    for (const item of talkArrangements) {
+      if (item.type === 'incoming') incoming++;
+      else local++;
+    }
+    return { incoming, local };
+  }, [talkArrangements]);
+
   const filteredArrangements = useMemo(() => {
     const sorted = [...talkArrangements].sort((a, b) =>
       a.dateISO.localeCompare(b.dateISO)
     );
-    if (arrangementFilter === 'all') return sorted;
     if (arrangementFilter === 'incoming') {
       return sorted.filter((item) => item.type === 'incoming');
     }
@@ -401,6 +435,35 @@ export default function SpeakersCoordinatorView() {
       (item) => item.type === 'outgoing' || item.type === 'local_home'
     );
   }, [talkArrangements, arrangementFilter]);
+
+  const groupedArrangements = useMemo(() => {
+    const groups: {
+      monthKey: string;
+      monthLabel: string;
+      items: TalkArrangement[];
+    }[] = [];
+    const byKey = new Map<
+      string,
+      { monthKey: string; monthLabel: string; items: TalkArrangement[] }
+    >();
+
+    for (const item of filteredArrangements) {
+      const dt = parseLocalISODate(item.dateISO);
+      const monthKey = dt ? item.dateISO.slice(0, 7) : 'sem-data';
+      const monthLabel = dt
+        ? `${MONTH_NAMES_PT[dt.getMonth()]} de ${dt.getFullYear()}`
+        : 'Sem data definida';
+      let bucket = byKey.get(monthKey);
+      if (!bucket) {
+        bucket = { monthKey, monthLabel, items: [] };
+        byKey.set(monthKey, bucket);
+        groups.push(bucket);
+      }
+      bucket.items.push(item);
+    }
+
+    return groups;
+  }, [filteredArrangements]);
 
   // ---------------- SEÇÃO 3: RESUMO PARA ÁUDIO E VÍDEO ----------------
   const sortedArrangementsForAV = useMemo(
@@ -1028,6 +1091,378 @@ export default function SpeakersCoordinatorView() {
   }
 
   if (speakersSubTab === 'agenda') {
+    const currentMonthKey = todayISO ? todayISO.slice(0, 7) : '';
+    const defaultExpandedMonthKey =
+      groupedArrangements.find(
+        (g) => !currentMonthKey || g.monthKey >= currentMonthKey
+      )?.monthKey ??
+      groupedArrangements[0]?.monthKey ??
+      null;
+
+    const isMonthGroupExpanded = (monthKey: string) =>
+      expandedMonthOverrides[monthKey] ?? monthKey === defaultExpandedMonthKey;
+
+    const allMonthsExpanded =
+      groupedArrangements.length > 0 &&
+      groupedArrangements.every((g) => isMonthGroupExpanded(g.monthKey));
+
+    const handleToggleAllMonths = () => {
+      const target = !allMonthsExpanded;
+      const next: Record<string, boolean> = {};
+      for (const g of groupedArrangements) {
+        next[g.monthKey] = target;
+      }
+      setExpandedMonthOverrides((prev) => ({ ...prev, ...next }));
+    };
+
+    const renderArrangementForm = (inlineEditing = false) => (
+      <form
+        onSubmit={handleSaveArrangement}
+        className={`p-4 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border ${
+          inlineEditing
+            ? 'border-[#2756CA]/35 dark:border-[#7AA2FF]/30'
+            : 'border-[#18171C]/10 dark:border-white/[0.08]'
+        } space-y-4`}
+      >
+        <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#18171C]/10 dark:border-white/[0.08]">
+          <h3 className="font-display text-sm sm:text-base font-bold text-[#18171C] dark:text-[#F4F4F6]">
+            {editingArrangementId
+              ? 'Editar Arranjo de Discurso'
+              : 'Novo Arranjo de Discurso'}
+          </h3>
+          <button
+            type="button"
+            onClick={() => {
+              setArrangementFormOpen(false);
+              setEditingArrangementId(null);
+            }}
+            aria-label="Fechar formulário de arranjo"
+            className="min-h-[34px] min-w-[34px] rounded-lg flex items-center justify-center text-[#18171C]/60 dark:text-[#F4F4F6]/60 hover:bg-black/5 dark:hover:bg-white/[0.06]"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Tipo de Arranjo */}
+        <div className="space-y-1.5">
+          <span className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80">
+            Tipo de Arranjo
+          </span>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 p-1 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08]">
+            <button
+              type="button"
+              onClick={() => setArrType('incoming')}
+              className={`min-h-[40px] px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+                arrType === 'incoming'
+                  ? 'bg-[#2756CA] text-white'
+                  : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:bg-[#F4F4F6] dark:hover:bg-white/[0.06]'
+              }`}
+            >
+              <ArrowDownLeft className="w-4 h-4 shrink-0" />
+              <span>Orador de Fora</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setArrType('outgoing')}
+              className={`min-h-[40px] px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+                arrType === 'outgoing'
+                  ? 'bg-[#244437] text-white'
+                  : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:bg-[#F4F4F6] dark:hover:bg-white/[0.06]'
+              }`}
+            >
+              <ArrowUpRight className="w-4 h-4 shrink-0" />
+              <span>Local (Vai visitar)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setArrType('local_home')}
+              className={`min-h-[40px] px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap ${
+                arrType === 'local_home'
+                  ? 'bg-[#244437] text-white'
+                  : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:bg-[#F4F4F6] dark:hover:bg-white/[0.06]'
+              }`}
+            >
+              <Home className="w-4 h-4 shrink-0" />
+              <span>Local (Na congregação)</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="space-y-1.5 min-w-0">
+            <label
+              htmlFor="arr-date"
+              className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
+            >
+              Data do Discurso *
+            </label>
+            <input
+              id="arr-date"
+              type="date"
+              required
+              value={arrDateISO}
+              onChange={(e) => setArrDateISO(e.target.value)}
+              className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
+            />
+          </div>
+
+          <div className="space-y-1.5 min-w-0">
+            <label
+              htmlFor="arr-congregation"
+              className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
+            >
+              {arrType === 'incoming'
+                ? 'Congregação de Origem *'
+                : arrType === 'outgoing'
+                  ? 'Congregação de Destino *'
+                  : 'Congregação *'}
+            </label>
+            <input
+              id="arr-congregation"
+              type="text"
+              required
+              value={arrCongregation}
+              onChange={(e) => setArrCongregation(e.target.value)}
+              placeholder="Ex: Congregação Jardim Paulista"
+              className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+            />
+          </div>
+
+          <div className="space-y-1.5 min-w-0">
+            <label
+              htmlFor="arr-speaker"
+              className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
+            >
+              Nome do Orador *
+            </label>
+            {arrType !== 'incoming' && localSpeakers.length > 0 ? (
+              <div className="space-y-1.5">
+                <select
+                  value={
+                    selectedLocalSpeakerForArr
+                      ? selectedLocalSpeakerForArr.id
+                      : ''
+                  }
+                  onChange={(e) => {
+                    const found = localSpeakers.find(
+                      (s) => s.id === e.target.value
+                    );
+                    if (found) {
+                      setArrSpeakerName(found.name);
+                      if (found.themes.length === 1) {
+                        setArrOutlineNumber(found.themes[0].outlineNumber);
+                        setArrThemeTitle(found.themes[0].title);
+                      }
+                    }
+                  }}
+                  aria-label="Selecionar orador local cadastrado"
+                  className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                >
+                  <option value="">
+                    Selecionar orador cadastrado (opcional)...
+                  </option>
+                  {localSpeakers.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  id="arr-speaker"
+                  type="text"
+                  required
+                  value={arrSpeakerName}
+                  onChange={(e) => setArrSpeakerName(e.target.value)}
+                  placeholder="Nome completo do orador"
+                  className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                />
+              </div>
+            ) : (
+              <input
+                id="arr-speaker"
+                type="text"
+                required
+                value={arrSpeakerName}
+                onChange={(e) => setArrSpeakerName(e.target.value)}
+                placeholder="Ex: Marcos Antônio Ferreira"
+                className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+              />
+            )}
+          </div>
+
+          <div className="space-y-1.5 min-w-0">
+            <label
+              htmlFor="arr-song"
+              className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
+            >
+              Cântico Inicial Escolhido (opcional)
+            </label>
+            <input
+              id="arr-song"
+              type="text"
+              value={arrOpeningSong}
+              onChange={(e) => setArrOpeningSong(e.target.value)}
+              placeholder="Ex: 118 ou 118 - Dá-nos mais fé"
+              className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+            />
+          </div>
+
+          {selectedLocalSpeakerForArr &&
+            selectedLocalSpeakerForArr.themes.length > 0 && (
+              <div className="sm:col-span-2 space-y-1.5">
+                <label
+                  htmlFor="arr-quick-theme"
+                  className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
+                >
+                  Puxar tema cadastrado de {selectedLocalSpeakerForArr.name}
+                </label>
+                <select
+                  id="arr-quick-theme"
+                  value=""
+                  onChange={(e) => {
+                    const t = selectedLocalSpeakerForArr.themes.find(
+                      (x) => x.id === e.target.value
+                    );
+                    if (t) {
+                      setArrOutlineNumber(t.outlineNumber);
+                      setArrThemeTitle(t.title);
+                    }
+                  }}
+                  className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                >
+                  <option value="">Escolher esboço do orador...</option>
+                  {selectedLocalSpeakerForArr.themes.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.outlineNumber ? `Nº ${t.outlineNumber} — ` : ''}
+                      {t.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+          <div className="space-y-1.5 min-w-0">
+            <label
+              htmlFor="arr-outline"
+              className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
+            >
+              Número do Esboço (S-99)
+            </label>
+            <input
+              id="arr-outline"
+              type="text"
+              inputMode="numeric"
+              value={arrOutlineNumber}
+              onChange={(e) => {
+                const nextNum = e.target.value.replace(/\D/g, '');
+                const prevAutoTitle = findS99TitleByOutlineNumber(arrOutlineNumber);
+                setArrOutlineNumber(nextNum);
+                const matchedTitle = findS99TitleByOutlineNumber(nextNum);
+                if (
+                  matchedTitle &&
+                  (!arrThemeTitle.trim() || arrThemeTitle === prevAutoTitle)
+                ) {
+                  setArrThemeTitle(matchedTitle);
+                } else if (!nextNum && arrThemeTitle === prevAutoTitle) {
+                  setArrThemeTitle('');
+                }
+              }}
+              placeholder="Ex: 62"
+              className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
+            />
+          </div>
+
+          <div className="space-y-1.5 min-w-0">
+            <label
+              htmlFor="arr-theme"
+              className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
+            >
+              Título do Tema *
+            </label>
+            <input
+              id="arr-theme"
+              type="text"
+              value={arrThemeTitle}
+              onChange={(e) => {
+                const nextTitle = e.target.value;
+                setArrThemeTitle(nextTitle);
+                if (!arrOutlineNumber.trim()) {
+                  const matchedNum = findS99OutlineNumberByTitle(nextTitle);
+                  if (matchedNum) {
+                    setArrOutlineNumber(matchedNum);
+                  }
+                }
+              }}
+              placeholder="Ex: Onde encontrar uma esperança real para o futuro?"
+              className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+            />
+          </div>
+
+          <div className="sm:col-span-2 space-y-1.5">
+            <label
+              htmlFor="arr-schedule"
+              className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
+            >
+              Horário da Reunião na Congregação (opcional)
+            </label>
+            <input
+              id="arr-schedule"
+              type="text"
+              value={arrScheduleNote}
+              onChange={(e) => setArrScheduleNote(e.target.value)}
+              placeholder="Ex: 9:00 domingo ou 18:00 domingo"
+              className="w-full min-w-0 h-[42px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+            />
+          </div>
+        </div>
+
+        <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] cursor-pointer">
+          <div className="min-w-0">
+            <span className="block text-xs sm:text-sm font-semibold text-[#18171C] dark:text-[#F4F4F6]">
+              Possui imagens ou mídia para playlist do JW Library?
+            </span>
+            <span className="block text-xs text-[#18171C]/60 dark:text-[#F4F4F6]/60">
+              {arrHasMedia
+                ? 'Sim — será indicado para Áudio e Vídeo.'
+                : 'Não possui imagens anexadas.'}
+            </span>
+          </div>
+          <input
+            type="checkbox"
+            checked={arrHasMedia}
+            onChange={(e) => setArrHasMedia(e.target.checked)}
+            className="sr-only peer"
+          />
+          <span className="block w-11 h-6 bg-zinc-300 dark:bg-zinc-700 rounded-full peer peer-checked:bg-[#2756CA] relative transition-colors shrink-0 after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-5 after:h-5 after:bg-white after:rounded-full after:transition-all peer-checked:after:translate-x-5" />
+        </label>
+
+        {arrError && (
+          <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
+            {arrError}
+          </p>
+        )}
+
+        <div className="flex items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setArrangementFormOpen(false);
+              setEditingArrangementId(null);
+            }}
+            className="min-h-[40px] px-4 rounded-xl bg-white dark:bg-[#23222A] border border-[#18171C]/10 dark:border-transparent text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold"
+          >
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            className="min-h-[40px] px-4 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs font-semibold"
+          >
+            {editingArrangementId ? 'Salvar Alterações' : 'Salvar Arranjo'}
+          </button>
+        </div>
+      </form>
+    );
+
     return (
       <div className="space-y-5 min-w-0">
         {importBanner}
@@ -1039,7 +1474,7 @@ export default function SpeakersCoordinatorView() {
                 <span>Arranjo de Discursos</span>
               </h2>
               <p className="text-xs sm:text-sm text-[#18171C]/65 dark:text-[#F4F4F6]/65 mt-0.5">
-                Agenda cronológica de oradores recebidos e enviados para outras congregações.
+                Agenda mensal de oradores recebidos e enviados para outras congregações.
               </p>
             </div>
 
@@ -1064,392 +1499,67 @@ export default function SpeakersCoordinatorView() {
             </div>
           </div>
 
-          {arrangementFormOpen && (
-            <form
-              onSubmit={handleSaveArrangement}
-              className="p-4 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08] space-y-4"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="font-display text-sm sm:text-base font-bold text-[#18171C] dark:text-[#F4F4F6]">
-                  {editingArrangementId
-                    ? 'Editar Arranjo de Discurso'
-                    : 'Novo Arranjo de Discurso'}
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setArrangementFormOpen(false)}
-                  aria-label="Fechar formulário de arranjo"
-                  className="min-h-[34px] min-w-[34px] rounded-lg flex items-center justify-center text-[#18171C]/60 dark:text-[#F4F4F6]/60 hover:bg-black/5 dark:hover:bg-white/[0.06]"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
+          {arrangementFormOpen && !editingArrangementId && renderArrangementForm(false)}
 
-              {/* Tipo de Arranjo */}
-              <div className="space-y-1.5">
-                <span className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80">
-                  Tipo de Arranjo
-                </span>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 p-1 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08]">
-                  <button
-                    type="button"
-                    onClick={() => setArrType('incoming')}
-                    className={`min-h-[40px] px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
-                      arrType === 'incoming'
-                        ? 'bg-[#2756CA] text-white'
-                        : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:bg-[#F4F4F6] dark:hover:bg-white/[0.06]'
-                    }`}
-                  >
-                    <ArrowDownLeft className="w-4 h-4 shrink-0" />
-                    <span>Orador de Fora</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setArrType('outgoing')}
-                    className={`min-h-[40px] px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
-                      arrType === 'outgoing'
-                        ? 'bg-[#244437] text-white'
-                        : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:bg-[#F4F4F6] dark:hover:bg-white/[0.06]'
-                    }`}
-                  >
-                    <ArrowUpRight className="w-4 h-4 shrink-0" />
-                    <span>Local (Vai visitar)</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setArrType('local_home')}
-                    className={`min-h-[40px] px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
-                      arrType === 'local_home'
-                        ? 'bg-[#244437] text-white'
-                        : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:bg-[#F4F4F6] dark:hover:bg-white/[0.06]'
-                    }`}
-                  >
-                    <Home className="w-4 h-4 shrink-0" />
-                    <span>Local (Na congregação)</span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="arr-date"
-                    className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
-                  >
-                    Data do Discurso *
-                  </label>
-                  <input
-                    id="arr-date"
-                    type="date"
-                    required
-                    value={arrDateISO}
-                    onChange={(e) => setArrDateISO(e.target.value)}
-                    className="w-full min-h-[42px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="arr-congregation"
-                    className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
-                  >
-                    {arrType === 'incoming'
-                      ? 'Congregação de Origem *'
-                      : arrType === 'outgoing'
-                        ? 'Congregação de Destino *'
-                        : 'Congregação *'}
-                  </label>
-                  <input
-                    id="arr-congregation"
-                    type="text"
-                    required
-                    value={arrCongregation}
-                    onChange={(e) => setArrCongregation(e.target.value)}
-                    placeholder="Ex: Congregação Jardim Paulista"
-                    className="w-full min-h-[42px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="arr-speaker"
-                    className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
-                  >
-                    Nome do Orador *
-                  </label>
-                  {arrType !== 'incoming' && localSpeakers.length > 0 ? (
-                    <div className="space-y-1.5">
-                      <select
-                        value={
-                          selectedLocalSpeakerForArr
-                            ? selectedLocalSpeakerForArr.id
-                            : ''
-                        }
-                        onChange={(e) => {
-                          const found = localSpeakers.find(
-                            (s) => s.id === e.target.value
-                          );
-                          if (found) {
-                            setArrSpeakerName(found.name);
-                            if (found.themes.length === 1) {
-                              setArrOutlineNumber(found.themes[0].outlineNumber);
-                              setArrThemeTitle(found.themes[0].title);
-                            }
-                          }
-                        }}
-                        aria-label="Selecionar orador local cadastrado"
-                        className="w-full min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-xs text-[#18171C] dark:text-[#F4F4F6]"
-                      >
-                        <option value="">
-                          Selecionar orador cadastrado (opcional)...
-                        </option>
-                        {localSpeakers.map((s) => (
-                          <option key={s.id} value={s.id}>
-                            {s.name}
-                          </option>
-                        ))}
-                      </select>
-                      <input
-                        id="arr-speaker"
-                        type="text"
-                        required
-                        value={arrSpeakerName}
-                        onChange={(e) => setArrSpeakerName(e.target.value)}
-                        placeholder="Nome completo do orador"
-                        className="w-full min-h-[42px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
-                      />
-                    </div>
-                  ) : (
-                    <input
-                      id="arr-speaker"
-                      type="text"
-                      required
-                      value={arrSpeakerName}
-                      onChange={(e) => setArrSpeakerName(e.target.value)}
-                      placeholder="Ex: Marcos Antônio Ferreira"
-                      className="w-full min-h-[42px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
-                    />
-                  )}
-                </div>
-
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="arr-song"
-                    className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
-                  >
-                    Cântico Inicial Escolhido (opcional)
-                  </label>
-                  <input
-                    id="arr-song"
-                    type="text"
-                    value={arrOpeningSong}
-                    onChange={(e) => setArrOpeningSong(e.target.value)}
-                    placeholder="Ex: 118 ou 118 - Dá-nos mais fé"
-                    className="w-full min-h-[42px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
-                  />
-                </div>
-
-                {selectedLocalSpeakerForArr &&
-                  selectedLocalSpeakerForArr.themes.length > 0 && (
-                    <div className="sm:col-span-2 space-y-1.5">
-                      <label
-                        htmlFor="arr-quick-theme"
-                        className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
-                      >
-                        Puxar tema cadastrado de {selectedLocalSpeakerForArr.name}
-                      </label>
-                      <select
-                        id="arr-quick-theme"
-                        value=""
-                        onChange={(e) => {
-                          const t = selectedLocalSpeakerForArr.themes.find(
-                            (x) => x.id === e.target.value
-                          );
-                          if (t) {
-                            setArrOutlineNumber(t.outlineNumber);
-                            setArrThemeTitle(t.title);
-                          }
-                        }}
-                        className="w-full min-h-[40px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-xs text-[#18171C] dark:text-[#F4F4F6]"
-                      >
-                        <option value="">Escolher esboço do orador...</option>
-                        {selectedLocalSpeakerForArr.themes.map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.outlineNumber ? `Nº ${t.outlineNumber} — ` : ''}
-                            {t.title}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="arr-outline"
-                    className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
-                  >
-                    Número do Esboço (S-99)
-                  </label>
-                  <input
-                    id="arr-outline"
-                    type="text"
-                    inputMode="numeric"
-                    value={arrOutlineNumber}
-                    onChange={(e) => {
-                      const nextNum = e.target.value.replace(/\D/g, '');
-                      const prevAutoTitle = findS99TitleByOutlineNumber(arrOutlineNumber);
-                      setArrOutlineNumber(nextNum);
-                      const matchedTitle = findS99TitleByOutlineNumber(nextNum);
-                      if (
-                        matchedTitle &&
-                        (!arrThemeTitle.trim() || arrThemeTitle === prevAutoTitle)
-                      ) {
-                        setArrThemeTitle(matchedTitle);
-                      } else if (!nextNum && arrThemeTitle === prevAutoTitle) {
-                        setArrThemeTitle('');
-                      }
-                    }}
-                    placeholder="Ex: 62"
-                    className="w-full min-h-[42px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="arr-theme"
-                    className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
-                  >
-                    Título do Tema *
-                  </label>
-                  <input
-                    id="arr-theme"
-                    type="text"
-                    value={arrThemeTitle}
-                    onChange={(e) => {
-                      const nextTitle = e.target.value;
-                      setArrThemeTitle(nextTitle);
-                      if (!arrOutlineNumber.trim()) {
-                        const matchedNum = findS99OutlineNumberByTitle(nextTitle);
-                        if (matchedNum) {
-                          setArrOutlineNumber(matchedNum);
-                        }
-                      }
-                    }}
-                    placeholder="Ex: Onde encontrar uma esperança real para o futuro?"
-                    className="w-full min-h-[42px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
-                  />
-                </div>
-
-                <div className="sm:col-span-2 space-y-1.5">
-                  <label
-                    htmlFor="arr-schedule"
-                    className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
-                  >
-                    Horário da Reunião na Congregação (opcional)
-                  </label>
-                  <input
-                    id="arr-schedule"
-                    type="text"
-                    value={arrScheduleNote}
-                    onChange={(e) => setArrScheduleNote(e.target.value)}
-                    placeholder="Ex: 9:00 domingo ou 18:00 domingo"
-                    className="w-full min-h-[42px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
-                  />
-                </div>
-              </div>
-
-              <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] cursor-pointer">
-                <div className="min-w-0">
-                  <span className="block text-xs sm:text-sm font-semibold text-[#18171C] dark:text-[#F4F4F6]">
-                    Possui imagens ou mídia para playlist do JW Library?
-                  </span>
-                  <span className="block text-xs text-[#18171C]/60 dark:text-[#F4F4F6]/60">
-                    {arrHasMedia
-                      ? 'Sim — será indicado para Áudio e Vídeo.'
-                      : 'Não possui imagens anexadas.'}
-                  </span>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={arrHasMedia}
-                  onChange={(e) => setArrHasMedia(e.target.checked)}
-                  className="sr-only peer"
-                />
-                <span className="block w-11 h-6 bg-zinc-300 dark:bg-zinc-700 rounded-full peer peer-checked:bg-[#2756CA] relative transition-colors shrink-0 after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-5 after:h-5 after:bg-white after:rounded-full after:transition-all peer-checked:after:translate-x-5" />
-              </label>
-
-              {arrError && (
-                <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
-                  {arrError}
-                </p>
-              )}
-
-              <div className="flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setArrangementFormOpen(false)}
-                  className="min-h-[40px] px-4 rounded-xl bg-white dark:bg-[#23222A] border border-[#18171C]/10 dark:border-transparent text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="min-h-[40px] px-4 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs font-semibold"
-                >
-                  {editingArrangementId ? 'Salvar Alterações' : 'Salvar Arranjo'}
-                </button>
-              </div>
-            </form>
-          )}
-
-          {/* Filtro por tipo de arranjo */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#18171C]/10 dark:border-white/[0.07]">
+          {/* Filtro por tipo de arranjo: apenas De Fora e Local */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#18171C]/10 dark:border-white/[0.07]">
             <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08]">
               <button
                 type="button"
-                onClick={() => setArrangementFilter('all')}
-                className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold transition-colors ${
-                  arrangementFilter === 'all'
-                    ? 'bg-[#2756CA] text-white'
-                    : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:bg-white/70 dark:hover:bg-white/[0.06]'
-                }`}
-              >
-                Todos ({talkArrangements.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setArrangementFilter('incoming')}
-                className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold transition-colors ${
+                onClick={() => {
+                  setArrangementFilter('incoming');
+                  setEditingArrangementId(null);
+                  setArrangementFormOpen(false);
+                }}
+                className={`min-h-[36px] px-3.5 rounded-lg text-xs font-semibold tabular-nums transition-colors whitespace-nowrap ${
                   arrangementFilter === 'incoming'
                     ? 'bg-[#2756CA] text-white'
                     : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:bg-white/70 dark:hover:bg-white/[0.06]'
                 }`}
               >
-                De Fora
+                De Fora ({arrangementCounts.incoming})
               </button>
               <button
                 type="button"
-                onClick={() => setArrangementFilter('local')}
-                className={`min-h-[34px] px-3 rounded-lg text-xs font-semibold transition-colors ${
+                onClick={() => {
+                  setArrangementFilter('local');
+                  setEditingArrangementId(null);
+                  setArrangementFormOpen(false);
+                }}
+                className={`min-h-[36px] px-3.5 rounded-lg text-xs font-semibold tabular-nums transition-colors whitespace-nowrap ${
                   arrangementFilter === 'local'
                     ? 'bg-[#244437] text-white'
                     : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:bg-white/70 dark:hover:bg-white/[0.06]'
                 }`}
               >
-                Local
+                Local ({arrangementCounts.local})
               </button>
             </div>
+
+            {groupedArrangements.length > 1 && (
+              <button
+                type="button"
+                onClick={handleToggleAllMonths}
+                className="min-h-[34px] px-3 rounded-lg text-xs font-semibold text-[#2756CA] dark:text-[#7AA2FF] hover:bg-[#2756CA]/8 dark:hover:bg-[#7AA2FF]/10 transition-colors whitespace-nowrap"
+              >
+                {allMonthsExpanded ? 'Minimizar todos' : 'Expandir todos'}
+              </button>
+            )}
           </div>
 
-          {filteredArrangements.length === 0 ? (
+          {groupedArrangements.length === 0 ? (
             <div className="py-10 px-4 text-center space-y-3">
               <CalendarRange className="w-9 h-9 text-[#18171C]/30 dark:text-[#F4F4F6]/30 mx-auto" />
               <div className="space-y-1">
                 <p className="font-display text-base font-semibold text-[#18171C] dark:text-[#F4F4F6]">
-                  Nenhum arranjo registrado
+                  {arrangementFilter === 'incoming'
+                    ? 'Nenhum orador de fora registrado'
+                    : 'Nenhum arranjo local registrado'}
                 </p>
                 <p className="text-xs sm:text-sm text-[#18171C]/60 dark:text-[#F4F4F6]/60 max-w-md mx-auto">
-                  Adicione discursos de oradores visitantes, envios de oradores locais ou importe o formulário PDF.
+                  {arrangementFilter === 'incoming'
+                    ? 'Registre discursos de oradores visitantes ou importe o formulário PDF do Hourglass.'
+                    : 'Registre saídas ou discursos locais ou importe o formulário PDF do Hourglass.'}
                 </p>
               </div>
               {!arrangementFormOpen && (
@@ -1459,197 +1569,266 @@ export default function SpeakersCoordinatorView() {
                   className="min-h-[42px] px-4 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2"
                 >
                   <Plus className="w-4 h-4" />
-                  <span>Registrar Primeiro Arranjo</span>
+                  <span>Registrar Arranjo</span>
                 </button>
               )}
             </div>
           ) : (
-            <div className="divide-y divide-[#18171C]/10 dark:divide-white/[0.07]">
-              {filteredArrangements.map((item) => (
-                <div
-                  key={item.id}
-                  className="py-4 first:pt-2 last:pb-1 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
-                >
-                  <div className="min-w-0 flex-1 space-y-1">
-                    {/* Metadados em texto limpo sem pill boxes */}
-                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
-                      <span
-                        className={`inline-flex items-center gap-1 font-semibold ${
-                          item.type === 'incoming'
-                            ? 'text-[#2756CA] dark:text-[#7AA2FF]'
-                            : 'text-[#244437] dark:text-[#5EC498]'
-                        }`}
-                      >
-                        {item.type === 'incoming' ? (
-                          <ArrowDownLeft className="w-3.5 h-3.5 shrink-0" />
-                        ) : item.type === 'outgoing' ? (
-                          <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
-                        ) : (
-                          <Home className="w-3.5 h-3.5 shrink-0" />
-                        )}
-                        <span>
-                          {item.type === 'incoming'
-                            ? 'De Fora'
-                            : item.type === 'outgoing'
-                              ? 'Local (Vai visitar)'
-                              : 'Local (Na congregação)'}
-                        </span>
-                      </span>
-                      <span className="text-[#18171C]/35 dark:text-[#F4F4F6]/35">
-                        ·
-                      </span>
-                      <span className="font-display font-semibold tabular-nums text-[#18171C] dark:text-[#F4F4F6]">
-                        {formatBrazilianDateWithWeekday(item.dateISO)}
-                      </span>
-                      <span className="basis-full text-[#18171C]/70 dark:text-[#F4F4F6]/70">
-                        Congregação: {item.congregation}
-                      </span>
-                    </div>
-
-                    <p className="font-display text-base font-bold text-[#18171C] dark:text-[#F4F4F6] break-words">
-                      {item.speakerName}
-                    </p>
-
-                    <p className="text-xs sm:text-sm text-[#18171C]/85 dark:text-[#F4F4F6]/85 break-words">
-                      {item.outlineNumber && (
-                        <span className="font-display font-semibold tabular-nums text-[#2756CA] dark:text-[#7AA2FF] mr-1.5">
-                          {item.themeTitle
-                            ? `Nº ${item.outlineNumber} —`
-                            : `Esboço nº ${item.outlineNumber}`}
-                        </span>
-                      )}
-                      {item.themeTitle}
-                    </p>
-
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#18171C]/65 dark:text-[#F4F4F6]/65 pt-0.5">
-                      {item.scheduleNote && (
-                        <>
-                          <span className="inline-flex items-center gap-1">
-                            <Clock className="w-3.5 h-3.5" />
-                            <span>Horário: {item.scheduleNote}</span>
-                          </span>
-                          <span className="text-[#18171C]/35 dark:text-[#F4F4F6]/35">
-                            ·
-                          </span>
-                        </>
-                      )}
-                      <span className="inline-flex items-center gap-1">
-                        <Music className="w-3.5 h-3.5 shrink-0" />
-                        {editingSongId === item.id ? (
-                          <span className="inline-flex items-center gap-1">
-                            <span>Cântico:</span>
-                            <input
-                              type="text"
-                              value={inlineSongValue}
-                              onChange={(e) => setInlineSongValue(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') {
-                                  e.preventDefault();
-                                  saveInlineSong(item.id);
-                                } else if (e.key === 'Escape') {
-                                  setEditingSongId(null);
-                                }
-                              }}
-                              placeholder="Ex: 118"
-                              autoFocus
-                              aria-label="Definir cântico manualmente"
-                              className="w-28 h-6 px-2 rounded-md bg-[#F4F4F6] dark:bg-[#111015] border border-[#2756CA]/40 text-xs text-[#18171C] dark:text-[#F4F4F6]"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => saveInlineSong(item.id)}
-                              aria-label="Salvar cântico"
-                              className="p-0.5 rounded text-[#244437] dark:text-[#5EC498] hover:bg-black/5 dark:hover:bg-white/10"
-                            >
-                              <Check className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setEditingSongId(null)}
-                              aria-label="Cancelar edição do cântico"
-                              className="p-0.5 rounded text-[#18171C]/50 dark:text-[#F4F4F6]/50 hover:bg-black/5 dark:hover:bg-white/10"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
-                          </span>
-                        ) : (
-                          <span
-                            role="button"
-                            tabIndex={0}
-                            onClick={() => {
-                              setEditingSongId(item.id);
-                              setInlineSongValue(item.openingSong ?? '');
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' || e.key === ' ') {
-                                e.preventDefault();
-                                setEditingSongId(item.id);
-                                setInlineSongValue(item.openingSong ?? '');
-                              }
-                            }}
-                            title="Clique para definir ou editar o cântico manualmente"
-                            className="cursor-pointer hover:text-[#2756CA] dark:hover:text-[#7AA2FF] transition-colors"
-                          >
-                            Cântico:{' '}
-                            {item.openingSong || 'A definir'}
-                          </span>
-                        )}
-                      </span>
-                      <span className="text-[#18171C]/35 dark:text-[#F4F4F6]/35">
-                        ·
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <ImageIcon className="w-3.5 h-3.5" />
-                        <span>
-                          Imagens JW Library:{' '}
-                          {item.hasMedia ? 'Sim' : 'Não'}
-                        </span>
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-1.5 shrink-0 self-end lg:self-center">
+            <div className="space-y-2.5">
+              {groupedArrangements.map((group) => {
+                const isExpanded = isMonthGroupExpanded(group.monthKey);
+                return (
+                  <div
+                    key={group.monthKey}
+                    className="rounded-xl border border-[#18171C]/10 dark:border-white/[0.08] overflow-hidden bg-white dark:bg-[#18171C]"
+                  >
                     <button
                       type="button"
-                      onClick={() => {
-                        setSelectedArrangementForAV(item.id);
-                        setAvOverrides(null);
-                        setAvDraftEdit(null);
-                        setJustSavedAVText(false);
-                        setSpeakersSubTab('audio_video');
-                      }}
-                      className="min-h-[38px] px-3 rounded-lg bg-[#244437]/12 hover:bg-[#244437]/20 dark:bg-[#244437]/35 dark:hover:bg-[#244437]/50 text-[#244437] dark:text-[#5EC498] text-xs font-semibold inline-flex items-center gap-1.5"
-                    >
-                      <Radio className="w-3.5 h-3.5" />
-                      <span>Aviso A/V</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => openEditArrangementForm(item)}
-                      aria-label={`Editar arranjo de ${item.speakerName}`}
-                      className="min-h-[38px] px-3 rounded-lg bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold inline-flex items-center gap-1.5"
-                    >
-                      <Pencil className="w-3.5 h-3.5 text-[#2756CA] dark:text-[#7AA2FF]" />
-                      <span>Editar</span>
-                    </button>
-
-                    <button
-                      type="button"
+                      aria-expanded={isExpanded}
                       onClick={() =>
-                        setConfirmDeleteArrangement({
-                          id: item.id,
-                          label: item.speakerName || item.congregation,
-                        })
+                        setExpandedMonthOverrides((prev) => ({
+                          ...prev,
+                          [group.monthKey]: !isExpanded,
+                        }))
                       }
-                      aria-label={`Excluir arranjo de ${item.speakerName}`}
-                      className="min-h-[38px] min-w-[38px] rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 inline-flex items-center justify-center"
+                      className="w-full min-h-[46px] px-3.5 sm:px-4 py-2.5 bg-[#F4F4F6]/85 hover:bg-[#ECEEF3] dark:bg-[#111015] dark:hover:bg-[#1A1921] flex items-center justify-between gap-3 text-left transition-colors"
                     >
-                      <Trash2 className="w-4 h-4" />
+                      <div className="flex items-center gap-2 min-w-0">
+                        {isExpanded ? (
+                          <ChevronDown className="w-4 h-4 text-[#2756CA] dark:text-[#7AA2FF] shrink-0" />
+                        ) : (
+                          <ChevronRight className="w-4 h-4 text-[#18171C]/55 dark:text-[#F4F4F6]/55 shrink-0" />
+                        )}
+                        <span className="font-display text-sm sm:text-base font-bold text-[#18171C] dark:text-[#F4F4F6] truncate">
+                          {group.monthLabel}
+                        </span>
+                      </div>
+
+                      <span className="text-xs font-medium tabular-nums text-[#18171C]/65 dark:text-[#F4F4F6]/65 whitespace-nowrap shrink-0">
+                        {group.items.length}{' '}
+                        {group.items.length === 1 ? 'discurso' : 'discursos'}
+                      </span>
                     </button>
+
+                    {isExpanded && (
+                      <div className="divide-y divide-[#18171C]/10 dark:divide-white/[0.07] px-3.5 sm:px-4">
+                        {group.items.map((item) => {
+                          const isEditingThis =
+                            arrangementFormOpen && editingArrangementId === item.id;
+
+                          if (isEditingThis) {
+                            return (
+                              <div key={item.id} className="py-3.5">
+                                {renderArrangementForm(true)}
+                              </div>
+                            );
+                          }
+
+                          return (
+                            <div
+                              key={item.id}
+                              className="py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+                            >
+                              {/* Bloco esquerdo organizado: Data/Tipo -> Orador & Congregação -> Tema -> Detalhes */}
+                              <div className="min-w-0 flex-1 grid grid-cols-1 sm:grid-cols-12 gap-2.5 sm:gap-4 items-start">
+                                <div className="sm:col-span-4 lg:col-span-3 min-w-0 space-y-0.5">
+                                  <p className="font-display text-xs sm:text-sm font-bold tabular-nums text-[#18171C] dark:text-[#F4F4F6]">
+                                    {formatBrazilianDateWithWeekday(item.dateISO)}
+                                  </p>
+                                  <p
+                                    className={`inline-flex items-center gap-1 text-xs font-semibold ${
+                                      item.type === 'incoming'
+                                        ? 'text-[#2756CA] dark:text-[#7AA2FF]'
+                                        : 'text-[#244437] dark:text-[#5EC498]'
+                                    }`}
+                                  >
+                                    {item.type === 'incoming' ? (
+                                      <ArrowDownLeft className="w-3.5 h-3.5 shrink-0" />
+                                    ) : item.type === 'outgoing' ? (
+                                      <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
+                                    ) : (
+                                      <Home className="w-3.5 h-3.5 shrink-0" />
+                                    )}
+                                    <span>
+                                      {item.type === 'incoming'
+                                        ? 'De Fora'
+                                        : item.type === 'outgoing'
+                                          ? 'Local (Vai visitar)'
+                                          : 'Local (Na congregação)'}
+                                    </span>
+                                  </p>
+                                </div>
+
+                                <div className="sm:col-span-8 lg:col-span-9 min-w-0 space-y-1">
+                                  <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                                    <p className="font-display text-sm sm:text-base font-bold text-[#18171C] dark:text-[#F4F4F6] break-words">
+                                      {item.speakerName}
+                                    </p>
+                                    <span className="text-xs text-[#18171C]/35 dark:text-[#F4F4F6]/35">
+                                      ·
+                                    </span>
+                                    <p className="text-xs text-[#18171C]/70 dark:text-[#F4F4F6]/70 break-words">
+                                      {item.congregation}
+                                    </p>
+                                  </div>
+
+                                  <p className="text-xs sm:text-sm text-[#18171C]/90 dark:text-[#F4F4F6]/90 break-words">
+                                    {item.outlineNumber && (
+                                      <span className="font-display font-semibold tabular-nums text-[#2756CA] dark:text-[#7AA2FF] mr-1.5">
+                                        {item.themeTitle
+                                          ? `Nº ${item.outlineNumber} —`
+                                          : `Esboço nº ${item.outlineNumber}`}
+                                      </span>
+                                    )}
+                                    {item.themeTitle}
+                                  </p>
+
+                                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#18171C]/65 dark:text-[#F4F4F6]/65 pt-0.5">
+                                    {item.scheduleNote && (
+                                      <>
+                                        <span className="inline-flex items-center gap-1">
+                                          <Clock className="w-3.5 h-3.5 shrink-0" />
+                                          <span>Horário: {item.scheduleNote}</span>
+                                        </span>
+                                        <span className="text-[#18171C]/35 dark:text-[#F4F4F6]/35">
+                                          ·
+                                        </span>
+                                      </>
+                                    )}
+                                    <span className="inline-flex items-center gap-1">
+                                      <Music className="w-3.5 h-3.5 shrink-0" />
+                                      {editingSongId === item.id ? (
+                                        <span className="inline-flex items-center gap-1">
+                                          <span>Cântico:</span>
+                                          <input
+                                            type="text"
+                                            value={inlineSongValue}
+                                            onChange={(e) =>
+                                              setInlineSongValue(e.target.value)
+                                            }
+                                            onKeyDown={(e) => {
+                                              if (e.key === 'Enter') {
+                                                e.preventDefault();
+                                                saveInlineSong(item.id);
+                                              } else if (e.key === 'Escape') {
+                                                setEditingSongId(null);
+                                              }
+                                            }}
+                                            placeholder="Ex: 118"
+                                            autoFocus
+                                            aria-label="Definir cântico manualmente"
+                                            className="w-28 h-6 px-2 rounded-md bg-[#F4F4F6] dark:bg-[#111015] border border-[#2756CA]/40 text-xs text-[#18171C] dark:text-[#F4F4F6]"
+                                          />
+                                          <button
+                                            type="button"
+                                            onClick={() => saveInlineSong(item.id)}
+                                            aria-label="Salvar cântico"
+                                            className="p-0.5 rounded text-[#244437] dark:text-[#5EC498] hover:bg-black/5 dark:hover:bg-white/10"
+                                          >
+                                            <Check className="w-3.5 h-3.5" />
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() => setEditingSongId(null)}
+                                            aria-label="Cancelar edição do cântico"
+                                            className="p-0.5 rounded text-[#18171C]/50 dark:text-[#F4F4F6]/50 hover:bg-black/5 dark:hover:bg-white/10"
+                                          >
+                                            <X className="w-3.5 h-3.5" />
+                                          </button>
+                                        </span>
+                                      ) : (
+                                        <span
+                                          role="button"
+                                          tabIndex={0}
+                                          onClick={() => {
+                                            setEditingSongId(item.id);
+                                            setInlineSongValue(
+                                              item.openingSong ?? ''
+                                            );
+                                          }}
+                                          onKeyDown={(e) => {
+                                            if (
+                                              e.key === 'Enter' ||
+                                              e.key === ' '
+                                            ) {
+                                              e.preventDefault();
+                                              setEditingSongId(item.id);
+                                              setInlineSongValue(
+                                                item.openingSong ?? ''
+                                              );
+                                            }
+                                          }}
+                                          title="Clique para definir ou editar o cântico manualmente"
+                                          className="cursor-pointer hover:text-[#2756CA] dark:hover:text-[#7AA2FF] transition-colors"
+                                        >
+                                          Cântico:{' '}
+                                          {item.openingSong || 'A definir'}
+                                        </span>
+                                      )}
+                                    </span>
+                                    <span className="text-[#18171C]/35 dark:text-[#F4F4F6]/35">
+                                      ·
+                                    </span>
+                                    <span className="inline-flex items-center gap-1">
+                                      <ImageIcon className="w-3.5 h-3.5 shrink-0" />
+                                      <span>
+                                        Imagens JW Library:{' '}
+                                        {item.hasMedia ? 'Sim' : 'Não'}
+                                      </span>
+                                    </span>
+                                  </div>
+                                </div>
+                              </div>
+
+                              {/* Botões de ação à direita */}
+                              <div className="flex flex-wrap items-center gap-1.5 shrink-0 self-end lg:self-center">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedArrangementForAV(item.id);
+                                    setAvOverrides(null);
+                                    setAvDraftEdit(null);
+                                    setJustSavedAVText(false);
+                                    setSpeakersSubTab('audio_video');
+                                  }}
+                                  className="min-h-[38px] px-3 rounded-lg bg-[#244437]/12 hover:bg-[#244437]/20 dark:bg-[#244437]/35 dark:hover:bg-[#244437]/50 text-[#244437] dark:text-[#5EC498] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+                                >
+                                  <Radio className="w-3.5 h-3.5 shrink-0" />
+                                  <span>Aviso A/V</span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => openEditArrangementForm(item)}
+                                  aria-label={`Editar arranjo de ${item.speakerName}`}
+                                  className="min-h-[38px] px-3 rounded-lg bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+                                >
+                                  <Pencil className="w-3.5 h-3.5 shrink-0 text-[#2756CA] dark:text-[#7AA2FF]" />
+                                  <span>Editar</span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setConfirmDeleteArrangement({
+                                      id: item.id,
+                                      label: item.speakerName || item.congregation,
+                                    })
+                                  }
+                                  aria-label={`Excluir arranjo de ${item.speakerName}`}
+                                  className="min-h-[38px] min-w-[38px] rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 inline-flex items-center justify-center"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>
@@ -1735,7 +1914,7 @@ export default function SpeakersCoordinatorView() {
                   type="date"
                   value={activeAVFields.dateISO}
                   onChange={(e) => updateAVField({ dateISO: e.target.value })}
-                  className="w-[304px] min-w-0 max-w-full h-[40px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6] box-border"
+                  className="w-full min-w-0 max-w-full h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6] box-border"
                 />
               </div>
 
@@ -1752,7 +1931,7 @@ export default function SpeakersCoordinatorView() {
                   value={activeAVFields.meetingTime}
                   onChange={(e) => handleUpdateAVMeetingTime(e.target.value)}
                   placeholder="Ex: 18:00"
-                  className="w-[304px] min-w-0 max-w-full h-[40px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6] box-border"
+                  className="w-full min-w-0 max-w-full h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6] box-border"
                 />
               </div>
 
@@ -1904,7 +2083,7 @@ export default function SpeakersCoordinatorView() {
                             onChange={(e) =>
                               setSelectedPlaylistPath(e.target.value)
                             }
-                            className="w-full min-h-[38px] px-2.5 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-xs text-[#18171C] dark:text-[#F4F4F6]"
+                            className="w-full min-w-0 h-[40px] px-2.5 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-xs text-[#18171C] dark:text-[#F4F4F6]"
                           >
                             {playlistFiles.map((pf) => (
                               <option
