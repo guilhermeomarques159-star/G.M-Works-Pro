@@ -2679,14 +2679,14 @@ export default function SpeakersSpreadsheetView() {
 
             <form onSubmit={handleSaveRow} className="space-y-4">
               {/* Tipo de linha: Discurso ou Evento Especial */}
-              <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08]">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-1 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08]">
                 <button
                   type="button"
                   onClick={() => setFormKind('talk')}
-                  className={`min-h-[38px] rounded-lg text-xs font-semibold transition-colors ${
+                  className={`min-h-[40px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                     formKind === 'talk'
                       ? 'bg-[#2756CA] text-white'
-                      : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70'
+                      : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:bg-white/70 dark:hover:bg-white/[0.06]'
                   }`}
                 >
                   Discurso Público
@@ -2694,10 +2694,10 @@ export default function SpeakersSpreadsheetView() {
                 <button
                   type="button"
                   onClick={() => setFormKind('event')}
-                  className={`min-h-[38px] rounded-lg text-xs font-semibold transition-colors ${
+                  className={`min-h-[40px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                     formKind === 'event'
                       ? 'bg-[#765528] text-white'
-                      : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70'
+                      : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:bg-white/70 dark:hover:bg-white/[0.06]'
                   }`}
                 >
                   Evento (Congresso / Visita)
@@ -2721,7 +2721,7 @@ export default function SpeakersSpreadsheetView() {
                         key={opt.value}
                         type="button"
                         onClick={() => setFormArrangementType(opt.value)}
-                        className={`min-h-[36px] px-2.5 rounded-lg text-xs font-semibold transition-colors ${
+                        className={`min-h-[40px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                           formArrangementType === opt.value
                             ? 'bg-[#2756CA] text-white'
                             : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:bg-white/70 dark:hover:bg-white/[0.06]'
@@ -2735,7 +2735,8 @@ export default function SpeakersSpreadsheetView() {
               )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1">
+                {/* 1. Data */}
+                <div className="space-y-1 min-w-0">
                   <label
                     htmlFor="spr-date"
                     className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
@@ -2748,11 +2749,12 @@ export default function SpeakersSpreadsheetView() {
                     required
                     value={formDateISO}
                     onChange={(e) => setFormDateISO(e.target.value)}
-                    className="w-[300px] max-w-full min-h-[40px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
+                    className="w-full min-w-0 min-h-[40px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
                   />
                 </div>
 
-                <div className="space-y-1">
+                {/* 2. Texto exibido na Data */}
+                <div className="space-y-1 min-w-0">
                   <label
                     htmlFor="spr-date-display"
                     className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
@@ -2769,13 +2771,14 @@ export default function SpeakersSpreadsheetView() {
                         ? 'Ex: 28-30/08/2026 ou 10 à 15 nov'
                         : 'Ex: 2-ago (automático se vazio)'
                     }
-                    className="w-[300px] max-w-full min-h-[40px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
+                    className="w-full min-w-0 min-h-[40px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm text-[#18171C] dark:text-[#F4F4F6]"
                   />
                 </div>
 
+                {/* 3. Congregação e Cidade */}
                 <div
                   className={
-                    formKind === 'event' ? 'sm:col-span-2 space-y-1' : 'sm:col-span-2 space-y-1.5 relative'
+                    formKind === 'event' ? 'sm:col-span-2 space-y-1 min-w-0' : 'sm:col-span-2 space-y-1.5 relative min-w-0'
                   }
                 >
                   <label
@@ -2902,7 +2905,8 @@ export default function SpeakersSpreadsheetView() {
 
                 {formKind === 'talk' && (
                   <>
-                    <div className="space-y-1">
+                    {/* 4. Orador */}
+                    <div className="sm:col-span-2 space-y-1 min-w-0">
                       <label
                         htmlFor="spr-speaker"
                         className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
@@ -2919,7 +2923,8 @@ export default function SpeakersSpreadsheetView() {
                       />
                     </div>
 
-                    <div className="space-y-1">
+                    {/* 5. Nº do Esboço */}
+                    <div className="space-y-1 min-w-0">
                       <label
                         htmlFor="spr-outline"
                         className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
@@ -2932,29 +2937,12 @@ export default function SpeakersSpreadsheetView() {
                         value={formOutlineNumber}
                         onChange={(e) => handleOutlineChange(e.target.value)}
                         placeholder="Ex: 111"
-                        className="w-full min-h-[40px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
+                        className="w-full min-w-[40px] min-h-[40px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-sm tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
                       />
                     </div>
 
-                    <div className="space-y-1">
-                      <label
-                        htmlFor="spr-speaker-rating"
-                        className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
-                      >
-                        Oratória (Nota do Orador)
-                      </label>
-                      <OratoriaRatingSelect
-                        id="spr-speaker-rating"
-                        variant="modal"
-                        ariaLabel="Oratória (Nota do Orador)"
-                        value={formSpeakerRating}
-                        onChange={(nextRating) =>
-                          setFormSpeakerRating(nextRating ?? '')
-                        }
-                      />
-                    </div>
-
-                    <div className="space-y-1">
+                    {/* 6. Tipo de Discurso */}
+                    <div className="space-y-1 min-w-0">
                       <label
                         htmlFor="spr-special-type"
                         className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
@@ -2983,7 +2971,8 @@ export default function SpeakersSpreadsheetView() {
                       </select>
                     </div>
 
-                    <div className="sm:col-span-2 space-y-1">
+                    {/* 7. Tema do Discurso */}
+                    <div className="sm:col-span-2 space-y-1 min-w-0">
                       <label
                         htmlFor="spr-theme"
                         className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
@@ -3003,8 +2992,8 @@ export default function SpeakersSpreadsheetView() {
                   </>
                 )}
 
-                {/* Anotações atuais e futuras sobre o discurso */}
-                <div className="sm:col-span-2 space-y-1">
+                {/* 8. Anotações atuais e futuras do discurso / orador */}
+                <div className="sm:col-span-2 space-y-1 min-w-0">
                   <label
                     htmlFor="spr-talk-notes"
                     className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"

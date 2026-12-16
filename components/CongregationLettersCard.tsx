@@ -18,6 +18,8 @@ import {
   List,
   ListOrdered,
   Music,
+  Check,
+  Pencil,
 } from 'lucide-react';
 import ConfirmDialog from './ConfirmDialog';
 import { createPdfLoadingTask } from '@/lib/pdf-extractor';
@@ -30,6 +32,8 @@ import {
 
 const ANNOUNCEMENTS_STORAGE_KEY =
   'gm-works-pro-congregation-announcements-v1';
+const ANNOUNCEMENTS_LOCKED_STORAGE_KEY =
+  'gm-works-pro-congregation-announcements-locked-v1';
 
 type TextAlignOption = 'left' | 'center' | 'right' | 'justify';
 
@@ -378,6 +382,7 @@ export default function CongregationLettersCard({
   const [confirmClearLetters, setConfirmClearLetters] = useState(false);
   const [confirmClearText, setConfirmClearText] = useState(false);
   const [hasAnnouncementText, setHasAnnouncementText] = useState(false);
+  const [isTextLocked, setIsTextLocked] = useState(false);
   const [formatState, setFormatState] = useState<EditorFormatState>(
     DEFAULT_FORMAT_STATE
   );
@@ -406,12 +411,16 @@ export default function CongregationLettersCard({
     let rafId: number | null = null;
     try {
       const savedHtml = window.localStorage.getItem(ANNOUNCEMENTS_STORAGE_KEY);
+      const savedLocked =
+        window.localStorage.getItem(ANNOUNCEMENTS_LOCKED_STORAGE_KEY) ===
+        'true';
       if (savedHtml) {
         const { fragment, hasText } = sanitizeRichTextHtml(savedHtml);
         if (hasText) {
           editorEl.replaceChildren(fragment);
           rafId = window.requestAnimationFrame(() => {
             setHasAnnouncementText(true);
+            setIsTextLocked(savedLocked);
           });
         }
       }
@@ -501,6 +510,8 @@ export default function CongregationLettersCard({
     try {
       if (!textPresent) {
         window.localStorage.removeItem(ANNOUNCEMENTS_STORAGE_KEY);
+        window.localStorage.removeItem(ANNOUNCEMENTS_LOCKED_STORAGE_KEY);
+        setIsTextLocked(false);
       } else {
         const { cleanHtml } = sanitizeRichTextHtml(editorEl.innerHTML);
         window.localStorage.setItem(ANNOUNCEMENTS_STORAGE_KEY, cleanHtml);
@@ -529,6 +540,7 @@ export default function CongregationLettersCard({
 
   const executeEditorCommand = useCallback(
     (command: string, value?: string) => {
+      if (isTextLocked) return;
       ensureSelectionInsideEditor();
       try {
         document.execCommand(command, false, value);
@@ -538,10 +550,11 @@ export default function CongregationLettersCard({
       persistEditorContent();
       syncFormatState();
     },
-    [ensureSelectionInsideEditor, persistEditorContent, syncFormatState]
+    [ensureSelectionInsideEditor, isTextLocked, persistEditorContent, syncFormatState]
   );
 
   const handleToggleHeading = useCallback(() => {
+    if (isTextLocked) return;
     const editorEl = editorRef.current;
     if (!editorEl) return;
     ensureSelectionInsideEditor();
@@ -561,7 +574,30 @@ export default function CongregationLettersCard({
     }
     persistEditorContent();
     syncFormatState();
-  }, [ensureSelectionInsideEditor, persistEditorContent, syncFormatState]);
+  }, [ensureSelectionInsideEditor, isTextLocked, persistEditorContent, syncFormatState]);
+
+  const handleToggleLockText = useCallback(() => {
+    setIsTextLocked((prev) => {
+      const next = !prev;
+      try {
+        if (next) {
+          window.localStorage.setItem(ANNOUNCEMENTS_LOCKED_STORAGE_KEY, 'true');
+        } else {
+          window.localStorage.removeItem(ANNOUNCEMENTS_LOCKED_STORAGE_KEY);
+        }
+      } catch {
+        // Ignore storage access errors
+      }
+      if (!next) {
+        window.requestAnimationFrame(() => {
+          ensureSelectionInsideEditor();
+        });
+      } else {
+        editorRef.current?.blur();
+      }
+      return next;
+    });
+  }, [ensureSelectionInsideEditor]);
 
   const handleClearText = useCallback(() => {
     const editorEl = editorRef.current;
@@ -569,9 +605,11 @@ export default function CongregationLettersCard({
       editorEl.replaceChildren();
     }
     setHasAnnouncementText(false);
+    setIsTextLocked(false);
     setFormatState(DEFAULT_FORMAT_STATE);
     try {
       window.localStorage.removeItem(ANNOUNCEMENTS_STORAGE_KEY);
+      window.localStorage.removeItem(ANNOUNCEMENTS_LOCKED_STORAGE_KEY);
     } catch {
       // Ignore storage access errors
     }
@@ -813,14 +851,38 @@ export default function CongregationLettersCard({
           </span>
 
           {hasAnnouncementText && (
-            <button
-              type="button"
-              onClick={() => setConfirmClearText(true)}
-              className="min-h-[34px] px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 text-rose-700 dark:text-rose-300 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
-            >
-              <Trash2 className="w-3.5 h-3.5 shrink-0" />
-              <span>Limpar texto</span>
-            </button>
+            <div className="flex items-center flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={handleToggleLockText}
+                className={`min-h-[34px] px-3 py-1 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                  isTextLocked
+                    ? 'bg-[#2756CA]/10 hover:bg-[#2756CA]/20 border-[#2756CA]/30 text-[#2756CA] dark:bg-[#2756CA]/20 dark:hover:bg-[#2756CA]/30 dark:text-[#7AA2FF]'
+                    : 'bg-[#244437] hover:bg-[#1D372C] border-[#244437] text-white'
+                }`}
+              >
+                {isTextLocked ? (
+                  <>
+                    <Pencil className="w-3.5 h-3.5 shrink-0" />
+                    <span>Editar Texto</span>
+                  </>
+                ) : (
+                  <>
+                    <Check className="w-3.5 h-3.5 shrink-0" />
+                    <span>Ok</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setConfirmClearText(true)}
+                className="min-h-[34px] px-2.5 py-1 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 text-rose-700 dark:text-rose-300 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+              >
+                <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                <span>Limpar texto</span>
+              </button>
+            </div>
           )}
         </div>
 
@@ -828,7 +890,10 @@ export default function CongregationLettersCard({
         <div
           role="toolbar"
           aria-label="Formatação do texto de anúncios"
-          className="px-3 py-2 sm:px-4 bg-white/80 dark:bg-[#16151B] border-b border-[#18171C]/10 dark:border-white/[0.08] flex flex-wrap items-center gap-1.5"
+          aria-disabled={isTextLocked}
+          className={`px-3 py-2 sm:px-4 bg-white/80 dark:bg-[#16151B] border-b border-[#18171C]/10 dark:border-white/[0.08] flex flex-wrap items-center gap-1.5 transition-opacity ${
+            isTextLocked ? 'opacity-45 pointer-events-none select-none' : ''
+          }`}
         >
           <button
             type="button"
@@ -974,16 +1039,21 @@ export default function CongregationLettersCard({
           )}
           <div
             ref={editorRef}
-            contentEditable
+            contentEditable={!isTextLocked}
             suppressContentEditableWarning
             role="textbox"
             aria-multiline="true"
+            aria-readonly={isTextLocked}
             aria-label="Anúncios e Texto Livre"
             onInput={persistEditorContent}
             onBlur={persistEditorContent}
             onKeyUp={syncFormatState}
             onMouseUp={syncFormatState}
             onPaste={(e) => {
+              if (isTextLocked) {
+                e.preventDefault();
+                return;
+              }
               const plainText = e.clipboardData?.getData('text/plain');
               if (typeof plainText === 'string') {
                 e.preventDefault();
@@ -995,7 +1065,9 @@ export default function CongregationLettersCard({
                 persistEditorContent();
               }
             }}
-            className="w-full min-h-[180px] sm:min-h-[210px] p-3.5 sm:p-4 text-[15px] sm:text-base leading-relaxed text-[#18171C] dark:text-[#F4F4F6] focus:outline-none break-words [&_h2]:font-display [&_h2]:text-lg sm:[&_h2]:text-xl [&_h2]:font-bold [&_h2]:leading-snug [&_h2]:mt-2 [&_h2]:mb-1.5 [&_h2]:text-[#18171C] dark:[&_h2]:text-white [&_p]:my-1 [&_b]:font-bold [&_strong]:font-bold [&_ul]:list-disc [&_ul]:pl-6 [&_ul]:my-1.5 [&_ul]:space-y-0.5 [&_ol]:list-decimal [&_ol]:pl-6 [&_ol]:my-1.5 [&_ol]:space-y-0.5 [&_li]:pl-0.5"
+            className={`w-full min-h-[180px] sm:min-h-[210px] p-3.5 sm:p-4 text-[15px] sm:text-base leading-relaxed text-[#18171C] dark:text-[#F4F4F6] focus:outline-none break-words [&_h2]:font-display [&_h2]:text-lg sm:[&_h2]:text-xl [&_h2]:font-bold [&_h2]:leading-snug [&_h2]:mt-2 [&_h2]:mb-1.5 [&_h2]:text-[#18171C] dark:[&_h2]:text-white [&_p]:my-1 [&_b]:font-bold [&_strong]:font-bold [&_ul]:list-disc [&_ul]:pl-6 [&_ul]:my-1.5 [&_ul]:space-y-0.5 [&_ol]:list-decimal [&_ol]:pl-6 [&_ol]:my-1.5 [&_ol]:space-y-0.5 [&_li]:pl-0.5 ${
+              isTextLocked ? 'cursor-default' : ''
+            }`}
           />
         </div>
       </div>
