@@ -36,7 +36,10 @@ import {
 } from '@/lib/types';
 import { parseLocalISODate } from '@/lib/week-utils';
 import { extractTextFromPdf } from '@/lib/pdf-extractor';
-import { parseHourglassWeekendPdfText } from '@/lib/hourglass-weekend-parser';
+import {
+  isWeekendEventAlreadyCreated,
+  parseHourglassWeekendPdfText,
+} from '@/lib/hourglass-weekend-parser';
 import {
   findS99OutlineNumberByTitle,
   findS99TitleByOutlineNumber,
@@ -148,6 +151,7 @@ export default function SpeakersCoordinatorView() {
     updateTalkArrangement,
     deleteTalkArrangement,
     importWeekendCoordinatorData,
+    speakerSpreadsheetRows,
     refreshTalkThemesFromS99,
     avCustomTexts: savedCustomAVTexts,
     setAvCustomTexts,
@@ -211,7 +215,11 @@ export default function SpeakersCoordinatorView() {
         loadStoredS99Overrides()
       );
 
-      if (parsed.arrangements.length === 0 && parsed.localSpeakers.length === 0) {
+      if (
+        parsed.arrangements.length === 0 &&
+        parsed.localSpeakers.length === 0 &&
+        parsed.events.length === 0
+      ) {
         setPdfFeedback({
           kind: 'error',
           message:
@@ -220,15 +228,39 @@ export default function SpeakersCoordinatorView() {
         return;
       }
 
+      let addedEventsCount = 0;
+      let existingEventsCount = 0;
+      for (const evt of parsed.events) {
+        if (isWeekendEventAlreadyCreated(speakerSpreadsheetRows, evt)) {
+          existingEventsCount++;
+        } else {
+          addedEventsCount++;
+        }
+      }
+
       importWeekendCoordinatorData({
         homeCongregation: parsed.homeCongregation,
         localSpeakers: parsed.localSpeakers,
         arrangements: parsed.arrangements,
+        events: parsed.events,
       });
 
       const congInfo = parsed.homeCongregation
         ? ` (${parsed.homeCongregation})`
         : '';
+      const eventParts: string[] = [];
+      if (addedEventsCount > 0) {
+        eventParts.push(
+          `${addedEventsCount} evento(s) de Visita do Superintendente criado(s) na planilha.`
+        );
+      }
+      if (existingEventsCount > 0) {
+        eventParts.push(
+          `${existingEventsCount} evento(s) de Visita do Superintendente já existente(s) não foi(ram) repetido(s).`
+        );
+      }
+      const eventsText =
+        eventParts.length > 0 ? ` ${eventParts.join(' ')}` : '';
       const skippedText =
         parsed.skippedEvents.length > 0
           ? ` Eventos ignorados: ${parsed.skippedEvents.join(', ')}.`
@@ -236,8 +268,8 @@ export default function SpeakersCoordinatorView() {
 
       setPdfFeedback({
         kind: 'success',
-        message: `Formulário importado${congInfo}: ${parsed.arrangements.length} discursos/arranjos e ${parsed.localSpeakers.length} oradores locais preenchidos.`,
-        detail: `Temas e números do S-99 aplicados automaticamente. Presidente, Leitor de A Sentinela e Oração Final não foram copiados.${skippedText}`,
+        message: `Formulário importado${congInfo}: ${parsed.arrangements.length} discursos/arranjos e ${parsed.localSpeakers.length} oradores locais preenchidos.${eventsText}`,
+        detail: `Temas e números do S-99 aplicados automaticamente. Presidente, Dirigente de A Sentinela, Leitor de A Sentinela e Oração Final não foram copiados.${skippedText}`,
       });
     } catch {
       setPdfFeedback({
@@ -946,7 +978,7 @@ export default function SpeakersCoordinatorView() {
             )}
           </div>
           <p className="text-xs text-[#18171C]/65 dark:text-[#F4F4F6]/65 mt-0.5">
-            Importa automaticamente discursos, discursos fora e oradores locais, ignorando Presidente, Leitor de A Sentinela e Oração Final.
+            Importa automaticamente discursos, discursos fora e oradores locais, ignorando Presidente, Dirigente de A Sentinela, Leitor de A Sentinela e Oração Final.
           </p>
         </div>
 

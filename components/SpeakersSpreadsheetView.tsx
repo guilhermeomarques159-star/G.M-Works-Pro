@@ -1666,65 +1666,6 @@ export default function SpeakersSpreadsheetView() {
           </div>
         </div>
 
-        {/* Botões de visualização: Oradores de Fora/ Local, Oradores Saindo e Coordenadores */}
-        <div className="flex flex-wrap items-center gap-1.5 p-1.5 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08]">
-          {(
-            [
-              {
-                id: 'incoming_or_local',
-                label: `Oradores de Fora/ Local (${yearScopeCounts.incoming_or_local})`,
-              },
-              {
-                id: 'outgoing',
-                label: `Oradores Saindo (${yearScopeCounts.outgoing})`,
-              },
-            ] as const
-          ).map((btn) => {
-            const isActive = !showCoordSummary && activeScopeFilter === btn.id;
-            return (
-              <button
-                key={btn.id}
-                type="button"
-                onClick={() => {
-                  setShowCoordSummary(false);
-                  setConfirmClearAllCoords(false);
-                  setEditingCoordKey(null);
-                  setActiveScopeFilter(btn.id);
-                }}
-                className={`min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-semibold tabular-nums transition-colors whitespace-nowrap ${
-                  isActive
-                    ? 'bg-[#2756CA] text-white shadow-xs'
-                    : 'text-[#18171C]/75 dark:text-[#F4F4F6]/75 hover:text-[#18171C] dark:hover:text-[#F4F4F6] hover:bg-white/80 dark:hover:bg-white/[0.06]'
-                }`}
-              >
-                {btn.label}
-              </button>
-            );
-          })}
-
-          <button
-            type="button"
-            onClick={() => {
-              setShowCoordSummary(true);
-              setConfirmClearAllCoords(false);
-            }}
-            className={`min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-semibold tabular-nums inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-              showCoordSummary
-                ? 'bg-[#2756CA] text-white shadow-xs'
-                : 'text-[#18171C]/75 dark:text-[#F4F4F6]/75 hover:text-[#18171C] dark:hover:text-[#F4F4F6] hover:bg-white/80 dark:hover:bg-white/[0.06]'
-            }`}
-          >
-            <Users
-              className={`w-3.5 h-3.5 shrink-0 ${
-                showCoordSummary
-                  ? 'text-white'
-                  : 'text-[#2756CA] dark:text-[#7AA2FF]'
-              }`}
-            />
-            <span>Coordenadores ({coordinatorDirectory.length})</span>
-          </button>
-        </div>
-
         {/* Busca e Filtros */}
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-12 gap-2.5">
           <div
@@ -1813,9 +1754,110 @@ export default function SpeakersSpreadsheetView() {
         </div>
       </section>
 
+      {/* Caixa principal fixa no topo ao rolar: 3 botões de visualização + ano/setas, seguida da área de Coordenadores ou da Planilha */}
+      <section className="rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/[0.12] shadow-xs dark:shadow-none">
+        <div className="sticky top-0 z-30 rounded-t-2xl bg-white dark:bg-[#18171C] border-b-2 border-[#18171C]/25 dark:border-white/20 shadow-xs">
+          <div className="flex flex-col md:flex-row md:items-stretch justify-between">
+            <div className="flex-1 min-w-0 px-3 sm:px-4 py-2.5 sm:py-3 flex items-center justify-center md:justify-start md:border-r border-b md:border-b-0 border-[#18171C]/15 dark:border-white/15">
+              <div className="w-full md:w-auto flex flex-wrap items-center justify-center md:justify-start gap-1.5 p-1 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08]">
+                {(
+                  [
+                    {
+                      id: 'incoming_or_local',
+                      label: `Oradores de Fora/ Local (${yearScopeCounts.incoming_or_local})`,
+                    },
+                    {
+                      id: 'outgoing',
+                      label: `Oradores Saindo (${yearScopeCounts.outgoing})`,
+                    },
+                  ] as const
+                ).map((btn) => {
+                  const isActive =
+                    !showCoordSummary && activeScopeFilter === btn.id;
+                  return (
+                    <button
+                      key={btn.id}
+                      type="button"
+                      onClick={() => {
+                        setShowCoordSummary(false);
+                        setConfirmClearAllCoords(false);
+                        setEditingCoordKey(null);
+                        setActiveScopeFilter(btn.id);
+                      }}
+                      className={`min-h-[36px] px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold tabular-nums transition-colors whitespace-nowrap ${
+                        isActive
+                          ? 'bg-[#2756CA] text-white shadow-xs'
+                          : 'text-[#18171C]/75 dark:text-[#F4F4F6]/75 hover:text-[#18171C] dark:hover:text-[#F4F4F6] hover:bg-white/80 dark:hover:bg-white/[0.06]'
+                      }`}
+                    >
+                      {btn.label}
+                    </button>
+                  );
+                })}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowCoordSummary(true);
+                    setConfirmClearAllCoords(false);
+                  }}
+                  className={`min-h-[36px] px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold tabular-nums inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                    showCoordSummary
+                      ? 'bg-[#2756CA] text-white shadow-xs'
+                      : 'text-[#18171C]/75 dark:text-[#F4F4F6]/75 hover:text-[#18171C] dark:hover:text-[#F4F4F6] hover:bg-white/80 dark:hover:bg-white/[0.06]'
+                  }`}
+                >
+                  <Users
+                    className={`w-3.5 h-3.5 shrink-0 ${
+                      showCoordSummary
+                        ? 'text-white'
+                        : 'text-[#2756CA] dark:text-[#7AA2FF]'
+                    }`}
+                  />
+                  <span>Coordenadores ({coordinatorDirectory.length})</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="px-3 sm:px-5 py-2 sm:py-3 flex items-center justify-center gap-2 sm:gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={() => handleStepYear(-1)}
+                disabled={prevExistingYear === null}
+                aria-label="Ano anterior"
+                title={
+                  prevExistingYear !== null
+                    ? `Ir para ${prevExistingYear}`
+                    : 'Não há ano anterior cadastrado'
+                }
+                className="min-h-[38px] min-w-[38px] rounded-xl flex items-center justify-center text-[#2B579A] dark:text-[#6DA2F5] hover:bg-[#2B579A]/10 dark:hover:bg-[#6DA2F5]/15 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+              >
+                <ChevronLeft className="w-6 h-6" />
+              </button>
+              <span className="font-display text-2xl sm:text-3xl font-bold tracking-tight tabular-nums text-[#2B579A] dark:text-[#6DA2F5] min-w-[72px] text-center select-none">
+                {activeYear}
+              </span>
+              <button
+                type="button"
+                onClick={() => handleStepYear(1)}
+                disabled={nextExistingYear === null}
+                aria-label="Próximo ano"
+                title={
+                  nextExistingYear !== null
+                    ? `Ir para ${nextExistingYear}`
+                    : 'Use "+ Ano" para adicionar novos anos'
+                }
+                className="min-h-[38px] min-w-[38px] rounded-xl flex items-center justify-center text-[#2B579A] dark:text-[#6DA2F5] hover:bg-[#2B579A]/10 dark:hover:bg-[#6DA2F5]/15 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+              >
+                <ChevronRight className="w-6 h-6" />
+              </button>
+            </div>
+          </div>
+        </div>
+
       {/* Painel exclusivo de Coordenadores de outras congregações (oculta a planilha quando ativo) */}
-      {showCoordSummary && (
-        <section className="rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none p-4 space-y-3">
+      {showCoordSummary ? (
+        <div className="p-4 space-y-3 rounded-b-2xl">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <h3 className="font-display text-sm sm:text-base font-bold text-[#18171C] dark:text-[#F4F4F6]">
@@ -2079,55 +2121,11 @@ export default function SpeakersSpreadsheetView() {
               })}
             </div>
           )}
-        </section>
-      )}
-
-      {/* Planilha estilo Excel (oculta quando Coordenadores está selecionado) */}
-      {!showCoordSummary && (
-      <section className="rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/[0.12] shadow-xs dark:shadow-none overflow-hidden">
+        </div>
+      ) : (
+        <>
         <div className="overflow-x-auto lg:landscape:overflow-x-visible xl:overflow-x-visible">
           <div className="w-full min-w-[820px] lg:landscape:min-w-0 xl:min-w-0">
-            {/* Cabeçalho principal idêntico ao banner do Excel: "Arranjo de Oradores" | "2026" */}
-            <div className="grid grid-cols-12 border-b-2 border-[#18171C]/25 dark:border-white/20 bg-white dark:bg-[#18171C]">
-              <div className="col-span-8 px-4 py-3 sm:py-4 flex items-center justify-center border-r border-[#18171C]/15 dark:border-white/15">
-                <span className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#2B579A] dark:text-[#6DA2F5]">
-                  Arranjo de Oradores
-                </span>
-              </div>
-              <div className="col-span-4 px-4 py-3 sm:py-4 flex items-center justify-center gap-2 sm:gap-4">
-                <button
-                  type="button"
-                  onClick={() => handleStepYear(-1)}
-                  disabled={prevExistingYear === null}
-                  aria-label="Ano anterior"
-                  title={
-                    prevExistingYear !== null
-                      ? `Ir para ${prevExistingYear}`
-                      : 'Não há ano anterior cadastrado'
-                  }
-                  className="min-h-[38px] min-w-[38px] rounded-xl flex items-center justify-center text-[#2B579A] dark:text-[#6DA2F5] hover:bg-[#2B579A]/10 dark:hover:bg-[#6DA2F5]/15 disabled:opacity-30 disabled:pointer-events-none transition-colors"
-                >
-                  <ChevronLeft className="w-6 h-6" />
-                </button>
-                <span className="font-display text-2xl sm:text-3xl font-bold tracking-tight tabular-nums text-[#2B579A] dark:text-[#6DA2F5] min-w-[72px] text-center select-none">
-                  {activeYear}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => handleStepYear(1)}
-                  disabled={nextExistingYear === null}
-                  aria-label="Próximo ano"
-                  title={
-                    nextExistingYear !== null
-                      ? `Ir para ${nextExistingYear}`
-                      : 'Use "+ Ano" para adicionar novos anos'
-                  }
-                  className="min-h-[38px] min-w-[38px] rounded-xl flex items-center justify-center text-[#2B579A] dark:text-[#6DA2F5] hover:bg-[#2B579A]/10 dark:hover:bg-[#6DA2F5]/15 disabled:opacity-30 disabled:pointer-events-none transition-colors"
-                >
-                  <ChevronRight className="w-6 h-6" />
-                </button>
-              </div>
-            </div>
 
             {filteredRows.length === 0 ? (
               <div className="min-h-[420px] flex flex-col bg-[#F4F4F6]/50 dark:bg-[#111015]/50">
@@ -2492,7 +2490,7 @@ export default function SpeakersSpreadsheetView() {
         </div>
 
         {/* Barra inferior de abas de anos estilo Excel: sem totais e com opção de apagar */}
-        <div className="px-3 py-2 bg-[#ECEEF2] dark:bg-[#121116] border-t border-[#18171C]/15 dark:border-white/[0.1] flex flex-wrap items-center gap-1.5">
+        <div className="px-3 py-2 bg-[#ECEEF2] dark:bg-[#121116] border-t border-[#18171C]/15 dark:border-white/[0.1] flex flex-wrap items-center gap-1.5 rounded-b-2xl">
           {spreadsheetYears.map((yr) => {
             const isActive = yr === activeYear;
             const canDelete = spreadsheetYears.length > 1;
@@ -2582,8 +2580,9 @@ export default function SpeakersSpreadsheetView() {
             </button>
           )}
         </div>
-      </section>
+        </>
       )}
+      </section>
 
       {/* Modal de Adição / Edição de Linha, Anotações Atuais/Futuras e Notas */}
       {modalOpen && (

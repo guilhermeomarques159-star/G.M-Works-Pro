@@ -58,6 +58,10 @@ import {
   loadStoredS99Overrides,
   saveStoredS99Overrides,
 } from '@/lib/s99-talk-themes';
+import {
+  isWeekendEventAlreadyCreated,
+  ParsedWeekendEvent,
+} from '@/lib/hourglass-weekend-parser';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { collection, limit, onSnapshot, query, where } from 'firebase/firestore';
 import {
@@ -504,6 +508,7 @@ interface MeetingContextValue {
     homeCongregation?: string;
     localSpeakers: Omit<LocalSpeaker, 'id'>[];
     arrangements: Omit<TalkArrangement, 'id'>[];
+    events?: ParsedWeekendEvent[];
   }) => void;
   refreshTalkThemesFromS99: (overrides?: Record<string, string>) => void;
   speakerSpreadsheetRows: SpeakerSpreadsheetRow[];
@@ -3079,6 +3084,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
       homeCongregation?: string;
       localSpeakers: Omit<LocalSpeaker, 'id'>[];
       arrangements: Omit<TalkArrangement, 'id'>[];
+      events?: ParsedWeekendEvent[];
     }) => {
       const normalizeKey = (val: string) =>
         val
@@ -3182,6 +3188,47 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
           dismissedIds: loadDismissedSyncedArrangementIds(),
         });
 
+        let nextSpreadsheetYears = synced.spreadsheetYears;
+        let nextSpreadsheetRows = synced.speakerSpreadsheetRows;
+
+        if (payload.events && payload.events.length > 0) {
+          const yearSet = new Set(nextSpreadsheetYears);
+          const addedEventRows: SpeakerSpreadsheetRow[] = [];
+
+          for (const incEvent of payload.events) {
+            const existingPlusAdded = [
+              ...nextSpreadsheetRows,
+              ...addedEventRows,
+            ];
+            if (isWeekendEventAlreadyCreated(existingPlusAdded, incEvent)) {
+              continue;
+            }
+            const parsedYear = Number(incEvent.dateISO.slice(0, 4));
+            if (!Number.isFinite(parsedYear)) continue;
+            yearSet.add(parsedYear);
+            addedEventRows.push({
+              id: `spr-evt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              year: parsedYear,
+              kind: 'event',
+              dateISO: incEvent.dateISO,
+              congregationCity: incEvent.title,
+              speakerName: '',
+              outlineNumber: '',
+              themeTitle: '',
+              talkNotes: incEvent.notes || undefined,
+              coordinatorStatusColor: 'none',
+              highlightRow: false,
+            });
+          }
+
+          if (addedEventRows.length > 0) {
+            nextSpreadsheetYears = Array.from(yearSet).sort((a, b) => a - b);
+            nextSpreadsheetRows = [...nextSpreadsheetRows, ...addedEventRows].sort(
+              (a, b) => a.dateISO.localeCompare(b.dateISO)
+            );
+          }
+        }
+
         return {
           ...prev,
           homeCongregation: payload.homeCongregation?.trim()
@@ -3189,8 +3236,8 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
             : prev.homeCongregation,
           localSpeakers: nextSpeakers,
           talkArrangements: nextArrangements,
-          spreadsheetYears: synced.spreadsheetYears,
-          speakerSpreadsheetRows: synced.speakerSpreadsheetRows,
+          spreadsheetYears: nextSpreadsheetYears,
+          speakerSpreadsheetRows: nextSpreadsheetRows,
         };
       });
     },
