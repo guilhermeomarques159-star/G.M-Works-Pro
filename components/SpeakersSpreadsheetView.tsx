@@ -935,30 +935,6 @@ export default function SpeakersSpreadsheetView() {
     });
   }, [coordinatorDirectory, searchQuery, coordRatingFilter]);
 
-  const yearStats = useMemo(() => {
-    const scopedTalks = yearRows.filter((r) => {
-      if (r.kind !== 'talk') return false;
-      const t = resolveRowType(r);
-      if (activeScopeFilter === 'incoming_or_local') {
-        return t !== 'outgoing';
-      }
-      return t === 'outgoing';
-    });
-    const events = yearRows.filter((r) => r.kind === 'event').length;
-    const ratedSpeakers = scopedTalks.filter((r) =>
-      Boolean(r.speakerRating)
-    ).length;
-    const ratedCoords = scopedTalks.filter((r) =>
-      Boolean(r.coordinatorRating)
-    ).length;
-    return {
-      totalTalks: scopedTalks.length,
-      events,
-      ratedSpeakers,
-      ratedCoords,
-    };
-  }, [yearRows, activeScopeFilter, resolveRowType]);
-
   // Apenas congregações que possuem coordenador/informações cadastradas
   // (exclui congregações puxadas de PDF sem dados de coordenador e agrupa abreviações/nomes completos)
   const registeredCongregations = useMemo(() => {
@@ -1611,43 +1587,32 @@ export default function SpeakersSpreadsheetView() {
     <div className="space-y-4 min-w-0">
       {/* Barra superior de ações e filtros */}
       <section className="rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none p-4 space-y-3">
-        <div className="flex flex-col md:landscape:flex-row md:landscape:items-center lg:flex-row lg:items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h2 className="font-display text-base sm:text-lg font-bold text-[#18171C] dark:text-[#F4F4F6]">
+        <div
+          className={`flex flex-row ${!showCoordSummary && groupedBlocks.length > 0 ? 'items-start sm:items-center' : 'items-center'} justify-between gap-2 sm:gap-3`}
+        >
+          <div className="min-w-0 flex-1">
+            <h2 className="font-display text-sm sm:text-lg font-bold text-[#18171C] dark:text-[#F4F4F6]">
               {showCoordSummary
                 ? 'Coordenadores de Outras Congregações'
                 : `Planilha de Arranjo e Avaliações (${activeYear})`}
             </h2>
-            <p className="text-xs text-[#18171C]/65 dark:text-[#F4F4F6]/65 mt-0.5 tabular-nums">
-              {showCoordSummary ? (
-                <>
-                  {coordinatorDirectory.length}{' '}
-                  {coordinatorDirectory.length === 1
-                    ? 'coordenador cadastrado'
-                    : 'coordenadores cadastrados'}{' '}
-                  para consulta e edição rápida
-                </>
-              ) : (
-                <>
-                  {yearStats.totalTalks} discursos · {yearStats.ratedSpeakers}{' '}
-                  oradores avaliados
-                  {!isOutgoingScope
-                    ? ` · ${yearStats.ratedCoords} avaliações de coordenadores`
-                    : ''}
-                  {yearStats.events > 0
-                    ? ` · ${yearStats.events} eventos especiais`
-                    : ''}
-                </>
-              )}
-            </p>
+            {showCoordSummary && (
+              <p className="text-xs text-[#18171C]/65 dark:text-[#F4F4F6]/65 mt-0.5 tabular-nums">
+                {coordinatorDirectory.length}{' '}
+                {coordinatorDirectory.length === 1
+                  ? 'coordenador cadastrado'
+                  : 'coordenadores cadastrados'}{' '}
+                para consulta e edição rápida
+              </p>
+            )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-col-reverse sm:flex-row items-end sm:items-center justify-end gap-1.5 sm:gap-2 shrink-0">
             {!showCoordSummary && groupedBlocks.length > 0 && (
               <button
                 type="button"
                 onClick={handleExportPdf}
-                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                className="min-h-[44px] px-3 sm:px-3.5 py-2 rounded-xl bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
               >
                 <FileDown className="w-3.5 h-3.5 shrink-0 text-[#2756CA] dark:text-[#7AA2FF]" />
                 <span>Baixar PDF</span>
@@ -1658,7 +1623,7 @@ export default function SpeakersSpreadsheetView() {
               type="button"
               onClick={() => openNewRowModal('talk')}
               aria-label="+ Discurso/ Eventos"
-              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+              className="min-h-[44px] px-3 sm:px-3.5 py-2 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
             >
               <Plus className="w-4 h-4 shrink-0" />
               <span>Discurso/ Eventos</span>
@@ -1757,9 +1722,9 @@ export default function SpeakersSpreadsheetView() {
       {/* Caixa principal fixa no topo ao rolar: 3 botões de visualização + ano/setas, seguida da área de Coordenadores ou da Planilha */}
       <section className="rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/[0.12] shadow-xs dark:shadow-none">
         <div className="sticky top-0 z-30 rounded-t-2xl bg-white dark:bg-[#18171C] border-b-2 border-[#18171C]/25 dark:border-white/20 shadow-xs">
-          <div className="min-h-[125px] flex flex-col md:flex-row justify-end md:justify-between md:items-stretch">
-            <div className="flex-1 min-w-0 px-3 sm:px-4 pt-6 md:pt-0 pb-0 flex items-end justify-center md:border-r border-b md:border-b-0 border-[#18171C]/15 dark:border-white/15">
-              <div className="w-full md:w-auto flex flex-wrap items-center justify-center gap-1.5 p-1 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08]">
+          <div className="h-[80px] flex flex-row flex-nowrap items-stretch justify-between overflow-x-auto overflow-y-hidden">
+            <div className="flex-1 min-w-max px-2 sm:px-4 pt-3 pb-0 flex items-end justify-center border-r border-[#18171C]/15 dark:border-white/15">
+              <div className="inline-flex flex-nowrap items-center justify-center gap-1 sm:gap-1.5 p-1 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08] shrink-0">
                 {(
                   [
                     {
@@ -1784,7 +1749,7 @@ export default function SpeakersSpreadsheetView() {
                         setEditingCoordKey(null);
                         setActiveScopeFilter(btn.id);
                       }}
-                      className={`min-h-[44px] px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold tabular-nums transition-colors whitespace-nowrap ${
+                      className={`min-h-[44px] px-2.5 sm:px-3.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold tabular-nums transition-colors whitespace-nowrap shrink-0 ${
                         isActive
                           ? 'bg-[#2756CA] text-white shadow-xs'
                           : 'text-[#18171C]/75 dark:text-[#F4F4F6]/75 hover:text-[#18171C] dark:hover:text-[#F4F4F6] hover:bg-white/80 dark:hover:bg-white/[0.06]'
@@ -1801,7 +1766,7 @@ export default function SpeakersSpreadsheetView() {
                     setShowCoordSummary(true);
                     setConfirmClearAllCoords(false);
                   }}
-                  className={`min-h-[44px] px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold tabular-nums inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                  className={`min-h-[44px] px-2.5 sm:px-3.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold tabular-nums inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                     showCoordSummary
                       ? 'bg-[#2756CA] text-white shadow-xs'
                       : 'text-[#18171C]/75 dark:text-[#F4F4F6]/75 hover:text-[#18171C] dark:hover:text-[#F4F4F6] hover:bg-white/80 dark:hover:bg-white/[0.06]'
@@ -1819,8 +1784,8 @@ export default function SpeakersSpreadsheetView() {
               </div>
             </div>
 
-            <div className="px-3 sm:px-5 pt-2 md:pt-0 pb-0 flex items-end justify-center shrink-0">
-              <div className="min-h-[54px] flex items-center justify-center gap-2 sm:gap-3">
+            <div className="px-2 sm:px-5 pt-3 pb-0 flex items-end justify-center shrink-0">
+              <div className="h-[54px] flex flex-nowrap items-center justify-center gap-0.5 sm:gap-2.5">
                 <button
                   type="button"
                   onClick={() => handleStepYear(-1)}
@@ -1831,11 +1796,11 @@ export default function SpeakersSpreadsheetView() {
                       ? `Ir para ${prevExistingYear}`
                       : 'Não há ano anterior cadastrado'
                   }
-                  className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-[#2B579A] dark:text-[#6DA2F5] hover:bg-[#2B579A]/10 dark:hover:bg-[#6DA2F5]/15 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                  className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-[#2B579A] dark:text-[#6DA2F5] hover:bg-[#2B579A]/10 dark:hover:bg-[#6DA2F5]/15 disabled:opacity-30 disabled:pointer-events-none transition-colors shrink-0"
                 >
                   <ChevronLeft className="w-6 h-6" />
                 </button>
-                <span className="font-display text-2xl sm:text-3xl font-bold tracking-tight tabular-nums text-[#2B579A] dark:text-[#6DA2F5] min-w-[72px] text-center select-none">
+                <span className="font-display text-xl sm:text-3xl font-bold tracking-tight tabular-nums text-[#2B579A] dark:text-[#6DA2F5] min-w-[56px] sm:min-w-[72px] text-center select-none whitespace-nowrap">
                   {activeYear}
                 </span>
                 <button
@@ -1848,7 +1813,7 @@ export default function SpeakersSpreadsheetView() {
                       ? `Ir para ${nextExistingYear}`
                       : 'Use "+ Ano" para adicionar novos anos'
                   }
-                  className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-[#2B579A] dark:text-[#6DA2F5] hover:bg-[#2B579A]/10 dark:hover:bg-[#6DA2F5]/15 disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                  className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-[#2B579A] dark:text-[#6DA2F5] hover:bg-[#2B579A]/10 dark:hover:bg-[#6DA2F5]/15 disabled:opacity-30 disabled:pointer-events-none transition-colors shrink-0"
                 >
                   <ChevronRight className="w-6 h-6" />
                 </button>
