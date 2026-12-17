@@ -70,6 +70,7 @@ export interface SyncStateSlice {
   avCustomTexts: Record<string, string>;
   avMeetingTime: string | null;
   s99Overrides: Record<string, string>;
+  songsOverrides: Record<string, string>;
 }
 
 export interface RemoteSectionRecord {
@@ -125,6 +126,7 @@ export function buildSectionPayloads(
       avCustomTexts: slice.avCustomTexts,
       avMeetingTime: slice.avMeetingTime,
       s99Overrides: slice.s99Overrides,
+      songsOverrides: slice.songsOverrides,
     }),
   };
 }
@@ -186,11 +188,13 @@ export function hasMeaningfulLocalData(
       const avTexts = (payload.avCustomTexts as Record<string, string>) ?? {};
       const avTime = payload.avMeetingTime as string | null;
       const s99 = (payload.s99Overrides as Record<string, string>) ?? {};
+      const songs = (payload.songsOverrides as Record<string, string>) ?? {};
       const settings = payload.settings as TimerSettings | undefined;
       return (
         Object.keys(avTexts).length > 0 ||
         avTime !== null ||
         Object.keys(s99).length > 0 ||
+        Object.keys(songs).length > 0 ||
         (Boolean(settings) &&
           JSON.stringify(settings) !== JSON.stringify(defaultSettings))
       );
@@ -354,6 +358,8 @@ export function mergeSectionPayloads(
         (remotePayload.avCustomTexts as Record<string, string>) ?? {};
       const localS99 = (localPayload.s99Overrides as Record<string, string>) ?? {};
       const remoteS99 = (remotePayload.s99Overrides as Record<string, string>) ?? {};
+      const localSongs = (localPayload.songsOverrides as Record<string, string>) ?? {};
+      const remoteSongs = (remotePayload.songsOverrides as Record<string, string>) ?? {};
       return {
         settings: remotePayload.settings ?? localPayload.settings,
         avCustomTexts: { ...localAvTexts, ...remoteAvTexts },
@@ -362,6 +368,7 @@ export function mergeSectionPayloads(
           (localPayload.avMeetingTime as string | null) ??
           null,
         s99Overrides: { ...localS99, ...remoteS99 },
+        songsOverrides: { ...localSongs, ...remoteSongs },
       };
     }
   }

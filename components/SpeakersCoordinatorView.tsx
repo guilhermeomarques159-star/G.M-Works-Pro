@@ -26,10 +26,13 @@ import {
   Table2,
   ChevronDown,
   ChevronRight,
+  BookOpen,
 } from 'lucide-react';
 import ConfirmDialog from './ConfirmDialog';
 import { useMeeting } from './MeetingProvider';
 import SpeakersSpreadsheetView from './SpeakersSpreadsheetView';
+import { OutlinesListPanel, SongsListPanel } from './OutlinesAndSongsViews';
+import CatalogLookupInput from './CatalogLookupInput';
 import {
   TalkArrangement,
   TalkArrangementType,
@@ -43,11 +46,13 @@ import {
 import {
   findS99OutlineNumberByTitle,
   findS99TitleByOutlineNumber,
+  getMergedS99Themes,
   isS99CatalogPdfText,
   loadStoredS99Overrides,
   parseS99PdfText,
   saveStoredS99Overrides,
 } from '@/lib/s99-talk-themes';
+import { getMergedSongsCatalog } from '@/lib/songs-catalog';
 import {
   convertFileListToPlaylists,
   findBestMatchingPlaylist,
@@ -153,6 +158,8 @@ export default function SpeakersCoordinatorView() {
     importWeekendCoordinatorData,
     speakerSpreadsheetRows,
     refreshTalkThemesFromS99,
+    s99Overrides,
+    songsOverrides,
     avCustomTexts: savedCustomAVTexts,
     setAvCustomTexts,
     avMeetingTime: savedAVMeetingTime,
@@ -162,6 +169,18 @@ export default function SpeakersCoordinatorView() {
     nowMs,
   } = useMeeting();
 
+  const outlinesCatalog = useMemo(
+    () => getMergedS99Themes(s99Overrides),
+    [s99Overrides]
+  );
+  const songsCatalog = useMemo(
+    () => getMergedSongsCatalog(songsOverrides),
+    [songsOverrides]
+  );
+
+  const [avPageTab, setAvPageTab] = useState<
+    'audio_video' | 'esbocos' | 'canticos'
+  >('audio_video');
   const [importingPdf, setImportingPdf] = useState(false);
   const [confirmDeleteArrangement, setConfirmDeleteArrangement] = useState<{
     id: string;
@@ -1329,12 +1348,16 @@ export default function SpeakersCoordinatorView() {
             >
               Cântico Inicial Escolhido (opcional)
             </label>
-            <input
+            <CatalogLookupInput
               id="arr-song"
-              type="text"
               value={arrOpeningSong}
-              onChange={(e) => setArrOpeningSong(e.target.value)}
-              placeholder="Ex: 118 ou 118 - Dá-nos mais fé"
+              onChange={(nextVal) => setArrOpeningSong(nextVal)}
+              onSelectEntry={(num, title) =>
+                setArrOpeningSong(`${num} — ${title}`)
+              }
+              catalog={songsCatalog}
+              kindLabel="Cânticos"
+              placeholder="Ex: 118 ou parte do tema"
               className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
             />
           </div>
@@ -1380,16 +1403,21 @@ export default function SpeakersCoordinatorView() {
             >
               Número do Esboço (S-99)
             </label>
-            <input
+            <CatalogLookupInput
               id="arr-outline"
-              type="text"
               inputMode="numeric"
               value={arrOutlineNumber}
-              onChange={(e) => {
-                const nextNum = e.target.value.replace(/\D/g, '');
-                const prevAutoTitle = findS99TitleByOutlineNumber(arrOutlineNumber);
+              onChange={(nextRaw) => {
+                const nextNum = nextRaw.replace(/\D/g, '');
+                const prevAutoTitle = findS99TitleByOutlineNumber(
+                  arrOutlineNumber,
+                  s99Overrides
+                );
                 setArrOutlineNumber(nextNum);
-                const matchedTitle = findS99TitleByOutlineNumber(nextNum);
+                const matchedTitle = findS99TitleByOutlineNumber(
+                  nextNum,
+                  s99Overrides
+                );
                 if (
                   matchedTitle &&
                   (!arrThemeTitle.trim() || arrThemeTitle === prevAutoTitle)
@@ -1399,6 +1427,14 @@ export default function SpeakersCoordinatorView() {
                   setArrThemeTitle('');
                 }
               }}
+              onSelectEntry={(num, title) => {
+                setArrOutlineNumber(num);
+                setArrThemeTitle(title);
+              }}
+              catalog={outlinesCatalog}
+              formatBadge={(n) => `Nº ${n}`}
+              autoResolveExactNumberOnBlur={false}
+              kindLabel="Esboços"
               placeholder="Ex: 62"
               className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-base font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
             />
@@ -1411,21 +1447,29 @@ export default function SpeakersCoordinatorView() {
             >
               Título do Tema *
             </label>
-            <input
+            <CatalogLookupInput
               id="arr-theme"
-              type="text"
               value={arrThemeTitle}
-              onChange={(e) => {
-                const nextTitle = e.target.value;
+              onChange={(nextTitle) => {
                 setArrThemeTitle(nextTitle);
                 if (!arrOutlineNumber.trim()) {
-                  const matchedNum = findS99OutlineNumberByTitle(nextTitle);
+                  const matchedNum = findS99OutlineNumberByTitle(
+                    nextTitle,
+                    s99Overrides
+                  );
                   if (matchedNum) {
                     setArrOutlineNumber(matchedNum);
                   }
                 }
               }}
-              placeholder="Ex: Onde encontrar uma esperança real para o futuro?"
+              onSelectEntry={(num, title) => {
+                setArrOutlineNumber(num);
+                setArrThemeTitle(title);
+              }}
+              catalog={outlinesCatalog}
+              formatBadge={(n) => `Nº ${n}`}
+              kindLabel="Esboços"
+              placeholder="Digite o nº ou parte do tema..."
               className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
             />
           </div>
@@ -1727,33 +1771,39 @@ export default function SpeakersCoordinatorView() {
                                         </span>
                                       </>
                                     )}
-                                    <span className="inline-flex items-center gap-1">
+                                    <div className="inline-flex items-center gap-1 flex-wrap">
                                       <Music className="w-3.5 h-3.5 shrink-0" />
                                       {editingSongId === item.id ? (
-                                        <span className="inline-flex items-center gap-1">
+                                        <div className="inline-flex items-center gap-1 flex-wrap">
                                           <span>Cântico:</span>
-                                          <input
-                                            type="text"
+                                          <CatalogLookupInput
                                             value={inlineSongValue}
-                                            onChange={(e) =>
-                                              setInlineSongValue(e.target.value)
+                                            onChange={(nextVal) =>
+                                              setInlineSongValue(nextVal)
                                             }
-                                            onKeyDown={(e) => {
-                                              if (e.key === 'Enter') {
-                                                e.preventDefault();
-                                                saveInlineSong(item.id);
-                                              } else if (e.key === 'Escape') {
-                                                setEditingSongId(null);
-                                              }
-                                            }}
-                                            placeholder="Ex: 118"
+                                            onSelectEntry={(num, title) =>
+                                              setInlineSongValue(
+                                                `${num} — ${title}`
+                                              )
+                                            }
+                                            catalog={songsCatalog}
+                                            kindLabel="Cânticos"
                                             autoFocus
-                                            aria-label="Definir cântico manualmente"
-                                            className="w-28 h-[44px] px-2.5 rounded-lg bg-[#F4F4F6] dark:bg-[#111015] border border-[#2756CA]/40 text-base text-[#18171C] dark:text-[#F4F4F6]"
+                                            ariaLabel="Definir cântico manualmente"
+                                            placeholder="Ex: 118 ou tema"
+                                            onEscape={() =>
+                                              setEditingSongId(null)
+                                            }
+                                            onCustomEnter={() =>
+                                              saveInlineSong(item.id)
+                                            }
+                                            className="w-44 sm:w-56 h-[44px] px-2.5 rounded-lg bg-[#F4F4F6] dark:bg-[#111015] border border-[#2756CA]/40 text-base text-[#18171C] dark:text-[#F4F4F6]"
                                           />
                                           <button
                                             type="button"
-                                            onClick={() => saveInlineSong(item.id)}
+                                            onClick={() =>
+                                              saveInlineSong(item.id)
+                                            }
                                             aria-label="Salvar cântico"
                                             className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-[#244437] dark:text-[#5EC498] hover:bg-black/5 dark:hover:bg-white/10"
                                           >
@@ -1761,13 +1811,15 @@ export default function SpeakersCoordinatorView() {
                                           </button>
                                           <button
                                             type="button"
-                                            onClick={() => setEditingSongId(null)}
+                                            onClick={() =>
+                                              setEditingSongId(null)
+                                            }
                                             aria-label="Cancelar edição do cântico"
                                             className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-[#18171C]/50 dark:text-[#F4F4F6]/50 hover:bg-black/5 dark:hover:bg-white/10"
                                           >
                                             <X className="w-4 h-4" />
                                           </button>
-                                        </span>
+                                        </div>
                                       ) : (
                                         <span
                                           role="button"
@@ -1797,7 +1849,7 @@ export default function SpeakersCoordinatorView() {
                                           {item.openingSong || 'A definir'}
                                         </span>
                                       )}
-                                    </span>
+                                    </div>
                                     <span className="text-[#18171C]/35 dark:text-[#F4F4F6]/35">
                                       ·
                                     </span>
@@ -1821,6 +1873,7 @@ export default function SpeakersCoordinatorView() {
                                     setAvOverrides(null);
                                     setAvDraftEdit(null);
                                     setJustSavedAVText(false);
+                                    setAvPageTab('audio_video');
                                     setSpeakersSubTab('audio_video');
                                   }}
                                   className="min-h-[44px] px-3 rounded-lg bg-[#244437]/12 hover:bg-[#244437]/20 dark:bg-[#244437]/35 dark:hover:bg-[#244437]/50 text-[#244437] dark:text-[#5EC498] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
@@ -1888,8 +1941,48 @@ export default function SpeakersCoordinatorView() {
   // ---------------- SEÇÃO 3: RESUMO PARA ÁUDIO E VÍDEO ----------------
   return (
     <div className="space-y-5 min-w-0">
-      {playlistFolderBanner}
-      <section className="rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none p-4 sm:p-5 space-y-5">
+      <div className="w-full sm:w-auto grid grid-cols-3 sm:inline-flex items-center gap-1.5 p-1.5 rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none">
+        {(
+          [
+            { id: 'audio_video', label: 'Áudio e Vídeo', icon: Radio },
+            { id: 'esbocos', label: 'Esboços', icon: BookOpen },
+            { id: 'canticos', label: 'Cânticos', icon: Music },
+          ] as const
+        ).map((tab) => {
+          const Icon = tab.icon;
+          const isActive = avPageTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setAvPageTab(tab.id)}
+              className={`min-w-0 min-h-[44px] px-2.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-colors text-center whitespace-nowrap ${
+                isActive
+                  ? 'bg-[#2756CA] text-white shadow-xs'
+                  : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:text-[#18171C] dark:hover:text-[#F4F4F6] hover:bg-[#F4F4F6] dark:hover:bg-white/[0.06]'
+              }`}
+            >
+              <Icon
+                className={`w-4 h-4 shrink-0 ${
+                  isActive
+                    ? 'text-white'
+                    : 'text-[#2756CA] dark:text-[#7AA2FF]'
+                }`}
+              />
+              <span className="truncate">{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {avPageTab === 'esbocos' ? (
+        <OutlinesListPanel />
+      ) : avPageTab === 'canticos' ? (
+        <SongsListPanel />
+      ) : (
+        <>
+          {playlistFolderBanner}
+          <section className="rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none p-4 sm:p-5 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-[#18171C]/10 dark:border-white/[0.07]">
           <div className="min-w-0">
             <h2 className="font-display text-lg font-bold text-[#18171C] dark:text-[#F4F4F6] flex items-center gap-2">
@@ -1974,14 +2067,18 @@ export default function SpeakersCoordinatorView() {
                 >
                   Cântico Escolhido
                 </label>
-                <input
+                <CatalogLookupInput
                   id="av-song"
-                  type="text"
                   value={activeAVFields.openingSong}
-                  onChange={(e) =>
-                    updateAVField({ openingSong: e.target.value })
+                  onChange={(nextVal) =>
+                    updateAVField({ openingSong: nextVal })
                   }
-                  placeholder="Ex: 118"
+                  onSelectEntry={(num, title) =>
+                    updateAVField({ openingSong: `${num} — ${title}` })
+                  }
+                  catalog={songsCatalog}
+                  kindLabel="Cânticos"
+                  placeholder="Ex: 118 ou parte do tema"
                   className="w-full min-w-0 max-w-full h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6] box-border"
                 />
               </div>
@@ -2012,14 +2109,19 @@ export default function SpeakersCoordinatorView() {
                 >
                   Tema (Número e Título)
                 </label>
-                <input
+                <CatalogLookupInput
                   id="av-theme"
-                  type="text"
                   value={activeAVFields.themeLabel}
-                  onChange={(e) =>
-                    updateAVField({ themeLabel: e.target.value })
+                  onChange={(nextVal) =>
+                    updateAVField({ themeLabel: nextVal })
                   }
-                  placeholder="Ex: Nº 142 — Por que esperar em Jeová?"
+                  onSelectEntry={(num, title) =>
+                    updateAVField({ themeLabel: `Nº ${num} — ${title}` })
+                  }
+                  catalog={outlinesCatalog}
+                  formatBadge={(n) => `Nº ${n}`}
+                  kindLabel="Esboços"
+                  placeholder="Ex: 142 ou parte do tema"
                   className="w-full min-w-0 max-w-full h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6] box-border"
                 />
               </div>
@@ -2228,6 +2330,8 @@ export default function SpeakersCoordinatorView() {
           </div>
         </div>
       </section>
+        </>
+      )}
     </div>
   );
 }

@@ -177,6 +177,8 @@ function normalizeThemeTitle(value: string): string {
     .toLowerCase();
 }
 
+export const DELETED_S99_SENTINEL = '__DELETED__';
+
 export function normalizeOutlineNumber(value: string): string {
   const digits = value.replace(/\D/g, '');
   if (!digits) return '';
@@ -215,10 +217,16 @@ export function getMergedS99Themes(
   overrides?: Record<string, string>
 ): Record<string, string> {
   const stored = overrides ?? loadStoredS99Overrides();
-  return {
+  const merged: Record<string, string> = {
     ...S99_TALK_THEMES,
     ...stored,
   };
+  for (const [key, val] of Object.entries(merged)) {
+    if (val === DELETED_S99_SENTINEL || !val.trim()) {
+      delete merged[key];
+    }
+  }
+  return merged;
 }
 
 export function findS99TitleByOutlineNumber(

@@ -13,6 +13,7 @@ const STORAGE_KEYS = {
   avCustomTexts: 'gm_works_pro_av_custom_texts_v1',
   avMeetingTime: 'gm_works_pro_av_meeting_time_v1',
   s99Overrides: 'gm_works_pro_s99_overrides_v1',
+  songsOverrides: 'gm_works_pro_songs_overrides_v1',
   dismissedSyncArr: 'gm_works_pro_dismissed_sync_arr_v1',
   announcementsHtml: 'gm-works-pro-congregation-announcements-v1',
   announcementsLocked: 'gm-works-pro-congregation-announcements-locked-v1',
@@ -142,6 +143,10 @@ async function buildBackupZipBlob(
     typeof window !== 'undefined'
       ? window.localStorage.getItem(STORAGE_KEYS.s99Overrides)
       : null;
+  const rawSongsOverrides =
+    typeof window !== 'undefined'
+      ? window.localStorage.getItem(STORAGE_KEYS.songsOverrides)
+      : null;
   const rawDismissedSync =
     typeof window !== 'undefined'
       ? window.localStorage.getItem(STORAGE_KEYS.dismissedSyncArr)
@@ -158,6 +163,7 @@ async function buildBackupZipBlob(
   const mainState = safeParseJSON(rawMainState) as Record<string, unknown> | null;
   const avCustomTexts = safeParseJSON(rawAvCustomTexts);
   const s99Overrides = safeParseJSON(rawS99Overrides);
+  const songsOverrides = safeParseJSON(rawSongsOverrides);
   const dismissedSyncArr = safeParseJSON(rawDismissedSync);
   const letters = await loadLettersFromDb();
 
@@ -198,6 +204,7 @@ async function buildBackupZipBlob(
       [STORAGE_KEYS.avCustomTexts]: avCustomTexts,
       [STORAGE_KEYS.avMeetingTime]: rawAvMeetingTime,
       [STORAGE_KEYS.s99Overrides]: s99Overrides,
+      [STORAGE_KEYS.songsOverrides]: songsOverrides,
       [STORAGE_KEYS.dismissedSyncArr]: dismissedSyncArr,
       [STORAGE_KEYS.announcementsHtml]: rawAnnouncementsHtml,
       [STORAGE_KEYS.announcementsLocked]: rawAnnouncementsLocked,
@@ -247,6 +254,7 @@ async function buildBackupZipBlob(
           externalCoordinators: mainState.externalCoordinators ?? [],
           avCustomTexts: avCustomTexts ?? {},
           avMeetingTime: rawAvMeetingTime ?? null,
+          songsOverrides: songsOverrides ?? null,
         },
         null,
         2
@@ -628,6 +636,11 @@ export async function parseLocalBackupFile(
     if (pres?.s99Overrides) {
       storageValues[STORAGE_KEYS.s99Overrides] = serializeStorageEntry(
         pres.s99Overrides
+      );
+    }
+    if (coord?.songsOverrides) {
+      storageValues[STORAGE_KEYS.songsOverrides] = serializeStorageEntry(
+        coord.songsOverrides
       );
     }
     if (annEntry) {

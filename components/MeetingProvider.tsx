@@ -59,6 +59,10 @@ import {
   saveStoredS99Overrides,
 } from '@/lib/s99-talk-themes';
 import {
+  loadStoredSongOverrides,
+  saveStoredSongOverrides,
+} from '@/lib/songs-catalog';
+import {
   isWeekendEventAlreadyCreated,
   ParsedWeekendEvent,
 } from '@/lib/hourglass-weekend-parser';
@@ -561,6 +565,8 @@ interface MeetingContextValue {
   avMeetingTime: string | null;
   setAvMeetingTime: (nextTime: string) => void;
   s99Overrides: Record<string, string>;
+  songsOverrides: Record<string, string>;
+  updateSongsCatalog: (overrides: Record<string, string>) => void;
   cloudUser: CloudUserInfo | null;
   authReady: boolean;
   authLoading: boolean;
@@ -841,6 +847,9 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
   const [s99Overrides, setS99OverridesState] = useState<
     Record<string, string>
   >({});
+  const [songsOverrides, setSongsOverridesState] = useState<
+    Record<string, string>
+  >({});
   const [cloudUser, setCloudUser] = useState<CloudUserInfo | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
@@ -1046,6 +1055,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
         // ignore AV time storage error
       }
       setS99OverridesState(loadStoredS99Overrides());
+      setSongsOverridesState(loadStoredSongOverrides());
       setWakeLockSupported(
         typeof navigator !== 'undefined' && 'wakeLock' in navigator
       );
@@ -1109,6 +1119,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
       avCustomTexts,
       avMeetingTime,
       s99Overrides,
+      songsOverrides,
     }),
     [
       state.meetings,
@@ -1131,6 +1142,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
       avCustomTexts,
       avMeetingTime,
       s99Overrides,
+      songsOverrides,
     ]
   );
 
@@ -1203,6 +1215,14 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
           const s99 = prefPayload.s99Overrides as Record<string, string>;
           setS99OverridesState(s99);
           saveStoredS99Overrides(s99);
+        }
+        if (
+          prefPayload.songsOverrides &&
+          typeof prefPayload.songsOverrides === 'object'
+        ) {
+          const songs = prefPayload.songsOverrides as Record<string, string>;
+          setSongsOverridesState(songs);
+          saveStoredSongOverrides(songs);
         }
       }
 
@@ -3079,6 +3099,11 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  const updateSongsCatalog = useCallback((overrides: Record<string, string>) => {
+    saveStoredSongOverrides(overrides);
+    setSongsOverridesState(overrides);
+  }, []);
+
   const importWeekendCoordinatorData = useCallback(
     (payload: {
       homeCongregation?: string;
@@ -3763,6 +3788,8 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     avMeetingTime,
     setAvMeetingTime,
     s99Overrides,
+    songsOverrides,
+    updateSongsCatalog,
     cloudUser,
     authReady,
     authLoading,

@@ -19,6 +19,7 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import ConfirmDialog from './ConfirmDialog';
+import CatalogLookupInput from './CatalogLookupInput';
 import { useMeeting } from './MeetingProvider';
 import {
   CoordinatorStatusColor,
@@ -44,7 +45,7 @@ import {
 import {
   findS99OutlineNumberByTitle,
   findS99TitleByOutlineNumber,
-  loadStoredS99Overrides,
+  getMergedS99Themes,
 } from '@/lib/s99-talk-themes';
 import {
   formatBrazilianPhoneDisplay,
@@ -429,10 +430,16 @@ export default function SpeakersSpreadsheetView() {
     addSpreadsheetYear,
     deleteSpreadsheetYear,
     syncSpreadsheetFromArrangements,
+    s99Overrides,
     settings,
     hydrated,
     nowMs,
   } = useMeeting();
+
+  const outlinesCatalog = useMemo(
+    () => getMergedS99Themes(s99Overrides),
+    [s99Overrides]
+  );
 
   useEffect(() => {
     if (!hydrated || talkArrangements.length === 0) return;
@@ -1123,21 +1130,10 @@ export default function SpeakersSpreadsheetView() {
     if (!trimmed) return;
     const foundTitle = findS99TitleByOutlineNumber(
       trimmed,
-      loadStoredS99Overrides()
+      s99Overrides
     );
     if (foundTitle) {
       setFormThemeTitle(foundTitle);
-    }
-  };
-
-  const handleThemeTitleBlur = () => {
-    if (formOutlineNumber.trim() || !formThemeTitle.trim()) return;
-    const foundNum = findS99OutlineNumberByTitle(
-      formThemeTitle,
-      loadStoredS99Overrides()
-    );
-    if (foundNum) {
-      setFormOutlineNumber(foundNum);
     }
   };
 
@@ -2825,11 +2821,19 @@ export default function SpeakersSpreadsheetView() {
                       >
                         Nº do Esboço (S-99)
                       </label>
-                      <input
+                      <CatalogLookupInput
                         id="spr-outline"
-                        type="text"
+                        inputMode="numeric"
                         value={formOutlineNumber}
-                        onChange={(e) => handleOutlineChange(e.target.value)}
+                        onChange={handleOutlineChange}
+                        onSelectEntry={(num, title) => {
+                          setFormOutlineNumber(num);
+                          setFormThemeTitle(title);
+                        }}
+                        catalog={outlinesCatalog}
+                        formatBadge={(n) => `Nº ${n}`}
+                        autoResolveExactNumberOnBlur={false}
+                        kindLabel="Esboços"
                         placeholder="Ex: 111"
                         className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
                       />
@@ -2873,13 +2877,29 @@ export default function SpeakersSpreadsheetView() {
                       >
                         Tema do Discurso
                       </label>
-                      <input
+                      <CatalogLookupInput
                         id="spr-theme"
-                        type="text"
                         value={formThemeTitle}
-                        onChange={(e) => setFormThemeTitle(e.target.value)}
-                        onBlur={handleThemeTitleBlur}
-                        placeholder="Preenchido automaticamente pelo número do S-99"
+                        onChange={(val) => {
+                          setFormThemeTitle(val);
+                          if (!formOutlineNumber.trim()) {
+                            const foundNum = findS99OutlineNumberByTitle(
+                              val,
+                              s99Overrides
+                            );
+                            if (foundNum) {
+                              setFormOutlineNumber(foundNum);
+                            }
+                          }
+                        }}
+                        onSelectEntry={(num, title) => {
+                          setFormOutlineNumber(num);
+                          setFormThemeTitle(title);
+                        }}
+                        catalog={outlinesCatalog}
+                        formatBadge={(n) => `Nº ${n}`}
+                        kindLabel="Esboços"
+                        placeholder="Digite o nº ou parte do tema..."
                         className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
                       />
                     </div>
