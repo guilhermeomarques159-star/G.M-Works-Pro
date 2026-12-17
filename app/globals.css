@@ -136,8 +136,22 @@
   animation: subtle-overtime-pulse 1.8s ease-in-out infinite;
 }
 
+@keyframes prestart-blue-blink {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.28;
+  }
+}
+
+.animate-prestart-blue {
+  animation: prestart-blue-blink 0.85s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .animate-overtime-subtle {
+  .animate-overtime-subtle,
+  .animate-prestart-blue {
     animation: none;
   }
 }

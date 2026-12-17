@@ -398,6 +398,7 @@ export default function ChairmanTimerView() {
     weekSyncNotice,
     dismissWeekSyncNotice,
     nowMs,
+    preStartSecondsRemaining,
   } = useMeeting();
 
   const [swipedPartId, setSwipedPartId] = useState<string | null>(null);
@@ -647,16 +648,42 @@ export default function ChairmanTimerView() {
   const showFixedBottomBar =
     !meetings[activeMeetingType].noTimedParts && hasTimedParts;
 
+  const isPreStartCountdown = preStartSecondsRemaining !== null;
+
   return (
     <div className={`space-y-5 ${showFixedBottomBar ? 'pb-[84px]' : ''}`}>
       {/* Top Meeting Bar: organizado em todas as larguras */}
       <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-[#18171C]/10 dark:border-white/[0.08]">
-        <div className="flex items-center gap-2 text-sm sm:text-base text-[#18171C]/80 dark:text-[#F4F4F6]/80 shrink-0">
-          <Clock className="w-4 h-4 sm:w-5 sm:h-5 text-[#2756CA] dark:text-[#7AA2FF] shrink-0" />
-          <span className="text-[#18171C]/65 dark:text-[#F4F4F6]/65">
+        <div
+          className={`flex items-center gap-2 text-sm sm:text-base shrink-0 transition-colors ${
+            isPreStartCountdown
+              ? 'px-2.5 py-1 -my-1 rounded-xl bg-sky-400/15 dark:bg-sky-400/15 border border-sky-400/40 dark:border-sky-400/35 text-sky-600 dark:text-sky-300 animate-prestart-blue'
+              : 'text-[#18171C]/80 dark:text-[#F4F4F6]/80'
+          }`}
+        >
+          <Clock
+            className={`w-4 h-4 sm:w-5 sm:h-5 shrink-0 ${
+              isPreStartCountdown
+                ? 'text-sky-600 dark:text-sky-300'
+                : 'text-[#2756CA] dark:text-[#7AA2FF]'
+            }`}
+          />
+          <span
+            className={
+              isPreStartCountdown
+                ? 'text-sky-700/85 dark:text-sky-200/85 font-medium'
+                : 'text-[#18171C]/65 dark:text-[#F4F4F6]/65'
+            }
+          >
             {nowMs > 0 ? formatCurrentDateLabel(new Date(nowMs)) : '--'}
           </span>
-          <span className="font-display font-semibold tabular-nums text-[#18171C] dark:text-[#F4F4F6]">
+          <span
+            className={`font-display font-semibold tabular-nums ${
+              isPreStartCountdown
+                ? 'text-sky-600 dark:text-sky-300'
+                : 'text-[#18171C] dark:text-[#F4F4F6]'
+            }`}
+          >
             {nowMs > 0 ? formatClockTime(new Date(nowMs)) : '--:--:--'}
           </span>
         </div>

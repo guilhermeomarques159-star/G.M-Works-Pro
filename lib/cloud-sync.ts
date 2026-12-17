@@ -62,6 +62,7 @@ export interface SyncStateSlice {
   talkArrangements: TalkArrangement[];
   speakerSpreadsheetRows: SpeakerSpreadsheetRow[];
   spreadsheetYears: number[];
+  arrangementYears: number[];
   externalCoordinators: ExternalCoordinator[];
   pastoreioFamilies: PastoreioFamily[];
   pastoreioPeople: PastoreioPerson[];
@@ -114,6 +115,7 @@ export function buildSectionPayloads(
       talkArrangements: slice.talkArrangements,
       speakerSpreadsheetRows: slice.speakerSpreadsheetRows,
       spreadsheetYears: slice.spreadsheetYears,
+      arrangementYears: slice.arrangementYears,
       externalCoordinators: slice.externalCoordinators,
     }),
     pastoreio: stripUndefinedForFirestore({
@@ -303,6 +305,12 @@ export function mergeSectionPayloads(
         new Set([...remoteYears, ...localYears])
       ).sort((a, b) => a - b);
 
+      const localArrYears = (localPayload.arrangementYears as number[]) ?? [];
+      const remoteArrYears = (remotePayload.arrangementYears as number[]) ?? [];
+      const mergedArrYears = Array.from(
+        new Set([...remoteArrYears, ...localArrYears])
+      ).sort((a, b) => a - b);
+
       const localCoords =
         (localPayload.externalCoordinators as ExternalCoordinator[]) ?? [];
       const remoteCoords =
@@ -323,6 +331,7 @@ export function mergeSectionPayloads(
         talkArrangements: mergedArr,
         speakerSpreadsheetRows: mergedRows,
         spreadsheetYears: mergedYears.length > 0 ? mergedYears : [2026, 2027, 2028, 2029],
+        arrangementYears: mergedArrYears.length > 0 ? mergedArrYears : [2026, 2027, 2028, 2029],
         externalCoordinators: mergedCoords,
       };
     }

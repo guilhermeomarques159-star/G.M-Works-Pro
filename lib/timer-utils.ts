@@ -187,3 +187,85 @@ export function calculateMeetingForecast(
     scheduledEndTime,
   };
 }
+
+const WEEKDAY_NAME_TO_INDEX: Record<string, number> = {
+  domingo: 0,
+  'segunda-feira': 1,
+  segunda: 1,
+  'terça-feira': 2,
+  'terca-feira': 2,
+  terca: 2,
+  terça: 2,
+  'quarta-feira': 3,
+  quarta: 3,
+  'quinta-feira': 4,
+  quinta: 4,
+  'sexta-feira': 5,
+  sexta: 5,
+  sábado: 6,
+  sabado: 6,
+};
+
+export interface MidweekPreStartStatus {
+  scheduleKey: string;
+  scheduledStartMs: number;
+  diffMs: number;
+  preStartSecondsRemaining: number | null;
+  isWithinAutoStartWindow: boolean;
+}
+
+export function getMidweekScheduleStatus(
+  nowMs: number,
+  midweekDay: string,
+  midweekStartTime: string
+): MidweekPreStartStatus | null {
+  if (!Number.isFinite(nowMs) || nowMs <= 0) return null;
+  const targetDayIndex =
+    WEEKDAY_NAME_TO_INDEX[midweekDay.trim().toLowerCase()];
+  if (targetDayIndex === undefined) return null;
+
+  const timeMatch = midweekStartTime.trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!timeMatch) return null;
+
+  const hour = Number(timeMatch[1]);
+  const minute = Number(timeMatch[2]);
+  if (
+    !Number.isFinite(hour) ||
+    !Number.isFinite(minute) ||
+    hour < 0 ||
+    hour > 23 ||
+    minute < 0 ||
+    minute > 59
+  ) {
+    return null;
+  }
+
+  const nowDate = new Date(nowMs);
+  if (nowDate.getDay() !== targetDayIndex) {
+    return null;
+  }
+
+  const scheduledDate = new Date(nowDate);
+  scheduledDate.setHours(hour, minute, 0, 0);
+  const scheduledStartMs = scheduledDate.getTime();
+  const diffMs = scheduledStartMs - nowMs;
+
+  const yyyy = nowDate.getFullYear();
+  const mm = String(nowDate.getMonth() + 1).padStart(2, '0');
+  const dd = String(nowDate.getDate()).padStart(2, '0');
+  const hhmm = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+  const scheduleKey = `${yyyy}-${mm}-${dd}::${targetDayIndex}::${hhmm}`;
+
+  const preStartSecondsRemaining =
+    diffMs > 0 && diffMs <= 10_000 ? Math.ceil(diffMs / 1000) : null;
+  const isWithinAutoStartWindow = diffMs <= 0 && diffMs >= -15_000;
+
+  return {
+    scheduleKey,
+    scheduledStartMs,
+    diffMs,
+    preStartSecondsRemaining,
+    isWithinAutoStartWindow,
+  };
+}
+

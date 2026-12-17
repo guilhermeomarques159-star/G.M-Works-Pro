@@ -251,6 +251,7 @@ async function buildBackupZipBlob(
           talkArrangements: mainState.talkArrangements ?? [],
           speakerSpreadsheetRows: mainState.speakerSpreadsheetRows ?? [],
           spreadsheetYears: mainState.spreadsheetYears ?? [],
+          arrangementYears: mainState.arrangementYears ?? [],
           externalCoordinators: mainState.externalCoordinators ?? [],
           avCustomTexts: avCustomTexts ?? {},
           avMeetingTime: rawAvMeetingTime ?? null,
@@ -611,6 +612,7 @@ export async function parseLocalBackupFile(
             talkArrangements: coord.talkArrangements ?? [],
             speakerSpreadsheetRows: coord.speakerSpreadsheetRows ?? [],
             spreadsheetYears: coord.spreadsheetYears ?? [2026, 2027, 2028, 2029],
+            arrangementYears: coord.arrangementYears ?? [2026, 2027, 2028, 2029],
             externalCoordinators: coord.externalCoordinators ?? [],
           }
         : {}),

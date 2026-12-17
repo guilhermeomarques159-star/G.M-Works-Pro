@@ -88,6 +88,7 @@ import {
   type SyncStateSlice,
   writeRemoteSyncSection,
 } from '@/lib/cloud-sync';
+import { getMidweekScheduleStatus } from '@/lib/timer-utils';
 import type { CloudSyncStatus, CloudUserInfo } from '@/lib/types';
 
 function enrichArrangementWithS99<
@@ -411,12 +412,14 @@ interface PersistedState {
   selectedWeekKey: string | null;
   lastAutoAppliedWeekMondayISO: string | null;
   lastCheckedWeekMondayISO: string | null;
+  lastAutoStartedScheduleKey: string | null;
   weekSyncNotice: WeekSyncNotice | null;
   homeCongregation: string;
   localSpeakers: LocalSpeaker[];
   talkArrangements: TalkArrangement[];
   speakerSpreadsheetRows: SpeakerSpreadsheetRow[];
   spreadsheetYears: number[];
+  arrangementYears: number[];
   externalCoordinators: ExternalCoordinator[];
   pastoreioFamilies: PastoreioFamily[];
   pastoreioPeople: PastoreioPerson[];
@@ -517,6 +520,7 @@ interface MeetingContextValue {
   refreshTalkThemesFromS99: (overrides?: Record<string, string>) => void;
   speakerSpreadsheetRows: SpeakerSpreadsheetRow[];
   spreadsheetYears: number[];
+  arrangementYears: number[];
   externalCoordinators: ExternalCoordinator[];
   addExternalCoordinator: (coord: Omit<ExternalCoordinator, 'id'>) => string;
   updateExternalCoordinator: (
@@ -537,6 +541,8 @@ interface MeetingContextValue {
   deleteSpreadsheetRow: (id: string) => void;
   addSpreadsheetYear: (year: number) => void;
   deleteSpreadsheetYear: (year: number) => void;
+  addArrangementYear: (year: number) => void;
+  deleteArrangementYear: (year: number) => void;
   syncSpreadsheetFromArrangements: (targetYear?: number) => number;
   pastoreioFamilies: PastoreioFamily[];
   pastoreioPeople: PastoreioPerson[];
@@ -580,6 +586,7 @@ interface MeetingContextValue {
   syncNow: () => Promise<void>;
   hydrated: boolean;
   nowMs: number;
+  preStartSecondsRemaining: number | null;
 }
 
 const MeetingContext = createContext<MeetingContextValue | null>(null);
@@ -612,12 +619,14 @@ function getInitialState(): PersistedState {
     selectedWeekKey: null,
     lastAutoAppliedWeekMondayISO: null,
     lastCheckedWeekMondayISO: null,
+    lastAutoStartedScheduleKey: null,
     weekSyncNotice: null,
     homeCongregation: '',
     localSpeakers: [],
     talkArrangements: [],
     speakerSpreadsheetRows: [],
     spreadsheetYears: [2026, 2027, 2028, 2029],
+    arrangementYears: [2026, 2027, 2028, 2029],
     externalCoordinators: [],
     pastoreioFamilies: [],
     pastoreioPeople: [],
@@ -870,6 +879,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
   const clientRevRef = useRef<number>(1);
   const syncDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeUidRef = useRef<string | null>(null);
+  const hydratedRef = useRef(false);
 
   if (fatalSyncError) {
     throw fatalSyncError;
@@ -932,6 +942,10 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
               lastAutoAppliedWeekMondayISO:
                 parsed.lastAutoAppliedWeekMondayISO ?? null,
               lastCheckedWeekMondayISO: parsed.lastCheckedWeekMondayISO ?? null,
+              lastAutoStartedScheduleKey:
+                typeof parsed.lastAutoStartedScheduleKey === 'string'
+                  ? parsed.lastAutoStartedScheduleKey
+                  : null,
               weekSyncNotice: parsed.weekSyncNotice ?? null,
               homeCongregation:
                 typeof parsed.homeCongregation === 'string'
@@ -975,6 +989,28 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
                       )
                     ).sort((a, b) => a - b)
                   : [2026, 2027, 2028, 2029],
+              arrangementYears: (() => {
+                const baseYears =
+                  Array.isArray(parsed.arrangementYears) &&
+                  parsed.arrangementYears.length > 0
+                    ? parsed.arrangementYears.filter(
+                        (y) => typeof y === 'number' && y >= 2020 && y <= 2100
+                      )
+                    : [2026, 2027, 2028, 2029];
+                const arrYearSet = new Set<number>(baseYears);
+                if (Array.isArray(parsed.talkArrangements)) {
+                  for (const arr of parsed.talkArrangements) {
+                    const y = Number(arr?.dateISO?.slice(0, 4));
+                    if (Number.isFinite(y) && y >= 2020 && y <= 2100) {
+                      arrYearSet.add(y);
+                    }
+                  }
+                }
+                const sortedYears = Array.from(arrYearSet).sort((a, b) => a - b);
+                return sortedYears.length > 0
+                  ? sortedYears
+                  : [2026, 2027, 2028, 2029];
+              })(),
               externalCoordinators: Array.isArray(parsed.externalCoordinators)
                 ? parsed.externalCoordinators
                 : [],
@@ -1060,6 +1096,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
         typeof navigator !== 'undefined' && 'wakeLock' in navigator
       );
       setNowMs(now);
+      hydratedRef.current = true;
       setHydrated(true);
     }, 0);
     return () => clearTimeout(id);
@@ -1111,6 +1148,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
       talkArrangements: state.talkArrangements,
       speakerSpreadsheetRows: state.speakerSpreadsheetRows,
       spreadsheetYears: state.spreadsheetYears,
+      arrangementYears: state.arrangementYears,
       externalCoordinators: state.externalCoordinators,
       pastoreioFamilies: state.pastoreioFamilies,
       pastoreioPeople: state.pastoreioPeople,
@@ -1134,6 +1172,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
       state.talkArrangements,
       state.speakerSpreadsheetRows,
       state.spreadsheetYears,
+      state.arrangementYears,
       state.externalCoordinators,
       state.pastoreioFamilies,
       state.pastoreioPeople,
@@ -1286,6 +1325,11 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
               orad.spreadsheetYears.length > 0
                 ? (orad.spreadsheetYears as number[])
                 : next.spreadsheetYears,
+            arrangementYears:
+              Array.isArray(orad.arrangementYears) &&
+              orad.arrangementYears.length > 0
+                ? (orad.arrangementYears as number[])
+                : next.arrangementYears,
             externalCoordinators: Array.isArray(orad.externalCoordinators)
               ? (orad.externalCoordinators as ExternalCoordinator[])
               : next.externalCoordinators,
@@ -1740,7 +1784,50 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
         if (baseState.lastCheckedWeekMondayISO !== currentWeek.mondayISO) {
           baseState = applyWeekSync(baseState, new Date(now));
         }
-        return applyTimerCatchup(baseState, now);
+        let nextState = applyTimerCatchup(baseState, now);
+
+        if (
+          hydratedRef.current &&
+          (nextState.timer.selectedMeeting ?? 'midweek') === 'midweek' &&
+          nextState.timer.phase === 'idle'
+        ) {
+          const midweekData = nextState.meetings.midweek;
+          const filtered = nextState.settings.autoTimeChairmanParts
+            ? midweekData.parts
+            : midweekData.parts.filter((p) => !p.isChairmanPart);
+          const firstTimed = filtered.findIndex((p) => !p.isInfoOnly);
+          const hasTimed = !midweekData.noTimedParts && firstTimed >= 0;
+
+          if (hasTimed) {
+            const scheduleStatus = getMidweekScheduleStatus(
+              now,
+              nextState.settings.midweekDay,
+              nextState.settings.midweekStartTime
+            );
+            if (
+              scheduleStatus?.isWithinAutoStartWindow &&
+              nextState.lastAutoStartedScheduleKey !==
+                scheduleStatus.scheduleKey
+            ) {
+              nextState = {
+                ...nextState,
+                lastAutoStartedScheduleKey: scheduleStatus.scheduleKey,
+                timer: {
+                  ...nextState.timer,
+                  selectedMeeting: 'midweek',
+                  activePartIndex: firstTimed >= 0 ? firstTimed : 0,
+                  phase: 'meeting_started',
+                  meetingElapsedSeconds: 0,
+                  lastMeetingTickAt: now,
+                  lastPartTickAt: null,
+                  meetingStartedAt: now,
+                },
+              };
+            }
+          }
+        }
+
+        return nextState;
       });
     };
 
@@ -1913,8 +2000,24 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
         ? allParts
         : allParts.filter((p) => !p.isChairmanPart);
       const firstTimed = filtered.findIndex((p) => !p.isInfoOnly);
+      const scheduleStatus =
+        mType === 'midweek'
+          ? getMidweekScheduleStatus(
+              now,
+              prev.settings.midweekDay,
+              prev.settings.midweekStartTime
+            )
+          : null;
+      const shouldMarkScheduleHandled = Boolean(
+        scheduleStatus &&
+          scheduleStatus.diffMs <= 120_000 &&
+          scheduleStatus.diffMs >= -15_000
+      );
       return {
         ...prev,
+        lastAutoStartedScheduleKey: shouldMarkScheduleHandled
+          ? scheduleStatus!.scheduleKey
+          : prev.lastAutoStartedScheduleKey,
         timer: {
           ...prev.timer,
           activePartIndex: firstTimed >= 0 ? firstTimed : 0,
@@ -2138,8 +2241,21 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
         completed: true,
       }));
 
+      const now = Date.now();
+      const scheduleStatus =
+        mType === 'midweek'
+          ? getMidweekScheduleStatus(
+              now,
+              prev.settings.midweekDay,
+              prev.settings.midweekStartTime
+            )
+          : null;
+
       return {
         ...prev,
+        lastAutoStartedScheduleKey: scheduleStatus?.isWithinAutoStartWindow
+          ? scheduleStatus.scheduleKey
+          : prev.lastAutoStartedScheduleKey,
         meetings: {
           ...prev.meetings,
           [mType]: {
@@ -2548,6 +2664,10 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
   const updateSettings = useCallback((patch: Partial<TimerSettings>) => {
     setState((prev) => ({
       ...prev,
+      lastAutoStartedScheduleKey:
+        patch.midweekDay !== undefined || patch.midweekStartTime !== undefined
+          ? null
+          : prev.lastAutoStartedScheduleKey,
       settings: { ...prev.settings, ...patch },
     }));
   }, []);
@@ -2603,33 +2723,47 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
 
   const resetMeetingTimers = useCallback((type: MeetingType) => {
     expiredChimedPartRef.current = null;
-    setState((prev) => ({
-      ...prev,
-      meetings: {
-        ...prev.meetings,
-        [type]: {
-          ...prev.meetings[type],
-          parts: prev.meetings[type].parts.map((p) => ({
-            ...p,
-            durationSeconds: p.originalDurationSeconds,
-            actualSeconds: 0,
-            completed: false,
-          })),
+    const now = Date.now();
+    setState((prev) => {
+      const scheduleStatus =
+        type === 'midweek'
+          ? getMidweekScheduleStatus(
+              now,
+              prev.settings.midweekDay,
+              prev.settings.midweekStartTime
+            )
+          : null;
+      return {
+        ...prev,
+        lastAutoStartedScheduleKey: scheduleStatus?.isWithinAutoStartWindow
+          ? scheduleStatus.scheduleKey
+          : prev.lastAutoStartedScheduleKey,
+        meetings: {
+          ...prev.meetings,
+          [type]: {
+            ...prev.meetings[type],
+            parts: prev.meetings[type].parts.map((p) => ({
+              ...p,
+              durationSeconds: p.originalDurationSeconds,
+              actualSeconds: 0,
+              completed: false,
+            })),
+          },
         },
-      },
-      timer:
-        prev.timer.selectedMeeting === type
-          ? {
-              ...prev.timer,
-              activePartIndex: 0,
-              phase: 'idle',
-              meetingElapsedSeconds: 0,
-              lastMeetingTickAt: null,
-              lastPartTickAt: null,
-              meetingStartedAt: null,
-            }
-          : prev.timer,
-    }));
+        timer:
+          prev.timer.selectedMeeting === type
+            ? {
+                ...prev.timer,
+                activePartIndex: 0,
+                phase: 'idle',
+                meetingElapsedSeconds: 0,
+                lastMeetingTickAt: null,
+                lastPartTickAt: null,
+                meetingStartedAt: null,
+              }
+            : prev.timer,
+      };
+    });
   }, []);
 
   const clearMeetingForNextWeek = useCallback((type: MeetingType) => {
@@ -2997,9 +3131,18 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
           s99Overrides,
           dismissedIds: loadDismissedSyncedArrangementIds(),
         });
+        const arrYear = Number(newArr.dateISO.slice(0, 4));
+        const nextArrYears =
+          Number.isFinite(arrYear) &&
+          arrYear >= 2020 &&
+          arrYear <= 2100 &&
+          !prev.arrangementYears.includes(arrYear)
+            ? [...prev.arrangementYears, arrYear].sort((a, b) => a - b)
+            : prev.arrangementYears;
         return {
           ...prev,
           talkArrangements: nextArrangements,
+          arrangementYears: nextArrYears,
           spreadsheetYears: synced.spreadsheetYears,
           speakerSpreadsheetRows: synced.speakerSpreadsheetRows,
         };
@@ -3048,11 +3191,17 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
         });
 
         const baseYears = new Set(prev.spreadsheetYears);
+        const arrYearSet = new Set(prev.arrangementYears);
         if (updatedArr) {
           const parsedYear = Number(
             (updatedArr as TalkArrangement).dateISO.slice(0, 4)
           );
-          if (Number.isFinite(parsedYear)) baseYears.add(parsedYear);
+          if (Number.isFinite(parsedYear)) {
+            baseYears.add(parsedYear);
+            if (parsedYear >= 2020 && parsedYear <= 2100) {
+              arrYearSet.add(parsedYear);
+            }
+          }
         }
 
         const synced = applyArrangementsSyncToState({
@@ -3067,6 +3216,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
         return {
           ...prev,
           talkArrangements: nextArrangements,
+          arrangementYears: Array.from(arrYearSet).sort((a, b) => a - b),
           spreadsheetYears: synced.spreadsheetYears,
           speakerSpreadsheetRows: synced.speakerSpreadsheetRows,
         };
@@ -3080,6 +3230,32 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
       ...prev,
       talkArrangements: prev.talkArrangements.filter((a) => a.id !== id),
     }));
+  }, []);
+
+  const addArrangementYear = useCallback((year: number) => {
+    if (!Number.isFinite(year) || year < 2020 || year > 2100) return;
+    setState((prev) => {
+      if (prev.arrangementYears.includes(year)) return prev;
+      return {
+        ...prev,
+        arrangementYears: [...prev.arrangementYears, year].sort(
+          (a, b) => a - b
+        ),
+      };
+    });
+  }, []);
+
+  const deleteArrangementYear = useCallback((year: number) => {
+    setState((prev) => {
+      if (prev.arrangementYears.length <= 1) return prev;
+      return {
+        ...prev,
+        arrangementYears: prev.arrangementYears.filter((y) => y !== year),
+        talkArrangements: prev.talkArrangements.filter(
+          (a) => !a.dateISO.startsWith(`${year}-`)
+        ),
+      };
+    });
   }, []);
 
   const refreshTalkThemesFromS99 = useCallback(
@@ -3254,6 +3430,14 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
           }
         }
 
+        const arrYearSet = new Set(prev.arrangementYears);
+        for (const incArr of payload.arrangements) {
+          const parsedYear = Number(incArr.dateISO?.slice(0, 4));
+          if (Number.isFinite(parsedYear) && parsedYear >= 2020 && parsedYear <= 2100) {
+            arrYearSet.add(parsedYear);
+          }
+        }
+
         return {
           ...prev,
           homeCongregation: payload.homeCongregation?.trim()
@@ -3261,6 +3445,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
             : prev.homeCongregation,
           localSpeakers: nextSpeakers,
           talkArrangements: nextArrangements,
+          arrangementYears: Array.from(arrYearSet).sort((a, b) => a - b),
           spreadsheetYears: nextSpreadsheetYears,
           speakerSpreadsheetRows: nextSpreadsheetRows,
         };
@@ -3685,6 +3870,40 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
+  const preStartSecondsRemaining = useMemo(() => {
+    if (!hydrated || nowMs <= 0) return null;
+    if ((state.timer.selectedMeeting ?? 'midweek') !== 'midweek') return null;
+    if (state.timer.phase !== 'idle') return null;
+    const midweekData = state.meetings.midweek;
+    if (midweekData.noTimedParts) return null;
+    const hasTimed = midweekData.parts.some(
+      (p) =>
+        !p.isInfoOnly &&
+        (state.settings.autoTimeChairmanParts || !p.isChairmanPart)
+    );
+    if (!hasTimed) return null;
+    const scheduleStatus = getMidweekScheduleStatus(
+      nowMs,
+      state.settings.midweekDay,
+      state.settings.midweekStartTime
+    );
+    if (!scheduleStatus) return null;
+    if (state.lastAutoStartedScheduleKey === scheduleStatus.scheduleKey) {
+      return null;
+    }
+    return scheduleStatus.preStartSecondsRemaining;
+  }, [
+    hydrated,
+    nowMs,
+    state.timer.selectedMeeting,
+    state.timer.phase,
+    state.meetings.midweek,
+    state.settings.autoTimeChairmanParts,
+    state.settings.midweekDay,
+    state.settings.midweekStartTime,
+    state.lastAutoStartedScheduleKey,
+  ]);
+
   const value: MeetingContextValue = {
     activeSidebarTab,
     setActiveSidebarTab,
@@ -3757,6 +3976,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     refreshTalkThemesFromS99,
     speakerSpreadsheetRows: state.speakerSpreadsheetRows,
     spreadsheetYears: state.spreadsheetYears,
+    arrangementYears: state.arrangementYears,
     externalCoordinators: state.externalCoordinators,
     addExternalCoordinator,
     updateExternalCoordinator,
@@ -3768,6 +3988,8 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     deleteSpreadsheetRow,
     addSpreadsheetYear,
     deleteSpreadsheetYear,
+    addArrangementYear,
+    deleteArrangementYear,
     syncSpreadsheetFromArrangements,
     pastoreioFamilies: state.pastoreioFamilies,
     pastoreioPeople: state.pastoreioPeople,
@@ -3803,6 +4025,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     syncNow,
     hydrated,
     nowMs,
+    preStartSecondsRemaining,
   };
 
   return (

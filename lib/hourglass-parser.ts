@@ -65,6 +65,12 @@ const PRAYER_KEYWORD_REGEX =
 const SONG_KEYWORD_REGEX =
   /(?:^|[\s|•·\-–;,)])(?:C[âa]ntico|Canto)(?:\s+(?:inicial|intermedi[áa]rio|final|de\s+abertura|de\s+encerramento))?(?:\s*(?:n[º°.]?\s*)?[:\-–—]?\s*)(\d{1,3})(?=$|[\s:.\-–—|,;()•·/])(?!(?::\d))(.*)$/i;
 
+const TIME_ONLY_SEGMENT_REGEX =
+  /^\d{1,2}[:h]\d{2}(?:\s*(?:h|hs|hrs?))?(?:\s*[-–aàs]\s*\d{1,2}[:h]\d{2}(?:\s*(?:h|hs|hrs?))?)?$/i;
+
+const PRINT_TIMESTAMP_LINE_REGEX =
+  /^\d{1,2}\/\d{1,2}\/\d{2,4}(?:[,\s]+\d{1,2}:\d{2}(?::\d{2})?)?$/;
+
 function hasExplicitPrayerWithSong(text: string): boolean {
   return (
     /(?:^|[|•·;/,]\s*|\be\s+)ora[çc][ãa]o\b|ora[çc][ãa]o(?:\s+(?:inicial|final|de\s+abertura|de\s+encerramento))?\s*[:\-–]|ora[çc][ãa]o\s+(?:inicial|final|de\s+abertura|de\s+encerramento)\b/i.test(
@@ -111,9 +117,18 @@ function formatBibleBookTitleCase(book: string): string {
 }
 
 export function cleanBibleWeekText(raw?: string): string {
-  const base = (raw ?? '')
-    .split('|')[0]
+  const firstNonTimeSegment =
+    (raw ?? '')
+      .split('|')
+      .map((s) => s.trim())
+      .find((s) => Boolean(s) && !TIME_ONLY_SEGMENT_REGEX.test(s)) ?? '';
+
+  const base = firstNonTimeSegment
     .replace(/^\s*(?:Leitura(?:\s+da\s+B[íi]blia)?)\s*[:\-–]\s*/i, '')
+    .replace(
+      /^\s*\d{1,2}[:h]\d{2}(?:\s*(?:h|hs|hrs?))?(?:\s*[-–]\s*|\s+)(?=[A-Za-zÀ-ÖØ-öø-ÿ])/i,
+      ''
+    )
     .replace(
       /\s*(?:[|•·;/]|\s)\s*(?:Presidente|Canto|C[âa]ntico\s+\d+|Ora[çc][ãa]o|Sal[ãa]o|Sala\s+[A-Z0-9]+|Coment[áa]rios|TESOUROS)\b.*$/i,
       ''
@@ -121,7 +136,7 @@ export function cleanBibleWeekText(raw?: string): string {
     .replace(/\s+/g, ' ')
     .trim();
 
-  if (!base) return '';
+  if (!base || TIME_ONLY_SEGMENT_REGEX.test(base)) return '';
 
   const bibleMatch = base.match(
     /^((?:[1-3](?:[º°]\.?)?\s+)?[A-Za-zÀ-ÖØ-öø-ÿ]+(?:\s+(?:de|da|do|das|dos)\s+[A-Za-zÀ-ÖØ-öø-ÿ]+)*)\s+(\d+(?:\s*(?:[-–,:;]|e|a)\s*\d+)*)/i
@@ -330,7 +345,11 @@ export function splitWeekTextAndChairman(
     }
   }
 
-  const normalizedWeekForCheck = weekSource.split('|')[0].trim();
+  const normalizedWeekForCheck =
+    weekSource
+      .split('|')
+      .map((s) => s.trim())
+      .find((s) => Boolean(s) && !TIME_ONLY_SEGMENT_REGEX.test(s)) ?? '';
   if (
     normalizedWeekForCheck &&
     !/\d/.test(normalizedWeekForCheck) &&
@@ -383,13 +402,18 @@ export function formatCleanMeetingHeader(
   const pipeParts = trimmed.split(/\s*\|\s*/);
   if (pipeParts.length >= 2) {
     const datePart = pipeParts[0];
-    const combinedRemainder = pipeParts.slice(1).join(' | ');
+    const nonTimeParts = pipeParts
+      .slice(1)
+      .map((s) => s.trim())
+      .filter((s) => Boolean(s) && !TIME_ONLY_SEGMENT_REGEX.test(s));
+    const combinedRemainder = nonTimeParts.join(' | ');
     const remainderChairmanSplit = splitWeekTextAndChairman(
       combinedRemainder,
       explicitChairman
     );
+    const firstNonTime = nonTimeParts[0] ?? '';
     const firstSegmentSplit = splitWeekTextAndChairman(
-      pipeParts[1],
+      firstNonTime,
       explicitChairman
     );
     let cleanWeekText =
@@ -398,7 +422,7 @@ export function formatCleanMeetingHeader(
         ? remainderChairmanSplit.weekText
         : firstSegmentSplit.weekText) ||
       remainderChairmanSplit.weekText ||
-      cleanBibleWeekText(pipeParts[1]);
+      cleanBibleWeekText(firstNonTime);
 
     if (
       explicitWeekClean &&
@@ -476,6 +500,7 @@ function parsePortugueseDateToISO(dateStr: string): {
 function isLineHeaderStopper(line: string): boolean {
   const trimmed = line.trim();
   if (!trimmed) return true;
+  if (PRINT_TIMESTAMP_LINE_REGEX.test(trimmed)) return true;
   if (WEEK_HEADER_REGEX.test(trimmed)) return true;
   if (DATE_ONLY_HEADER_REGEX.test(trimmed)) return true;
   if (DATE_WITH_TRAILING_PIPE_REGEX.test(trimmed)) return true;
@@ -623,6 +648,7 @@ export function parseHourglassPdfText(rawText: string): ExtractedMeetingBlock[] 
     if (i + 1 < lines.length) {
       const nextLine = lines[i + 1];
       const isSectionOrPartStopper =
+        PRINT_TIMESTAMP_LINE_REGEX.test(nextLine) ||
         WEEK_HEADER_REGEX.test(nextLine) ||
         DATE_ONLY_HEADER_REGEX.test(nextLine) ||
         DATE_WITH_TRAILING_PIPE_REGEX.test(nextLine) ||
@@ -710,8 +736,12 @@ export function parseHourglassPdfText(rawText: string): ExtractedMeetingBlock[] 
 
         const looksLikeContinuation =
           Boolean(nextLeft) &&
-          !/^(?:SAL[ÃA]O|SALA\b|LOCAL\b|HOR[ÁA]RIO\b|AUDIT[ÓO]RIO\b|\d{1,2}:\d{2}\b)/i.test(
+          !PRINT_TIMESTAMP_LINE_REGEX.test(nextLeft) &&
+          !/^(?:SAL[ÃA]O|SALA\b|LOCAL\b|HOR[ÁA]RIO\b|AUDIT[ÓO]RIO\b)/i.test(
             nextLeft
+          ) &&
+          !(
+            /^\d{1,2}[:h]\d{2}\b/i.test(nextLeft) && !nextLeft.includes('|')
           ) &&
           (nextLeft.startsWith('|') ||
             CHAPTER_SEQUENCE_REGEX.test(nextLeft) ||
@@ -740,7 +770,7 @@ export function parseHourglassPdfText(rawText: string): ExtractedMeetingBlock[] 
       const leftPipeSegments = combinedLeft
         .split('|')
         .map((s) => s.trim())
-        .filter(Boolean);
+        .filter((s) => Boolean(s) && !TIME_ONLY_SEGMENT_REGEX.test(s));
 
       const rawWeekText = leftPipeSegments[0] || '';
       const rawAfterSecondPipe = leftPipeSegments.slice(1).join(' | ').trim();
