@@ -648,7 +648,12 @@ export default function ChairmanTimerView() {
   const showFixedBottomBar =
     !meetings[activeMeetingType].noTimedParts && hasTimedParts;
 
-  const isPreStartCountdown = preStartSecondsRemaining !== null;
+  const preStartStage: 'none' | 'green' | 'yellow' =
+    preStartSecondsRemaining === null
+      ? 'none'
+      : preStartSecondsRemaining <= 10
+        ? 'yellow'
+        : 'green';
 
   return (
     <div className={`space-y-5 ${showFixedBottomBar ? 'pb-[84px]' : ''}`}>
@@ -656,32 +661,40 @@ export default function ChairmanTimerView() {
       <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-[#18171C]/10 dark:border-white/[0.08]">
         <div
           className={`flex items-center gap-2 text-sm sm:text-base shrink-0 transition-colors ${
-            isPreStartCountdown
-              ? 'px-2.5 py-1 -my-1 rounded-xl bg-sky-400/15 dark:bg-sky-400/15 border border-sky-400/40 dark:border-sky-400/35 text-sky-600 dark:text-sky-300 animate-prestart-blue'
-              : 'text-[#18171C]/80 dark:text-[#F4F4F6]/80'
+            preStartStage === 'yellow'
+              ? 'px-2.5 py-1 -my-1 rounded-xl bg-amber-300/25 dark:bg-amber-400/18 border border-amber-500/45 dark:border-amber-400/40 text-amber-700 dark:text-amber-300 animate-prestart-blue'
+              : preStartStage === 'green'
+                ? 'px-2.5 py-1 -my-1 rounded-xl bg-emerald-400/15 dark:bg-emerald-400/15 border border-emerald-500/40 dark:border-emerald-400/35 text-emerald-700 dark:text-emerald-300 animate-prestart-blue'
+                : 'text-[#18171C]/80 dark:text-[#F4F4F6]/80'
           }`}
         >
           <Clock
             className={`w-4 h-4 sm:w-5 sm:h-5 shrink-0 ${
-              isPreStartCountdown
-                ? 'text-sky-600 dark:text-sky-300'
-                : 'text-[#2756CA] dark:text-[#7AA2FF]'
+              preStartStage === 'yellow'
+                ? 'text-amber-600 dark:text-amber-300'
+                : preStartStage === 'green'
+                  ? 'text-emerald-600 dark:text-emerald-300'
+                  : 'text-[#2756CA] dark:text-[#7AA2FF]'
             }`}
           />
           <span
             className={
-              isPreStartCountdown
-                ? 'text-sky-700/85 dark:text-sky-200/85 font-medium'
-                : 'text-[#18171C]/65 dark:text-[#F4F4F6]/65'
+              preStartStage === 'yellow'
+                ? 'text-amber-800/85 dark:text-amber-200/85 font-medium'
+                : preStartStage === 'green'
+                  ? 'text-emerald-700/85 dark:text-emerald-200/85 font-medium'
+                  : 'text-[#18171C]/65 dark:text-[#F4F4F6]/65'
             }
           >
             {nowMs > 0 ? formatCurrentDateLabel(new Date(nowMs)) : '--'}
           </span>
           <span
             className={`font-display font-semibold tabular-nums ${
-              isPreStartCountdown
-                ? 'text-sky-600 dark:text-sky-300'
-                : 'text-[#18171C] dark:text-[#F4F4F6]'
+              preStartStage === 'yellow'
+                ? 'text-amber-700 dark:text-amber-300'
+                : preStartStage === 'green'
+                  ? 'text-emerald-700 dark:text-emerald-300'
+                  : 'text-[#18171C] dark:text-[#F4F4F6]'
             }`}
           >
             {nowMs > 0 ? formatClockTime(new Date(nowMs)) : '--:--:--'}

@@ -19,7 +19,7 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import ConfirmDialog from './ConfirmDialog';
-import CatalogLookupInput from './CatalogLookupInput';
+import TalkOrEventModal from './TalkOrEventModal';
 import { useMeeting } from './MeetingProvider';
 import {
   CoordinatorStatusColor,
@@ -36,17 +36,10 @@ import {
 } from '@/lib/week-utils';
 import {
   areSameCongregationFull,
-  doesCongregationMatchQuery,
-  findBestCongregationMatch,
   isCongregationOrCityMatch,
   normalizeCongregationText,
   pickMoreCompleteCongregationName,
 } from '@/lib/congregation-utils';
-import {
-  findS99OutlineNumberByTitle,
-  findS99TitleByOutlineNumber,
-  getMergedS99Themes,
-} from '@/lib/s99-talk-themes';
 import {
   formatBrazilianPhoneDisplay,
   formatBrazilianPhoneInput,
@@ -108,15 +101,6 @@ const RATING_LABEL: Record<SpeakerPerformanceRating, string> = {
   medio: 'Médio',
   ruim: 'Ruim',
 };
-
-const SPECIAL_TALK_OPTIONS: {
-  value: SpecialTalkType;
-  label: string;
-}[] = [
-  { value: 'public', label: 'Discurso Público' },
-  { value: 'special_talk', label: 'Discurso Especial' },
-  { value: 'special_meeting', label: 'Reunião Especial' },
-];
 
 function resolveSpecialTalkType(row: SpeakerSpreadsheetRow): SpecialTalkType {
   if (row.specialTalkType) return row.specialTalkType;
@@ -423,23 +407,16 @@ export default function SpeakersSpreadsheetView() {
     updateExternalCoordinator,
     deleteExternalCoordinator,
     clearAllExternalCoordinators,
-    addSpreadsheetRow,
     updateSpreadsheetRow,
     updateSpreadsheetRowsByIds,
     deleteSpreadsheetRow,
     addSpreadsheetYear,
     deleteSpreadsheetYear,
     syncSpreadsheetFromArrangements,
-    s99Overrides,
     settings,
     hydrated,
     nowMs,
   } = useMeeting();
-
-  const outlinesCatalog = useMemo(
-    () => getMergedS99Themes(s99Overrides),
-    [s99Overrides]
-  );
 
   useEffect(() => {
     if (!hydrated || talkArrangements.length === 0) return;
@@ -500,28 +477,44 @@ export default function SpeakersSpreadsheetView() {
   } | null>(null);
 
   const isOutgoingScope = activeScopeFilter === 'outgoing';
+  const stickyTopBarRef = useRef<HTMLDivElement | null>(null);
+  const [stickyNeedsMenuClearance, setStickyNeedsMenuClearance] =
+    useState(false);
+
+  useEffect(() => {
+    const updateClearance = () => {
+      const bar = stickyTopBarRef.current;
+      const main = bar?.closest('main');
+      if (!bar || !main) {
+        setStickyNeedsMenuClearance(false);
+        return;
+      }
+      const barRect = bar.getBoundingClientRect();
+      const mainRect = main.getBoundingClientRect();
+      const isPinned =
+        main.scrollTop > 12 && barRect.top <= mainRect.top + 8;
+      const overlapsCorner = barRect.left < 76;
+      setStickyNeedsMenuClearance(isPinned && overlapsCorner);
+    };
+
+    const bar = stickyTopBarRef.current;
+    const main = bar?.closest('main');
+    updateClearance();
+    main?.addEventListener('scroll', updateClearance, { passive: true });
+    window.addEventListener('resize', updateClearance);
+
+    return () => {
+      main?.removeEventListener('scroll', updateClearance);
+      window.removeEventListener('resize', updateClearance);
+    };
+  }, [showCoordSummary, activeYear]);
 
   // Row editor modal state
   const [modalOpen, setModalOpen] = useState(false);
-  const [editingRowId, setEditingRowId] = useState<string | null>(null);
-  const [formKind, setFormKind] = useState<SpreadsheetRowKind>('talk');
-  const [formArrangementType, setFormArrangementType] =
-    useState<TalkArrangementType>('incoming');
-  const [formYear, setFormYear] = useState<number>(2026);
-  const [formDateISO, setFormDateISO] = useState('2026-08-02');
-  const [formDateDisplay, setFormDateDisplay] = useState('');
-  const [formCongregationCity, setFormCongregationCity] = useState('');
-  const [formSpeakerName, setFormSpeakerName] = useState('');
-  const [formOutlineNumber, setFormOutlineNumber] = useState('');
-  const [formThemeTitle, setFormThemeTitle] = useState('');
-  const [formSpeakerRating, setFormSpeakerRating] = useState<
-    SpeakerPerformanceRating | ''
-  >('');
-  const [formTalkNotes, setFormTalkNotes] = useState('');
-  const [formSpecialTalkType, setFormSpecialTalkType] =
-    useState<SpecialTalkType>('public');
-  const [formError, setFormError] = useState<string | null>(null);
-  const [congDropdownOpen, setCongDropdownOpen] = useState(false);
+  const [editingRow, setEditingRow] = useState<SpeakerSpreadsheetRow | null>(null);
+  const [modalInitialDateISO, setModalInitialDateISO] = useState('');
+  const [modalInitialKind, setModalInitialKind] =
+    useState<SpreadsheetRowKind>('talk');
 
   const arrangementById = useMemo(
     () => new Map(talkArrangements.map((a) => [a.id, a])),
@@ -942,122 +935,6 @@ export default function SpeakersSpreadsheetView() {
     });
   }, [coordinatorDirectory, searchQuery, coordRatingFilter]);
 
-  // Apenas congregações que possuem coordenador/informações cadastradas
-  // (exclui congregações puxadas de PDF sem dados de coordenador e agrupa abreviações/nomes completos)
-  const registeredCongregations = useMemo(() => {
-    const list: {
-      congregationCity: string;
-      coordinatorName: string;
-      coordinatorPhone: string;
-      coordinatorArrangementText: string;
-      coordinatorRating?: SpeakerPerformanceRating;
-      coordinatorNotes: string;
-      talksCount: number;
-    }[] = [];
-
-    for (const ext of externalCoordinators) {
-      const name = ext.congregationCity.trim();
-      if (!name) continue;
-      list.push({
-        congregationCity: name,
-        coordinatorName: ext.coordinatorName.trim(),
-        coordinatorPhone: ext.coordinatorPhone?.trim() || '',
-        coordinatorArrangementText:
-          ext.coordinatorArrangementText?.trim() || '',
-        coordinatorRating: ext.coordinatorRating,
-        coordinatorNotes: ext.coordinatorNotes?.trim() || '',
-        talksCount: 0,
-      });
-    }
-
-    for (const row of speakerSpreadsheetRows) {
-      if (row.kind !== 'talk') continue;
-      const name = row.congregationCity.trim();
-      if (!name) continue;
-
-      const coordName = row.coordinatorName?.trim() || '';
-      const coordPhone = row.coordinatorPhone?.trim() || '';
-      const coordNotes = row.coordinatorNotes?.trim() || '';
-      const coordArrText = row.coordinatorArrangementText?.trim() || '';
-      const hasCoordinatorInfo = Boolean(
-        coordName || coordPhone || row.coordinatorRating || coordNotes || coordArrText
-      );
-      if (!hasCoordinatorInfo) continue;
-
-      const normCoord = normalizeCongregationText(coordName);
-      const existing = list.find((item) => {
-        if (areSameCongregationFull(item.congregationCity, name)) {
-          const itemCoord = normalizeCongregationText(item.coordinatorName);
-          return !normCoord || !itemCoord || normCoord === itemCoord;
-        }
-        if (
-          normCoord &&
-          normalizeCongregationText(item.coordinatorName) === normCoord &&
-          isCongregationOrCityMatch(item.congregationCity, name)
-        ) {
-          return true;
-        }
-        return false;
-      });
-
-      if (!existing) {
-        list.push({
-          congregationCity: name,
-          coordinatorName: coordName,
-          coordinatorPhone: coordPhone,
-          coordinatorArrangementText: coordArrText,
-          coordinatorRating: row.coordinatorRating,
-          coordinatorNotes: coordNotes,
-          talksCount: 1,
-        });
-      } else {
-        existing.talksCount += 1;
-        existing.congregationCity = pickMoreCompleteCongregationName(
-          existing.congregationCity,
-          name
-        );
-        if (!existing.coordinatorName && coordName) {
-          existing.coordinatorName = coordName;
-        }
-        if (!existing.coordinatorPhone && coordPhone) {
-          existing.coordinatorPhone = coordPhone;
-        }
-        if (!existing.coordinatorArrangementText && coordArrText) {
-          existing.coordinatorArrangementText = coordArrText;
-        }
-        if (!existing.coordinatorRating && row.coordinatorRating) {
-          existing.coordinatorRating = row.coordinatorRating;
-        }
-        if (!existing.coordinatorNotes && coordNotes) {
-          existing.coordinatorNotes = coordNotes;
-        }
-      }
-    }
-
-    return list.sort((a, b) =>
-      a.congregationCity.localeCompare(b.congregationCity, 'pt-BR')
-    );
-  }, [externalCoordinators, speakerSpreadsheetRows]);
-
-  const matchingCongregations = useMemo(() => {
-    if (!formCongregationCity.trim()) return registeredCongregations;
-    return registeredCongregations.filter((c) =>
-      doesCongregationMatchQuery(
-        c.congregationCity,
-        c.coordinatorName,
-        formCongregationCity
-      )
-    );
-  }, [registeredCongregations, formCongregationCity]);
-
-  const matchedExactCongregation = useMemo(() => {
-    if (!formCongregationCity.trim()) return null;
-    return findBestCongregationMatch(
-      formCongregationCity,
-      registeredCongregations
-    );
-  }, [registeredCongregations, formCongregationCity]);
-
   const getTodayISO = () => {
     const refDate = nowMs > 0 ? new Date(nowMs) : new Date();
     const y = refDate.getFullYear();
@@ -1070,24 +947,9 @@ export default function SpeakersSpreadsheetView() {
     dateISO: string,
     kind: SpreadsheetRowKind = 'talk'
   ) => {
-    const targetYear = Number(dateISO.slice(0, 4)) || activeYear;
-    setEditingRowId(null);
-    setFormKind(kind);
-    setFormArrangementType(
-      activeScopeFilter === 'outgoing' ? 'outgoing' : 'incoming'
-    );
-    setFormYear(targetYear);
-    setFormDateISO(dateISO);
-    setFormDateDisplay('');
-    setFormCongregationCity('');
-    setFormSpeakerName('');
-    setFormOutlineNumber('');
-    setFormThemeTitle('');
-    setFormSpeakerRating('');
-    setFormTalkNotes('');
-    setFormSpecialTalkType('public');
-    setFormError(null);
-    setCongDropdownOpen(false);
+    setEditingRow(null);
+    setModalInitialKind(kind);
+    setModalInitialDateISO(dateISO);
     setModalOpen(true);
   };
 
@@ -1096,271 +958,8 @@ export default function SpeakersSpreadsheetView() {
   };
 
   const openEditRowModal = (row: SpeakerSpreadsheetRow) => {
-    setEditingRowId(row.id);
-    setFormKind(row.kind);
-    setFormArrangementType(resolveRowType(row));
-    setFormYear(row.year);
-    setFormDateISO(row.dateISO);
-    setFormDateDisplay(row.dateDisplay ?? '');
-    setFormCongregationCity(row.congregationCity);
-    setFormSpeakerName(row.speakerName);
-    setFormOutlineNumber(row.outlineNumber);
-    setFormThemeTitle(row.themeTitle);
-    setFormSpeakerRating(row.speakerRating ?? '');
-    setFormTalkNotes(row.talkNotes ?? '');
-    setFormSpecialTalkType(resolveSpecialTalkType(row));
-    setFormError(null);
-    setCongDropdownOpen(false);
+    setEditingRow(row);
     setModalOpen(true);
-  };
-
-  const applyCongregationData = (item: { congregationCity: string }) => {
-    setFormCongregationCity(item.congregationCity);
-    setCongDropdownOpen(false);
-  };
-
-  const handleCongregationInputChange = (val: string) => {
-    setFormCongregationCity(val);
-    setCongDropdownOpen(true);
-  };
-
-  const handleOutlineChange = (val: string) => {
-    setFormOutlineNumber(val);
-    const trimmed = val.trim();
-    if (!trimmed) return;
-    const foundTitle = findS99TitleByOutlineNumber(
-      trimmed,
-      s99Overrides
-    );
-    if (foundTitle) {
-      setFormThemeTitle(foundTitle);
-    }
-  };
-
-  const handleSaveRow = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!formDateISO) {
-      setFormError('Informe a data para ordenar a linha na planilha.');
-      return;
-    }
-    if (!formCongregationCity.trim()) {
-      setFormError(
-        formKind === 'event'
-          ? 'Informe o nome do evento (ex: Congresso Regional).'
-          : 'Informe a congregação e cidade.'
-      );
-      return;
-    }
-
-    const derivedYear = Number(formDateISO.slice(0, 4)) || formYear;
-    const cleanCong = formCongregationCity.trim();
-    const matchedCong =
-      formKind === 'talk'
-        ? findBestCongregationMatch(cleanCong, registeredCongregations)
-        : null;
-    const existingRow = editingRowId
-      ? speakerSpreadsheetRows.find((r) => r.id === editingRowId)
-      : undefined;
-    const keptSameCong =
-      Boolean(existingRow) &&
-      areSameCongregationFull(existingRow!.congregationCity, cleanCong);
-
-    const resolvedCoordName =
-      formKind !== 'talk'
-        ? undefined
-        : keptSameCong && existingRow?.coordinatorName
-          ? existingRow.coordinatorName
-          : matchedCong?.coordinatorName || undefined;
-    const resolvedCoordPhone =
-      formKind !== 'talk'
-        ? undefined
-        : keptSameCong && existingRow?.coordinatorPhone
-          ? existingRow.coordinatorPhone
-          : matchedCong?.coordinatorPhone || undefined;
-    const resolvedCoordArrangementText =
-      formKind !== 'talk'
-        ? undefined
-        : keptSameCong && existingRow?.coordinatorArrangementText
-          ? existingRow.coordinatorArrangementText
-          : matchedCong?.coordinatorArrangementText || undefined;
-    const resolvedCoordRating =
-      formKind !== 'talk'
-        ? undefined
-        : keptSameCong && existingRow?.coordinatorRating
-          ? existingRow.coordinatorRating
-          : matchedCong?.coordinatorRating || undefined;
-    const resolvedCoordNotes =
-      formKind !== 'talk'
-        ? undefined
-        : keptSameCong && existingRow?.coordinatorNotes
-          ? existingRow.coordinatorNotes
-          : matchedCong?.coordinatorNotes || undefined;
-
-    const derivedColorFromRating: CoordinatorStatusColor =
-      formKind !== 'talk' || !resolvedCoordRating
-        ? 'none'
-        : resolvedCoordRating === 'ruim'
-          ? 'red'
-          : resolvedCoordRating === 'medio'
-            ? 'yellow'
-            : 'green';
-
-    const isSpecialTalk =
-      formKind === 'talk' && formSpecialTalkType !== 'public';
-
-    const payload: Omit<SpeakerSpreadsheetRow, 'id'> = {
-      year: derivedYear,
-      kind: formKind,
-      arrangementType: formKind === 'talk' ? formArrangementType : undefined,
-      specialTalkType: formKind === 'talk' ? formSpecialTalkType : undefined,
-      dateISO: formDateISO,
-      dateDisplay: formDateDisplay.trim() || undefined,
-      congregationCity: cleanCong,
-      speakerName: formKind === 'talk' ? formSpeakerName.trim() : '',
-      outlineNumber: formKind === 'talk' ? formOutlineNumber.trim() : '',
-      themeTitle: formKind === 'talk' ? formThemeTitle.trim() : '',
-      speakerRating:
-        formKind === 'talk' && formSpeakerRating
-          ? formSpeakerRating
-          : undefined,
-      talkNotes: formTalkNotes.trim() || undefined,
-      coordinatorName: resolvedCoordName,
-      coordinatorPhone: resolvedCoordPhone,
-      coordinatorArrangementText: resolvedCoordArrangementText,
-      coordinatorStatusColor: derivedColorFromRating,
-      coordinatorRating: resolvedCoordRating,
-      coordinatorNotes: resolvedCoordNotes,
-      highlightRow: isSpecialTalk,
-    };
-
-    if (editingRowId) {
-      updateSpreadsheetRow(editingRowId, payload);
-    } else {
-      addSpreadsheetRow(payload);
-    }
-
-    const isLocalHomeTalk =
-      formKind === 'talk' && formArrangementType === 'local_home';
-
-    if (isSpecialTalk) {
-      const wasAlreadySpecial =
-        Boolean(existingRow) &&
-        resolveSpecialTalkType(existingRow!) !== 'public';
-      const shouldMirror = !editingRowId || !wasAlreadySpecial;
-
-      if (shouldMirror) {
-        if (formArrangementType !== 'outgoing') {
-          const hasOutgoingOnDate = speakerSpreadsheetRows.some(
-            (r) =>
-              r.id !== editingRowId &&
-              r.kind === 'talk' &&
-              resolveRowType(r) === 'outgoing' &&
-              r.dateISO === formDateISO
-          );
-          if (!hasOutgoingOnDate) {
-            addSpreadsheetRow({
-              year: derivedYear,
-              kind: 'talk',
-              arrangementType: 'outgoing',
-              specialTalkType: formSpecialTalkType,
-              dateISO: formDateISO,
-              dateDisplay: formDateDisplay.trim() || undefined,
-              congregationCity: cleanCong,
-              speakerName: '',
-              outlineNumber: formOutlineNumber.trim(),
-              themeTitle: formThemeTitle.trim(),
-              speakerRating: undefined,
-              talkNotes: formTalkNotes.trim() || undefined,
-              coordinatorStatusColor: 'none',
-              highlightRow: true,
-            });
-          }
-        } else if (!editingRowId) {
-          const hasIncomingOrLocalOnDate = speakerSpreadsheetRows.some(
-            (r) =>
-              r.id !== editingRowId &&
-              r.kind === 'talk' &&
-              resolveRowType(r) !== 'outgoing' &&
-              r.dateISO === formDateISO
-          );
-          if (!hasIncomingOrLocalOnDate) {
-            addSpreadsheetRow({
-              year: derivedYear,
-              kind: 'talk',
-              arrangementType: 'local_home',
-              specialTalkType: formSpecialTalkType,
-              dateISO: formDateISO,
-              dateDisplay: formDateDisplay.trim() || undefined,
-              congregationCity: cleanCong,
-              speakerName: formSpeakerName.trim(),
-              outlineNumber: formOutlineNumber.trim(),
-              themeTitle: formThemeTitle.trim(),
-              speakerRating: formSpeakerRating || undefined,
-              talkNotes: formTalkNotes.trim() || undefined,
-              coordinatorName: resolvedCoordName,
-              coordinatorPhone: resolvedCoordPhone,
-              coordinatorArrangementText: resolvedCoordArrangementText,
-              coordinatorStatusColor: derivedColorFromRating,
-              coordinatorRating: resolvedCoordRating,
-              coordinatorNotes: resolvedCoordNotes,
-              highlightRow: true,
-            });
-          }
-        }
-      }
-    } else if (isLocalHomeTalk) {
-      const wasAlreadyLocalHome =
-        Boolean(existingRow) && resolveRowType(existingRow!) === 'local_home';
-      const shouldMirrorLocal = !editingRowId || !wasAlreadyLocalHome;
-
-      if (shouldMirrorLocal) {
-        const hasOutgoingOnDate = speakerSpreadsheetRows.some(
-          (r) =>
-            r.id !== editingRowId &&
-            r.kind === 'talk' &&
-            resolveRowType(r) === 'outgoing' &&
-            r.dateISO === formDateISO
-        );
-        if (!hasOutgoingOnDate) {
-          addSpreadsheetRow({
-            year: derivedYear,
-            kind: 'talk',
-            arrangementType: 'outgoing',
-            specialTalkType: 'public',
-            dateISO: formDateISO,
-            dateDisplay: formDateDisplay.trim() || undefined,
-            congregationCity: cleanCong,
-            speakerName: '',
-            outlineNumber: '',
-            themeTitle: '',
-            talkNotes: 'Feito arranjo local',
-            coordinatorStatusColor: 'none',
-            highlightRow: false,
-          });
-        }
-      }
-    }
-
-    setSelectedYear(derivedYear);
-    setModalOpen(false);
-    setEditingRowId(null);
-  };
-
-  const handleDeleteEditingRow = () => {
-    if (!editingRowId) return;
-    const rowIdToDelete = editingRowId;
-    setPendingConfirm({
-      title: 'Excluir registro da planilha',
-      description:
-        'Tem certeza que deseja excluir este registro da planilha? Todas as informações desta linha serão removidas.',
-      confirmLabel: 'Excluir',
-      onConfirm: () => {
-        deleteSpreadsheetRow(rowIdToDelete);
-        setPendingConfirm(null);
-        setModalOpen(false);
-        setEditingRowId(null);
-      },
-    });
   };
 
   const handleExportPdf = () => {
@@ -1717,7 +1316,12 @@ export default function SpeakersSpreadsheetView() {
 
       {/* Caixa principal fixa no topo ao rolar: 3 botões de visualização + ano/setas, seguida da área de Coordenadores ou da Planilha */}
       <section className="rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/[0.12] shadow-xs dark:shadow-none">
-        <div className="sticky top-0 z-30 rounded-t-2xl bg-white dark:bg-[#18171C] border-b-2 border-[#18171C]/25 dark:border-white/20 shadow-xs">
+        <div
+          ref={stickyTopBarRef}
+          className={`sticky top-0 z-30 rounded-t-2xl bg-white/95 dark:bg-[#18171C]/95 backdrop-blur-md border-b-2 border-[#18171C]/25 dark:border-white/20 shadow-xs transition-[padding] duration-150 ${
+            stickyNeedsMenuClearance ? 'pl-[56px] sm:pl-[64px]' : ''
+          }`}
+        >
           <div className="h-[80px] flex flex-row flex-nowrap items-stretch justify-between overflow-x-auto overflow-y-hidden">
             <div className="flex-1 min-w-max px-2 sm:px-4 pt-3 pb-0 flex items-end justify-center border-r border-[#18171C]/15 dark:border-white/15">
               <div className="inline-flex flex-nowrap items-center justify-center gap-1 sm:gap-1.5 p-1 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08] shrink-0">
@@ -2547,426 +2151,22 @@ export default function SpeakersSpreadsheetView() {
       )}
       </section>
 
-      {/* Modal de Adição / Edição de Linha, Anotações Atuais/Futuras e Notas */}
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-3 sm:p-4">
-          <div className="w-[90vw] max-w-[90vw] sm:max-w-[500px] max-h-[88dvh] overflow-y-auto rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/12 p-4 sm:p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#18171C]/10 dark:border-white/10">
-              <h3 className="font-display text-base sm:text-lg font-bold text-[#18171C] dark:text-[#F4F4F6]">
-                {editingRowId
-                  ? 'Editar Registro e Avaliações'
-                  : 'Novo Registro na Planilha'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                aria-label="Fechar janela"
-                className="min-h-[44px] min-w-[44px] rounded-lg flex items-center justify-center text-[#18171C]/65 dark:text-[#F4F4F6]/65 hover:bg-black/5 dark:hover:bg-white/[0.08]"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveRow} className="space-y-4">
-              {/* Tipo de linha: Discurso ou Evento Especial */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-1 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08]">
-                <button
-                  type="button"
-                  onClick={() => setFormKind('talk')}
-                  className={`min-h-[44px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-                    formKind === 'talk'
-                      ? 'bg-[#2756CA] text-white'
-                      : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:bg-white/70 dark:hover:bg-white/[0.06]'
-                  }`}
-                >
-                  Discurso Público
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFormKind('event')}
-                  className={`min-h-[44px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-                    formKind === 'event'
-                      ? 'bg-[#765528] text-white'
-                      : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:bg-white/70 dark:hover:bg-white/[0.06]'
-                  }`}
-                >
-                  Evento (Congresso / Visita)
-                </button>
-              </div>
-
-              {formKind === 'talk' && (
-                <div className="space-y-1.5">
-                  <span className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80">
-                    Origem / Tipo do Orador
-                  </span>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 p-1 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08]">
-                    {(
-                      [
-                        { value: 'incoming', label: 'Orador de Fora' },
-                        { value: 'outgoing', label: 'Orador Saindo' },
-                        { value: 'local_home', label: 'Orador Local' },
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        onClick={() => setFormArrangementType(opt.value)}
-                        className={`min-h-[44px] px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-                          formArrangementType === opt.value
-                            ? 'bg-[#2756CA] text-white'
-                            : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:bg-white/70 dark:hover:bg-white/[0.06]'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {/* 1. Data */}
-                <div className="space-y-1 min-w-0">
-                  <label
-                    htmlFor="spr-date"
-                    className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
-                  >
-                    Data (para ordenação e ano) *
-                  </label>
-                  <input
-                    id="spr-date"
-                    type="date"
-                    required
-                    value={formDateISO}
-                    onChange={(e) => setFormDateISO(e.target.value)}
-                    className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
-                  />
-                </div>
-
-                {/* 2. Texto exibido na Data */}
-                <div className="space-y-1 min-w-0">
-                  <label
-                    htmlFor="spr-date-display"
-                    className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
-                  >
-                    Texto exibido na Data (opcional)
-                  </label>
-                  <input
-                    id="spr-date-display"
-                    type="text"
-                    value={formDateDisplay}
-                    onChange={(e) => setFormDateDisplay(e.target.value)}
-                    placeholder={
-                      formKind === 'event'
-                        ? 'Ex: 28-30/08/2026 ou 10 à 15 nov'
-                        : 'Ex: 2-ago (automático se vazio)'
-                    }
-                    className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
-                  />
-                </div>
-
-                {/* 3. Congregação e Cidade */}
-                <div
-                  className={
-                    formKind === 'event' ? 'sm:col-span-2 space-y-1 min-w-0' : 'sm:col-span-2 space-y-1.5 relative min-w-0'
-                  }
-                >
-                  <label
-                    htmlFor="spr-cong"
-                    className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
-                  >
-                    {formKind === 'event'
-                      ? 'Nome do Evento Especial *'
-                      : 'Congregação e Cidade *'}
-                  </label>
-                  <input
-                    id="spr-cong"
-                    type="text"
-                    required
-                    value={formCongregationCity}
-                    onChange={(e) =>
-                      formKind === 'talk'
-                        ? handleCongregationInputChange(e.target.value)
-                        : setFormCongregationCity(e.target.value)
-                    }
-                    onFocus={() => {
-                      if (formKind === 'talk' && registeredCongregations.length > 0) {
-                        setCongDropdownOpen(true);
-                      }
-                    }}
-                    placeholder={
-                      formKind === 'event'
-                        ? 'Ex: Congresso Regional / Visita do Superintendente'
-                        : 'Digite ou escolha uma congregação cadastrada (ex: Altinópolis - SP)'
-                    }
-                    className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
-                  />
-
-                  {formKind === 'talk' &&
-                    congDropdownOpen &&
-                    matchingCongregations.length > 0 && (
-                      <div className="rounded-xl border border-[#18171C]/15 dark:border-white/15 bg-white dark:bg-[#1E1D24] shadow-lg max-h-48 overflow-y-auto divide-y divide-[#18171C]/8 dark:divide-white/8">
-                        <div className="px-3 py-1 flex items-center justify-between text-[11px] font-semibold text-[#18171C]/65 dark:text-[#F4F4F6]/65 bg-[#F4F4F6]/70 dark:bg-[#141318]">
-                          <span>Congregações cadastradas ({matchingCongregations.length})</span>
-                          <button
-                            type="button"
-                            onClick={() => setCongDropdownOpen(false)}
-                            className="min-h-[44px] px-2 text-xs text-[#2756CA] dark:text-[#89A8FF] hover:underline"
-                          >
-                            Fechar
-                          </button>
-                        </div>
-                        {matchingCongregations.map((c) => (
-                          <button
-                            key={c.congregationCity}
-                            type="button"
-                            onMouseDown={(e) => {
-                              e.preventDefault();
-                              applyCongregationData(c);
-                            }}
-                            className="w-full min-h-[44px] px-3 py-2 text-left hover:bg-[#2756CA]/8 dark:hover:bg-[#2756CA]/20 transition-colors flex flex-wrap items-center justify-between gap-2"
-                          >
-                            <div className="min-w-0">
-                              <div className="text-xs font-semibold text-[#18171C] dark:text-[#F4F4F6]">
-                                {c.congregationCity}
-                              </div>
-                              <div className="text-[11px] text-[#18171C]/65 dark:text-[#F4F4F6]/65 truncate">
-                                {c.coordinatorName
-                                  ? `Coord.: ${c.coordinatorName}${c.coordinatorPhone ? ` · ${c.coordinatorPhone}` : ''}`
-                                  : 'Sem coordenador cadastrado ainda'}
-                              </div>
-                            </div>
-                            {c.coordinatorRating && (
-                              <span
-                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${getRatingColorBadgeClass(c.coordinatorRating)}`}
-                              >
-                                {RATING_LABEL[c.coordinatorRating]}
-                              </span>
-                            )}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-
-                  {formKind === 'talk' && matchedExactCongregation && (
-                    <div className="rounded-xl px-3 py-2 bg-[#2756CA]/8 dark:bg-[#2756CA]/18 border border-[#2756CA]/20 text-[11px] text-[#18171C] dark:text-[#F4F4F6] space-y-1">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="font-semibold text-[#2756CA] dark:text-[#89A8FF]">
-                          Coordenador já cadastrado ·{' '}
-                          {matchedExactCongregation.congregationCity}
-                          {matchedExactCongregation.talksCount > 0
-                            ? ` (${matchedExactCongregation.talksCount} ${
-                                matchedExactCongregation.talksCount === 1
-                                  ? 'registro'
-                                  : 'registros'
-                              })`
-                            : ''}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            applyCongregationData(matchedExactCongregation)
-                          }
-                          className="min-h-[44px] px-2 text-xs font-semibold text-[#2756CA] dark:text-[#89A8FF] hover:underline"
-                        >
-                          Aplicar dados
-                        </button>
-                      </div>
-                      <div className="text-[#18171C]/80 dark:text-[#F4F4F6]/80">
-                        Coordenador:{' '}
-                        <strong>
-                          {matchedExactCongregation.coordinatorName || 'Não informado'}
-                        </strong>
-                        {matchedExactCongregation.coordinatorPhone
-                          ? ` · Tel: ${matchedExactCongregation.coordinatorPhone}`
-                          : ''}
-                        {matchedExactCongregation.coordinatorRating
-                          ? ` · Nota: ${RATING_LABEL[matchedExactCongregation.coordinatorRating]}`
-                          : ''}
-                      </div>
-                      {matchedExactCongregation.coordinatorNotes && (
-                        <div className="text-[#18171C]/65 dark:text-[#F4F4F6]/65">
-                          Obs.: {matchedExactCongregation.coordinatorNotes}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                {formKind === 'talk' && (
-                  <>
-                    {/* 4. Orador */}
-                    <div className="sm:col-span-2 space-y-1 min-w-0">
-                      <label
-                        htmlFor="spr-speaker"
-                        className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
-                      >
-                        Orador
-                      </label>
-                      <input
-                        id="spr-speaker"
-                        type="text"
-                        value={formSpeakerName}
-                        onChange={(e) => setFormSpeakerName(e.target.value)}
-                        placeholder="Ex: Miguel Patachi"
-                        className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
-                      />
-                    </div>
-
-                    {/* 5. Nº do Esboço */}
-                    <div className="space-y-1 min-w-0">
-                      <label
-                        htmlFor="spr-outline"
-                        className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
-                      >
-                        Nº do Esboço (S-99)
-                      </label>
-                      <CatalogLookupInput
-                        id="spr-outline"
-                        inputMode="numeric"
-                        value={formOutlineNumber}
-                        onChange={handleOutlineChange}
-                        onSelectEntry={(num, title) => {
-                          setFormOutlineNumber(num);
-                          setFormThemeTitle(title);
-                        }}
-                        catalog={outlinesCatalog}
-                        formatBadge={(n) => `Nº ${n}`}
-                        autoResolveExactNumberOnBlur={false}
-                        kindLabel="Esboços"
-                        placeholder="Ex: 111"
-                        className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
-                      />
-                    </div>
-
-                    {/* 6. Tipo de Discurso */}
-                    <div className="space-y-1 min-w-0">
-                      <label
-                        htmlFor="spr-special-type"
-                        className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
-                      >
-                        Tipo de Discurso
-                      </label>
-                      <select
-                        id="spr-special-type"
-                        value={formSpecialTalkType}
-                        onChange={(e) =>
-                          setFormSpecialTalkType(
-                            e.target.value as SpecialTalkType
-                          )
-                        }
-                        className={`w-full min-w-0 h-[44px] px-3 rounded-xl border text-base transition-colors ${
-                          formSpecialTalkType !== 'public'
-                            ? 'bg-[#E6F4EA] dark:bg-[#1F3A2E]/55 border-[#244437]/30 dark:border-[#5EC498]/35 font-semibold text-[#1E4631] dark:text-[#86E0B7]'
-                            : 'bg-[#F4F4F6] dark:bg-[#111015] border-[#18171C]/15 dark:border-white/10 text-[#18171C] dark:text-[#F4F4F6]'
-                        }`}
-                      >
-                        {SPECIAL_TALK_OPTIONS.map((opt) => (
-                          <option key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    {/* 7. Tema do Discurso */}
-                    <div className="sm:col-span-2 space-y-1 min-w-0">
-                      <label
-                        htmlFor="spr-theme"
-                        className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
-                      >
-                        Tema do Discurso
-                      </label>
-                      <CatalogLookupInput
-                        id="spr-theme"
-                        value={formThemeTitle}
-                        onChange={(val) => {
-                          setFormThemeTitle(val);
-                          if (!formOutlineNumber.trim()) {
-                            const foundNum = findS99OutlineNumberByTitle(
-                              val,
-                              s99Overrides
-                            );
-                            if (foundNum) {
-                              setFormOutlineNumber(foundNum);
-                            }
-                          }
-                        }}
-                        onSelectEntry={(num, title) => {
-                          setFormOutlineNumber(num);
-                          setFormThemeTitle(title);
-                        }}
-                        catalog={outlinesCatalog}
-                        formatBadge={(n) => `Nº ${n}`}
-                        kindLabel="Esboços"
-                        placeholder="Digite o nº ou parte do tema..."
-                        className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
-                      />
-                    </div>
-                  </>
-                )}
-
-                {/* 8. Anotações atuais e futuras do discurso / orador */}
-                <div className="sm:col-span-2 space-y-1 min-w-0">
-                  <label
-                    htmlFor="spr-talk-notes"
-                    className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
-                  >
-                    Anotações atuais e futuras do discurso / orador
-                  </label>
-                  <textarea
-                    id="spr-talk-notes"
-                    rows={2}
-                    value={formTalkNotes}
-                    onChange={(e) => setFormTalkNotes(e.target.value)}
-                    placeholder="Observações sobre entrega, pontos fortes, lembretes futuros, hospedagem ou substituição..."
-                    className="w-full p-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
-                  />
-                </div>
-              </div>
-
-              {formError && (
-                <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">
-                  {formError}
-                </p>
-              )}
-
-              <div
-                className={`flex flex-wrap items-center gap-2 pt-2 border-t border-[#18171C]/10 dark:border-white/10 ${
-                  editingRowId ? 'justify-between' : 'justify-end'
-                }`}
-              >
-                {editingRowId && (
-                  <button
-                    type="button"
-                    onClick={handleDeleteEditingRow}
-                    className="min-h-[44px] px-4 rounded-xl bg-rose-500/12 hover:bg-rose-500/20 dark:bg-rose-500/15 dark:hover:bg-rose-500/25 border border-rose-500/25 text-rose-700 dark:text-rose-300 text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition-colors"
-                  >
-                    <Trash2 className="w-4 h-4 shrink-0" />
-                    <span>Excluir</span>
-                  </button>
-                )}
-
-                <div className="flex flex-wrap items-center justify-end gap-2 ml-auto">
-                  <button
-                    type="button"
-                    onClick={() => setModalOpen(false)}
-                    className="min-h-[44px] px-4 rounded-xl bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] text-xs sm:text-sm font-semibold"
-                  >
-                    Cancelar
-                  </button>
-                  <button
-                    type="submit"
-                    className="min-h-[44px] px-5 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold"
-                  >
-                    {editingRowId ? 'Salvar Alterações' : 'Adicionar à Planilha'}
-                  </button>
-                </div>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      {/* Modal de Adição / Edição de Discurso ou Evento */}
+      <TalkOrEventModal
+        open={modalOpen}
+        editingRow={editingRow}
+        initialDateISO={modalInitialDateISO}
+        initialKind={modalInitialKind}
+        initialArrangementType={
+          activeScopeFilter === 'outgoing' ? 'outgoing' : 'incoming'
+        }
+        defaultYear={activeYear}
+        onSaved={(savedYear) => setSelectedYear(savedYear)}
+        onClose={() => {
+          setModalOpen(false);
+          setEditingRow(null);
+        }}
+      />
 
       {/* Modal de Cadastro de Coordenador de Oradores & Arranjo (Outra Congregação) */}
       {coordModalOpen && (

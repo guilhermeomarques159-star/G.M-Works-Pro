@@ -39,7 +39,8 @@ export function formatElapsedForward(
 
 export function formatDurationLabel(totalSeconds: number): string {
   const mins = Math.round(totalSeconds / 60);
-  return `${mins} min`;
+  const formattedMins = mins >= 0 && mins <= 9 ? `0${mins}` : String(mins);
+  return `${formattedMins} min`;
 }
 
 export function formatClockTime(date: Date): string {
@@ -257,7 +258,7 @@ export function getMidweekScheduleStatus(
   const scheduleKey = `${yyyy}-${mm}-${dd}::${targetDayIndex}::${hhmm}`;
 
   const preStartSecondsRemaining =
-    diffMs > 0 && diffMs <= 10_000 ? Math.ceil(diffMs / 1000) : null;
+    diffMs > 0 && diffMs <= 60_000 ? Math.ceil(diffMs / 1000) : null;
   const isWithinAutoStartWindow = diffMs <= 0 && diffMs >= -15_000;
 
   return {

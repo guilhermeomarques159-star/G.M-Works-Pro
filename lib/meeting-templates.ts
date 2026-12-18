@@ -23,6 +23,7 @@ export const SECTION_ACCENTS: Record<MeetingSection, string> = {
 export const DEFAULT_SETTINGS: TimerSettings = {
   warningThresholdSeconds: 10,
   autoTimeChairmanParts: false,
+  autoStartMeetingOnSchedule: true,
   midweekDay: 'Quinta-feira',
   midweekStartTime: '19:30',
   weekendDay: 'Domingo',

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import {
   Timer,
@@ -8,7 +8,6 @@ import {
   HeartHandshake,
   Menu,
   X,
-  Lock,
   Download,
   Share,
   FolderArchive,
@@ -39,7 +38,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     setActiveSidebarTab,
     setChairmanSubTab,
     timer,
-    wakeLockActive,
     pastoreioVisits,
     nowMs,
   } = useMeeting();
@@ -54,7 +52,148 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     message: string;
   } | null>(null);
   const restoreInputRef = useRef<HTMLInputElement | null>(null);
+  const mainScrollRef = useRef<HTMLElement | null>(null);
+  const [keyboardInset, setKeyboardInset] = useState(0);
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const isEditableElement = (el: Element | null): el is HTMLElement => {
+      if (!(el instanceof HTMLElement)) return false;
+      if (el.isContentEditable) return true;
+      const tag = el.tagName;
+      if (tag === 'TEXTAREA' || tag === 'SELECT') return true;
+      if (tag === 'INPUT') {
+        const type = (el as HTMLInputElement).type?.toLowerCase();
+        return (
+          type !== 'button' &&
+          type !== 'submit' &&
+          type !== 'reset' &&
+          type !== 'checkbox' &&
+          type !== 'radio' &&
+          type !== 'file' &&
+          type !== 'range'
+        );
+      }
+      return false;
+    };
+
+    const resetRootViewportScroll = () => {
+      if (window.scrollX !== 0 || window.scrollY !== 0) {
+        window.scrollTo(0, 0);
+      }
+      if (document.documentElement.scrollTop !== 0) {
+        document.documentElement.scrollTop = 0;
+      }
+      if (document.documentElement.scrollLeft !== 0) {
+        document.documentElement.scrollLeft = 0;
+      }
+      if (document.body.scrollTop !== 0) {
+        document.body.scrollTop = 0;
+      }
+      if (document.body.scrollLeft !== 0) {
+        document.body.scrollLeft = 0;
+      }
+    };
+
+    const timeouts: number[] = [];
+    const schedule = (fn: () => void, ms: number) => {
+      const id = window.setTimeout(fn, ms);
+      timeouts.push(id);
+    };
+
+    const syncViewportState = () => {
+      const vv = window.visualViewport;
+      const activeIsEditable = isEditableElement(document.activeElement);
+
+      if (!vv) {
+        if (!activeIsEditable) {
+          setKeyboardInset(0);
+          resetRootViewportScroll();
+        }
+        return;
+      }
+
+      const heightDiff = Math.max(0, window.innerHeight - vv.height);
+      if (activeIsEditable && heightDiff > 110) {
+        const overlap = Math.max(
+          0,
+          Math.round(window.innerHeight - vv.height - vv.offsetTop)
+        );
+        setKeyboardInset(overlap > 40 ? overlap : Math.round(heightDiff));
+      } else {
+        setKeyboardInset(0);
+        if (heightDiff <= 80 || !activeIsEditable) {
+          resetRootViewportScroll();
+        }
+      }
+    };
+
+    const handleFocusOut = () => {
+      schedule(() => {
+        if (!isEditableElement(document.activeElement)) {
+          setKeyboardInset(0);
+          resetRootViewportScroll();
+        }
+      }, 60);
+      schedule(() => {
+        if (!isEditableElement(document.activeElement)) {
+          setKeyboardInset(0);
+          resetRootViewportScroll();
+        }
+      }, 240);
+    };
+
+    const handleFocusIn = (e: FocusEvent) => {
+      const target = e.target as Element | null;
+      if (!isEditableElement(target)) return;
+
+      schedule(() => {
+        resetRootViewportScroll();
+        syncViewportState();
+        if (target instanceof HTMLElement) {
+          const scrollContainer =
+            target.closest<HTMLElement>('.overflow-y-auto') ??
+            mainScrollRef.current;
+          if (scrollContainer && scrollContainer.contains(target)) {
+            const targetRect = target.getBoundingClientRect();
+            const vv = window.visualViewport;
+            const visibleBottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+            if (targetRect.bottom > visibleBottom - 20) {
+              target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+          }
+        }
+      }, 260);
+    };
+
+    const handleOrientationChange = () => {
+      setKeyboardInset(0);
+      schedule(resetRootViewportScroll, 80);
+      schedule(resetRootViewportScroll, 280);
+    };
+
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', syncViewportState);
+    vv?.addEventListener('scroll', syncViewportState);
+    window.addEventListener('focusin', handleFocusIn);
+    window.addEventListener('focusout', handleFocusOut);
+    window.addEventListener('orientationchange', handleOrientationChange);
+    window.addEventListener('resize', syncViewportState);
+
+    return () => {
+      for (const id of timeouts) {
+        window.clearTimeout(id);
+      }
+      vv?.removeEventListener('resize', syncViewportState);
+      vv?.removeEventListener('scroll', syncViewportState);
+      window.removeEventListener('focusin', handleFocusIn);
+      window.removeEventListener('focusout', handleFocusOut);
+      window.removeEventListener('orientationchange', handleOrientationChange);
+      window.removeEventListener('resize', syncViewportState);
+    };
+  }, []);
 
   const handleLocalBackup = async () => {
     if (backingUp || restoringBackup) return;
@@ -186,7 +325,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         : 'Presidente';
 
   return (
-    <div className="h-[100dvh] w-full max-w-full overflow-hidden bg-[#F4F4F6] dark:bg-[#111015] text-[#18171C] dark:text-[#F4F4F6] flex flex-col">
+    <div className="fixed inset-0 w-full max-w-full overflow-hidden bg-[#F4F4F6] dark:bg-[#111015] text-[#18171C] dark:text-[#F4F4F6] flex flex-col">
 
       {/* Collapsible Slide-Over Sidebar Drawer styled with the #18171C + #2756CA + #765528 + #244437 palette and full-width Logotipo */}
       <AnimatePresence initial={false}>
@@ -401,17 +540,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                   </p>
                 )}
 
-                <div className="flex items-center justify-between text-xs text-[#18171C]/65 dark:text-[#F4F4F6]/65 pt-0.5">
-                  <span>Tela ativa</span>
-                  <span
-                    className={`inline-flex items-center gap-1.5 font-medium ${
-                      wakeLockActive
-                        ? 'text-[#244437] dark:text-[#5EC498]'
-                        : 'text-[#18171C]/50 dark:text-[#F4F4F6]/50'
-                    }`}
-                  >
-                    <Lock className="w-3.5 h-3.5" />
-                    <span>{wakeLockActive ? 'Protegida' : 'Padrão'}</span>
+                <div className="flex flex-col items-center justify-center text-center text-xs text-[#18171C]/65 dark:text-[#F4F4F6]/65 pt-1 leading-snug">
+                  <span>Desenvolvido por</span>
+                  <span className="font-semibold text-[#18171C] dark:text-[#F4F4F6]">
+                    Guilherme Marques
                   </span>
                 </div>
               </div>
@@ -480,17 +612,29 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       )}
 
       {/* Independent Scrollable Main Content Area (header scrolls with page; only bottom timer bar stays fixed) */}
-      <main className="flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden overscroll-contain pb-safe">
+      <main
+        ref={mainScrollRef}
+        style={
+          keyboardInset > 0
+            ? { paddingBottom: `${keyboardInset + 20}px` }
+            : undefined
+        }
+        className="flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden overscroll-contain pb-safe"
+      >
         <header className="w-full pt-safe-header px-safe bg-white/95 dark:bg-[#18171C]/95 border-b border-[#18171C]/10 dark:border-white/[0.08]">
           <div className="mx-auto w-full md:max-w-[840px] landscape:max-w-none h-[56px] sm:h-[60px] px-3 min-[390px]:px-4 sm:px-5 flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={() => setMenuOpen(true)}
               aria-label="Abrir menu lateral"
-              className="min-h-[48px] min-w-[48px] -ml-1.5 flex items-center justify-center rounded-xl text-[#18171C] dark:text-[#F4F4F6] hover:bg-[#2756CA]/10 dark:hover:bg-white/[0.07] active:scale-[0.97] transition shrink-0"
+              className={`fixed top-[calc(env(safe-area-inset-top,0px)+6px)] sm:top-[calc(env(safe-area-inset-top,0px)+8px)] left-[calc(env(safe-area-inset-left,0px)+12px)] min-[390px]:left-[calc(env(safe-area-inset-left,0px)+16px)] sm:left-[calc(env(safe-area-inset-left,0px)+20px)] z-40 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-white/95 dark:bg-[#23222B]/95 backdrop-blur-md text-[#18171C] dark:text-[#F4F4F6] border border-[#18171C]/18 dark:border-white/22 shadow-[0_6px_18px_rgba(24,23,28,0.20),0_2px_6px_rgba(24,23,28,0.12),inset_0_1px_0_rgba(255,255,255,0.92)] dark:shadow-[0_6px_18px_rgba(0,0,0,0.6),0_2px_6px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.16)] ring-1 ring-[#2756CA]/10 dark:ring-[#7AA2FF]/15 hover:bg-white dark:hover:bg-[#2D2B38] active:translate-y-[1px] active:scale-[0.97] transition ${
+                menuOpen ? 'opacity-0 pointer-events-none' : 'opacity-100'
+              }`}
             >
               <Menu className="w-6 h-6" />
             </button>
+
+            <div className="w-[44px] h-[44px] shrink-0" aria-hidden="true" />
 
             <div className="min-w-0 flex items-center justify-center flex-1">
               <span className="font-display text-base sm:text-lg font-bold tracking-tight text-[#18171C] dark:text-[#F4F4F6] truncate">
@@ -498,7 +642,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               </span>
             </div>
 
-            <div className="w-[48px] shrink-0" aria-hidden="true" />
+            <div className="w-[44px] shrink-0" aria-hidden="true" />
           </div>
         </header>
 

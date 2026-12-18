@@ -23,7 +23,6 @@ import {
   Download,
   Save,
   RotateCcw,
-  Table2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -32,9 +31,11 @@ import {
 import ConfirmDialog from './ConfirmDialog';
 import { useMeeting } from './MeetingProvider';
 import SpeakersSpreadsheetView from './SpeakersSpreadsheetView';
+import TalkOrEventModal from './TalkOrEventModal';
 import { OutlinesListPanel, SongsListPanel } from './OutlinesAndSongsViews';
 import CatalogLookupInput from './CatalogLookupInput';
 import {
+  SpeakerSpreadsheetRow,
   TalkArrangement,
   TalkArrangementType,
 } from '@/lib/types';
@@ -105,17 +106,6 @@ function getGreetingByHour(baseMs?: number): string {
   return 'Boa noite';
 }
 
-function formatShortDateBR(dateISO: string): string {
-  if (!dateISO) return '';
-  const dt = parseLocalISODate(dateISO);
-  if (!dt) return dateISO;
-  return dt.toLocaleDateString('pt-BR', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  });
-}
-
 
 const MONTH_NAMES_PT = [
   'Janeiro',
@@ -150,17 +140,16 @@ function getDefaultWeekendISODate(baseMs?: number): string {
 export default function SpeakersCoordinatorView() {
   const {
     speakersSubTab,
-    setSpeakersSubTab,
     selectedArrangementForAV,
     setSelectedArrangementForAV,
     homeCongregation,
     localSpeakers,
     talkArrangements,
-    addTalkArrangement,
     updateTalkArrangement,
     deleteTalkArrangement,
     importWeekendCoordinatorData,
     speakerSpreadsheetRows,
+    deleteSpreadsheetRow,
     arrangementYears,
     addArrangementYear,
     deleteArrangementYear,
@@ -170,9 +159,7 @@ export default function SpeakersCoordinatorView() {
     avCustomTexts: savedCustomAVTexts,
     setAvCustomTexts,
     avMeetingTime: savedAVMeetingTime,
-    setAvMeetingTime,
     settings,
-    updateSettings,
     hydrated,
     nowMs,
   } = useMeeting();
@@ -186,10 +173,20 @@ export default function SpeakersCoordinatorView() {
     [songsOverrides]
   );
 
-  const [avPageTab, setAvPageTab] = useState<
-    'audio_video' | 'esbocos' | 'canticos'
-  >('audio_video');
+  const [avPageTab, setAvPageTab] = useState<'esbocos' | 'canticos'>(
+    'esbocos'
+  );
+  const [avPreviewArrangementId, setAvPreviewArrangementId] = useState<
+    string | null
+  >(null);
   const [importingPdf, setImportingPdf] = useState(false);
+  const [talkOrEventModalOpen, setTalkOrEventModalOpen] = useState(false);
+  const [editingEventRow, setEditingEventRow] =
+    useState<SpeakerSpreadsheetRow | null>(null);
+  const [confirmDeleteEventRow, setConfirmDeleteEventRow] = useState<{
+    id: string;
+    label: string;
+  } | null>(null);
   const [confirmDeleteArrangement, setConfirmDeleteArrangement] = useState<{
     id: string;
     label: string;
@@ -316,7 +313,6 @@ export default function SpeakersCoordinatorView() {
     null
   );
   const [selectingPlaylistFolder, setSelectingPlaylistFolder] = useState(false);
-  const [searchingPlaylistFile, setSearchingPlaylistFile] = useState(false);
   const [playlistFolderFeedback, setPlaylistFolderFeedback] = useState<{
     kind: 'success' | 'warning' | 'error';
     message: string;
@@ -403,6 +399,9 @@ export default function SpeakersCoordinatorView() {
   const [inlineSongValue, setInlineSongValue] = useState('');
   const currentWeekRef = useRef<HTMLDivElement | null>(null);
   const focusedAgendaCycleRef = useRef(false);
+  const stickyAgendaControlsRef = useRef<HTMLDivElement | null>(null);
+  const [stickyAgendaNeedsMenuClearance, setStickyAgendaNeedsMenuClearance] =
+    useState(false);
 
   const saveInlineSong = (arrangementId: string) => {
     updateTalkArrangement(arrangementId, {
@@ -413,7 +412,6 @@ export default function SpeakersCoordinatorView() {
       delete next[arrangementId];
       persistCustomAVTexts(next);
     }
-    setAvOverrides((prev) => (prev?.sourceId === arrangementId ? null : prev));
     setAvDraftEdit((prev) => (prev?.sourceId === arrangementId ? null : prev));
     setEditingSongId(null);
   };
@@ -427,23 +425,17 @@ export default function SpeakersCoordinatorView() {
     );
   }, [arrType, arrSpeakerName, localSpeakers]);
 
-  const openNewArrangementForm = () => {
+  const openNewTalkOrEventModal = () => {
+    setAvPreviewArrangementId(null);
+    setArrangementFormOpen(false);
     setEditingArrangementId(null);
-    setArrType('incoming');
-    setArrDateISO(getDefaultWeekendISODate(nowMs));
-    setArrSpeakerName('');
-    setArrCongregation('');
-    setArrOutlineNumber('');
-    setArrThemeTitle('');
-    setArrOpeningSong('');
-    setArrScheduleNote('');
-    setArrHasMedia(false);
-    setArrError(null);
-    setArrangementFormOpen(true);
+    setEditingEventRow(null);
+    setTalkOrEventModalOpen(true);
   };
 
   const openEditArrangementForm = (item: TalkArrangement) => {
     const monthKey = item.dateISO.slice(0, 7) || 'sem-data';
+    setAvPreviewArrangementId(null);
     setExpandedMonthOverrides((prev) => ({ ...prev, [monthKey]: true }));
     setEditingArrangementId(item.id);
     setArrType(item.type);
@@ -490,22 +482,17 @@ export default function SpeakersCoordinatorView() {
       hasMedia: arrHasMedia,
     };
 
-    if (editingArrangementId) {
-      updateTalkArrangement(editingArrangementId, payload);
-      if (editingArrangementId in savedCustomAVTexts) {
-        const next = { ...savedCustomAVTexts };
-        delete next[editingArrangementId];
-        persistCustomAVTexts(next);
-      }
-      setAvOverrides((prev) =>
-        prev?.sourceId === editingArrangementId ? null : prev
-      );
-      setAvDraftEdit((prev) =>
-        prev?.sourceId === editingArrangementId ? null : prev
-      );
-    } else {
-      addTalkArrangement(payload);
+    if (!editingArrangementId) return;
+
+    updateTalkArrangement(editingArrangementId, payload);
+    if (editingArrangementId in savedCustomAVTexts) {
+      const next = { ...savedCustomAVTexts };
+      delete next[editingArrangementId];
+      persistCustomAVTexts(next);
     }
+    setAvDraftEdit((prev) =>
+      prev?.sourceId === editingArrangementId ? null : prev
+    );
 
     const savedYear = Number(arrDateISO.slice(0, 4));
     if (Number.isFinite(savedYear) && savedYear >= 2020 && savedYear <= 2100) {
@@ -528,6 +515,16 @@ export default function SpeakersCoordinatorView() {
     });
   }, [talkArrangements, activeAgendaYear, currentYearFromNow]);
 
+  const yearEvents = useMemo(() => {
+    const sorted = speakerSpreadsheetRows
+      .filter((r) => r.kind === 'event')
+      .sort((a, b) => a.dateISO.localeCompare(b.dateISO));
+    return sorted.filter((evt) => {
+      if (!evt.dateISO) return activeAgendaYear === currentYearFromNow;
+      return evt.dateISO.startsWith(`${activeAgendaYear}-`);
+    });
+  }, [speakerSpreadsheetRows, activeAgendaYear, currentYearFromNow]);
+
   interface WeekArrangementGroup {
     weekKey: string;
     mondayISO: string;
@@ -536,6 +533,7 @@ export default function SpeakersCoordinatorView() {
     isCurrentWeek: boolean;
     incomingItems: TalkArrangement[];
     localItems: TalkArrangement[];
+    eventItems: SpeakerSpreadsheetRow[];
     totalCount: number;
   }
 
@@ -553,13 +551,16 @@ export default function SpeakersCoordinatorView() {
       {
         monthKey: string;
         monthLabel: string;
-        weekMap: Map<string, TalkArrangement[]>;
+        weekMap: Map<
+          string,
+          { talks: TalkArrangement[]; events: SpeakerSpreadsheetRow[] }
+        >;
       }
     >();
 
-    for (const item of yearArrangements) {
-      const dt = parseLocalISODate(item.dateISO);
-      const monthKey = dt ? item.dateISO.slice(0, 7) : 'sem-data';
+    const ensureWeekEntry = (dateISO: string) => {
+      const dt = parseLocalISODate(dateISO);
+      const monthKey = dt ? dateISO.slice(0, 7) : 'sem-data';
       const monthLabel = dt
         ? `${MONTH_NAMES_PT[dt.getMonth()]} de ${dt.getFullYear()}`
         : 'Sem data definida';
@@ -569,35 +570,49 @@ export default function SpeakersCoordinatorView() {
         bucket = {
           monthKey,
           monthLabel,
-          weekMap: new Map<string, TalkArrangement[]>(),
+          weekMap: new Map(),
         };
         monthBuckets.set(monthKey, bucket);
       }
 
       const wb = dt ? getWeekBoundsMondayToSunday(dt) : null;
       const weekKey = wb ? wb.mondayISO : 'sem-semana';
-      const list = bucket.weekMap.get(weekKey);
-      if (list) {
-        list.push(item);
-      } else {
-        bucket.weekMap.set(weekKey, [item]);
+      let entry = bucket.weekMap.get(weekKey);
+      if (!entry) {
+        entry = { talks: [], events: [] };
+        bucket.weekMap.set(weekKey, entry);
       }
+      return entry;
+    };
+
+    for (const item of yearArrangements) {
+      ensureWeekEntry(item.dateISO).talks.push(item);
+    }
+
+    for (const evt of yearEvents) {
+      ensureWeekEntry(evt.dateISO).events.push(evt);
     }
 
     const currentDate = nowMs > 0 ? new Date(nowMs) : new Date();
     const currentMonthKey = `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}`;
-    if (activeAgendaYear === currentYearFromNow && yearArrangements.length > 0) {
+    if (
+      activeAgendaYear === currentYearFromNow &&
+      (yearArrangements.length > 0 || yearEvents.length > 0)
+    ) {
       let currentMonthBucket = monthBuckets.get(currentMonthKey);
       if (!currentMonthBucket) {
         currentMonthBucket = {
           monthKey: currentMonthKey,
           monthLabel: `${MONTH_NAMES_PT[currentDate.getMonth()]} de ${currentDate.getFullYear()}`,
-          weekMap: new Map<string, TalkArrangement[]>(),
+          weekMap: new Map(),
         };
         monthBuckets.set(currentMonthKey, currentMonthBucket);
       }
       if (!currentMonthBucket.weekMap.has(currentWeek.mondayISO)) {
-        currentMonthBucket.weekMap.set(currentWeek.mondayISO, []);
+        currentMonthBucket.weekMap.set(currentWeek.mondayISO, {
+          talks: [],
+          events: [],
+        });
       }
     }
 
@@ -623,12 +638,14 @@ export default function SpeakersCoordinatorView() {
       let hasCurrentWeek = false;
 
       for (const wKey of sortedWeekKeys) {
-        const items = bucket.weekMap.get(wKey)!;
-        const incomingItems = items.filter((i) => i.type === 'incoming');
-        const localItems = items.filter((i) => i.type !== 'incoming');
+        const entry = bucket.weekMap.get(wKey)!;
+        const incomingItems = entry.talks.filter((i) => i.type === 'incoming');
+        const localItems = entry.talks.filter((i) => i.type !== 'incoming');
+        const eventItems = entry.events;
         const isCurrentWeek = wKey === currentWeek.mondayISO;
         if (isCurrentWeek) hasCurrentWeek = true;
-        totalCount += items.length;
+        const weekCount = entry.talks.length + eventItems.length;
+        totalCount += weekCount;
 
         let sundayISO = wKey;
         let rangeLabel = 'Sem semana definida';
@@ -649,7 +666,8 @@ export default function SpeakersCoordinatorView() {
           isCurrentWeek,
           incomingItems,
           localItems,
-          totalCount: items.length,
+          eventItems,
+          totalCount: weekCount,
         });
       }
 
@@ -663,7 +681,7 @@ export default function SpeakersCoordinatorView() {
     }
 
     return result;
-  }, [yearArrangements, activeAgendaYear, currentYearFromNow, currentWeek, nowMs]);
+  }, [yearArrangements, yearEvents, activeAgendaYear, currentYearFromNow, currentWeek, nowMs]);
 
   useEffect(() => {
     if (speakersSubTab !== 'agenda') {
@@ -691,6 +709,38 @@ export default function SpeakersCoordinatorView() {
     return () => window.clearTimeout(timerId);
   }, [speakersSubTab, hydrated, arrangementYears, currentYearFromNow]);
 
+  useEffect(() => {
+    if (speakersSubTab !== 'agenda') {
+      return;
+    }
+
+    const updateClearance = () => {
+      const bar = stickyAgendaControlsRef.current;
+      const main = bar?.closest('main');
+      if (!bar || !main) {
+        setStickyAgendaNeedsMenuClearance(false);
+        return;
+      }
+      const barRect = bar.getBoundingClientRect();
+      const mainRect = main.getBoundingClientRect();
+      const isPinned =
+        main.scrollTop > 12 && barRect.top <= mainRect.top + 8;
+      const overlapsCorner = barRect.left < 76;
+      setStickyAgendaNeedsMenuClearance(isPinned && overlapsCorner);
+    };
+
+    const bar = stickyAgendaControlsRef.current;
+    const main = bar?.closest('main');
+    updateClearance();
+    main?.addEventListener('scroll', updateClearance, { passive: true });
+    window.addEventListener('resize', updateClearance);
+
+    return () => {
+      main?.removeEventListener('scroll', updateClearance);
+      window.removeEventListener('resize', updateClearance);
+    };
+  }, [speakersSubTab, groupedArrangements.length, activeAgendaYear]);
+
   // ---------------- SEÇÃO 3: RESUMO PARA ÁUDIO E VÍDEO ----------------
   const sortedArrangementsForAV = useMemo(
     () =>
@@ -712,36 +762,6 @@ export default function SpeakersCoordinatorView() {
     [nowMs]
   );
 
-  const initialAVArrangement = useMemo(() => {
-    if (selectedArrangementForAV) {
-      const found = sortedArrangementsForAV.find(
-        (a) => a.id === selectedArrangementForAV
-      );
-      if (found) return found;
-    }
-    return (
-      sortedArrangementsForAV.find(
-        (a) =>
-          (a.type === 'incoming' || a.type === 'local_home') &&
-          (!todayISO || a.dateISO >= todayISO)
-      ) ??
-      sortedArrangementsForAV.find(
-        (a) => !todayISO || a.dateISO >= todayISO
-      ) ??
-      sortedArrangementsForAV[0] ??
-      null
-    );
-  }, [selectedArrangementForAV, sortedArrangementsForAV, todayISO]);
-
-  const [avOverrides, setAvOverrides] = useState<{
-    sourceId: string;
-    dateISO: string;
-    meetingTime: string;
-    speakerLabel: string;
-    themeLabel: string;
-    openingSong: string;
-    hasMedia: boolean;
-  } | null>(null);
   const [avDraftEdit, setAvDraftEdit] = useState<{
     sourceId: string;
     text: string;
@@ -752,21 +772,8 @@ export default function SpeakersCoordinatorView() {
     setAvCustomTexts(next);
   };
 
-  const persistSavedAVMeetingTime = (nextTime: string) => {
-    setAvMeetingTime(nextTime);
-    const hhmm = nextTime.trim().match(/^(\d{1,2}):(\d{2})$/);
-    if (hhmm) {
-      const normalized = `${hhmm[1].padStart(2, '0')}:${hhmm[2]}`;
-      updateSettings({ weekendStartTime: normalized });
-    }
-  };
-
   const activeAVFields = useMemo(() => {
-    const targetId = selectedArrangementForAV ?? initialAVArrangement?.id ?? 'manual';
-    if (avOverrides && avOverrides.sourceId === targetId) {
-      return avOverrides;
-    }
-
+    const targetId = avPreviewArrangementId ?? selectedArrangementForAV ?? 'manual';
     const matched = sortedArrangementsForAV.find((a) => a.id === targetId);
     if (matched) {
       const originLabel =
@@ -805,72 +812,13 @@ export default function SpeakersCoordinatorView() {
       hasMedia: false,
     };
   }, [
-    avOverrides,
+    avPreviewArrangementId,
     selectedArrangementForAV,
-    initialAVArrangement,
     sortedArrangementsForAV,
     defaultWeekendISO,
     settings.weekendStartTime,
     savedAVMeetingTime,
   ]);
-
-  const updateAVField = (
-    patch: Partial<{
-      dateISO: string;
-      meetingTime: string;
-      speakerLabel: string;
-      themeLabel: string;
-      openingSong: string;
-      hasMedia: boolean;
-    }>
-  ) => {
-    setAvOverrides({
-      ...activeAVFields,
-      ...patch,
-    });
-    setAvDraftEdit(null);
-    setJustSavedAVText(false);
-    if (activeAVFields.sourceId in savedCustomAVTexts) {
-      const next = { ...savedCustomAVTexts };
-      delete next[activeAVFields.sourceId];
-      persistCustomAVTexts(next);
-    }
-  };
-
-  const handleUpdateAVMeetingTime = (nextTime: string) => {
-    updateAVField({ meetingTime: nextTime });
-    persistSavedAVMeetingTime(nextTime);
-  };
-
-  const handleSelectArrangementForAV = (value: string) => {
-    setAvDraftEdit(null);
-    setJustSavedAVText(false);
-    if (value in savedCustomAVTexts) {
-      const next = { ...savedCustomAVTexts };
-      delete next[value];
-      persistCustomAVTexts(next);
-    }
-    if (value === 'manual') {
-      setSelectedArrangementForAV('manual');
-      setAvOverrides({
-        sourceId: 'manual',
-        dateISO: getDefaultWeekendISODate(),
-        meetingTime:
-          savedAVMeetingTime !== null
-            ? savedAVMeetingTime
-            : settings.weekendStartTime || '',
-        speakerLabel: '',
-        themeLabel: '',
-        openingSong: '',
-        hasMedia: false,
-      });
-      return;
-    }
-    setSelectedArrangementForAV(value);
-    setAvOverrides(null);
-    setSelectedPlaylistPath(null);
-    setSharePlaylistFeedback(null);
-  };
 
   const resolvedPlaylistMatch = useMemo(() => {
     if (!activeAVFields.hasMedia || playlistFiles.length === 0) {
@@ -967,30 +915,34 @@ export default function SpeakersCoordinatorView() {
     applyScannedPlaylistFolder(folderName, playlists, activeAVFields.hasMedia);
   };
 
-  const handleSelectHasMediaYes = async () => {
-    updateAVField({ hasMedia: true });
-    setSharePlaylistFeedback(null);
-    setSearchingPlaylistFile(true);
-    try {
-      const found = await searchSavedPlaylistFolderOnDemand();
-      if (!found) {
-        setPlaylistFolderFeedback({
-          kind: 'warning',
-          message:
-            'Nenhuma pasta selecionada ainda. Clique em "Escolher Pasta" para buscar o arquivo .jwlplaylist automaticamente.',
-        });
-        return;
-      }
-      applyScannedPlaylistFolder(found.folderName, found.files, true);
-    } finally {
-      setSearchingPlaylistFile(false);
+  const handleOpenAVPreviewForItem = async (item: TalkArrangement) => {
+    if (avPreviewArrangementId === item.id) {
+      setAvPreviewArrangementId(null);
+      return;
     }
-  };
-
-  const handleSelectHasMediaNo = () => {
-    updateAVField({ hasMedia: false });
+    setArrangementFormOpen(false);
+    setEditingArrangementId(null);
+    setSelectedArrangementForAV(item.id);
+    setAvPreviewArrangementId(item.id);
+    setAvDraftEdit(null);
+    setJustSavedAVText(false);
     setSelectedPlaylistPath(null);
     setSharePlaylistFeedback(null);
+    setPlaylistFolderFeedback(null);
+
+    if (item.hasMedia && playlistFiles.length === 0) {
+      const found = await searchSavedPlaylistFolderOnDemand();
+      if (found && found.files.length > 0) {
+        setPlaylistFolderName(found.folderName);
+        setPlaylistFiles(found.files);
+        const best = findBestMatchingPlaylist(found.files, {
+          dateISO: item.dateISO,
+          speakerLabel: item.speakerName,
+          themeLabel: item.themeTitle,
+        });
+        setSelectedPlaylistPath(best.match ? best.match.relativePath : null);
+      }
+    }
   };
 
   const handleDownloadPlaylistFile = (item: StoredPlaylistFile) => {
@@ -1219,88 +1171,6 @@ export default function SpeakersCoordinatorView() {
           <button
             type="button"
             onClick={() => setPdfFeedback(null)}
-            aria-label="Fechar aviso"
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-      )}
-    </section>
-  );
-
-  const playlistFolderBanner = (
-    <section className="rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none p-4 sm:px-5 sm:py-4 space-y-3">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-            <h2 className="font-display text-sm sm:text-base font-bold text-[#18171C] dark:text-[#F4F4F6]">
-              Pasta de Playlists (.jwlplaylist)
-            </h2>
-            {playlistFolderName && (
-              <span className="text-xs font-medium text-[#2756CA] dark:text-[#7AA2FF]">
-                · {playlistFolderName} ({playlistFiles.length}{' '}
-                {playlistFiles.length === 1 ? 'arquivo' : 'arquivos'})
-              </span>
-            )}
-          </div>
-          <p className="text-xs text-[#18171C]/65 dark:text-[#F4F4F6]/65 mt-0.5">
-            Escolha a pasta onde ficam os arquivos .jwlplaylist. Sempre que marcar &ldquo;Sim (enviar arquivo de playlist)&rdquo;, o app busca o arquivo nela para enviar junto com o texto.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={handleChoosePlaylistFolder}
-            disabled={selectingPlaylistFolder}
-            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] disabled:opacity-70 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
-          >
-            {selectingPlaylistFolder ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                <span>Abrindo pasta...</span>
-              </>
-            ) : (
-              <>
-                <FolderOpen className="w-4 h-4 shrink-0" />
-                <span>
-                  {playlistFolderName ? 'Alterar Pasta' : 'Escolher Pasta'}
-                </span>
-              </>
-            )}
-          </button>
-        </div>
-
-        <input
-          ref={dirInputRef}
-          type="file"
-          multiple
-          onChange={handleFallbackDirectoryPick}
-          className="sr-only"
-          {...({
-            webkitdirectory: '',
-            directory: '',
-          } as React.InputHTMLAttributes<HTMLInputElement>)}
-        />
-      </div>
-
-      {playlistFolderFeedback && (
-        <div
-          className={`rounded-xl px-3.5 py-2.5 text-xs flex items-start justify-between gap-3 ${
-            playlistFolderFeedback.kind === 'success'
-              ? 'bg-[#244437]/10 dark:bg-[#244437]/30 text-[#1E3B2F] dark:text-[#86E0B7] border border-[#244437]/20 dark:border-[#5EC498]/25'
-              : playlistFolderFeedback.kind === 'warning'
-                ? 'bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-500/20'
-                : 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/20'
-          }`}
-        >
-          <p className="font-semibold min-w-0">
-            {playlistFolderFeedback.message}
-          </p>
-          <button
-            type="button"
-            onClick={() => setPlaylistFolderFeedback(null)}
             aria-label="Fechar aviso"
             className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
           >
@@ -1732,14 +1602,224 @@ export default function SpeakersCoordinatorView() {
       </form>
     );
 
+    const renderAVPreviewWindow = (item: TalkArrangement) => (
+      <div className="p-4 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#2756CA]/35 dark:border-[#7AA2FF]/30 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#18171C]/10 dark:border-white/[0.08]">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+            <label
+              htmlFor={`av-preview-editor-${item.id}`}
+              className="font-display text-sm sm:text-base font-bold text-[#18171C] dark:text-[#F4F4F6] cursor-pointer"
+            >
+              Pré-visualização do Texto
+            </label>
+            {justSavedAVText ? (
+              <span className="text-[11px] font-semibold text-[#244437] dark:text-[#5EC498]">
+                · Salvo
+              </span>
+            ) : hasUnsavedAVChanges ? (
+              <span className="text-[11px] font-semibold text-[#765528] dark:text-[#E2B475]">
+                · Alterações não salvas
+              </span>
+            ) : currentSavedCustomText !== null ? (
+              <span className="text-[11px] font-medium text-[#2756CA] dark:text-[#7AA2FF]">
+                · Texto personalizado salvo
+              </span>
+            ) : null}
+            {playlistFolderName && (
+              <span className="text-[11px] font-medium text-[#18171C]/60 dark:text-[#F4F4F6]/60 truncate">
+                · Pasta: {playlistFolderName}
+              </span>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleChoosePlaylistFolder}
+              disabled={selectingPlaylistFolder}
+              className="min-h-[44px] px-3 rounded-lg bg-[#2756CA] hover:bg-[#1E46AD] disabled:opacity-70 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+            >
+              {selectingPlaylistFolder ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                  <span>Abrindo...</span>
+                </>
+              ) : (
+                <>
+                  <FolderOpen className="w-3.5 h-3.5 shrink-0" />
+                  <span>Escolher Pasta</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleSaveCustomAVText}
+              disabled={!hasUnsavedAVChanges}
+              className="min-h-[44px] px-3 rounded-lg bg-[#244437] hover:bg-[#1D372C] disabled:opacity-45 disabled:pointer-events-none text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+            >
+              <Save className="w-3.5 h-3.5 shrink-0" />
+              <span>Salvar</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleRestoreAVText}
+              disabled={!canRestoreAVText}
+              className="min-h-[44px] px-3 rounded-lg bg-white hover:bg-[#E7E9F0] dark:bg-[#18171C] dark:hover:bg-[#23222A] border border-[#18171C]/10 dark:border-white/[0.08] disabled:opacity-45 disabled:pointer-events-none text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+            >
+              <RotateCcw className="w-3.5 h-3.5 text-[#2756CA] dark:text-[#7AA2FF] shrink-0" />
+              <span>Restaurar</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setAvPreviewArrangementId(null)}
+              aria-label="Fechar pré-visualização do texto"
+              className="min-h-[44px] min-w-[44px] rounded-lg flex items-center justify-center text-[#18171C]/60 dark:text-[#F4F4F6]/60 hover:bg-black/5 dark:hover:bg-white/[0.06]"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {playlistFolderFeedback && (
+          <div
+            className={`rounded-xl px-3.5 py-2.5 text-xs flex items-start justify-between gap-3 ${
+              playlistFolderFeedback.kind === 'success'
+                ? 'bg-[#244437]/10 dark:bg-[#244437]/30 text-[#1E3B2F] dark:text-[#86E0B7] border border-[#244437]/20 dark:border-[#5EC498]/25'
+                : playlistFolderFeedback.kind === 'warning'
+                  ? 'bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-500/20'
+                  : 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/20'
+            }`}
+          >
+            <p className="font-semibold min-w-0">
+              {playlistFolderFeedback.message}
+            </p>
+            <button
+              type="button"
+              onClick={() => setPlaylistFolderFeedback(null)}
+              aria-label="Fechar aviso"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
+        <textarea
+          id={`av-preview-editor-${item.id}`}
+          rows={14}
+          value={displayedAVText}
+          onChange={(e) => {
+            setJustSavedAVText(false);
+            setAvDraftEdit({
+              sourceId: activeAVFields.sourceId,
+              text: e.target.value,
+            });
+          }}
+          aria-label="Texto editável para Áudio e Vídeo"
+          className="w-full p-4 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 focus:outline-none focus:ring-2 focus:ring-[#2756CA]/40 text-base font-sans leading-relaxed text-[#18171C] dark:text-[#F4F4F6] resize-y"
+        />
+
+        {item.hasMedia && playlistFiles.length > 0 && (
+          <div className="p-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] space-y-2">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-[#244437] dark:text-[#5EC498] min-w-0">
+                <FileArchive className="w-4 h-4 shrink-0" />
+                <span className="truncate">
+                  {resolvedPlaylistFile
+                    ? resolvedPlaylistFile.name
+                    : 'Selecionar arquivo .jwlplaylist'}
+                </span>
+              </span>
+              {resolvedPlaylistFile && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleDownloadPlaylistFile(resolvedPlaylistFile)
+                  }
+                  className="min-h-[44px] px-3 rounded-lg bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/10 text-[#18171C] dark:text-[#F4F4F6] font-medium inline-flex items-center gap-1.5 shrink-0"
+                >
+                  <Download className="w-3.5 h-3.5 text-[#2756CA] dark:text-[#7AA2FF]" />
+                  <span>Baixar</span>
+                </button>
+              )}
+            </div>
+
+            {playlistFiles.length > 1 && (
+              <div className="space-y-1">
+                <label
+                  htmlFor={`av-playlist-file-select-${item.id}`}
+                  className="block text-[11px] font-medium text-[#18171C]/65 dark:text-[#F4F4F6]/65"
+                >
+                  Arquivo da pasta ({playlistFolderName})
+                </label>
+                <select
+                  id={`av-playlist-file-select-${item.id}`}
+                  value={resolvedPlaylistFile?.relativePath ?? ''}
+                  onChange={(e) => setSelectedPlaylistPath(e.target.value)}
+                  className="w-full min-w-0 h-[44px] px-3 rounded-lg bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
+                >
+                  {playlistFiles.map((pf) => (
+                    <option key={pf.relativePath} value={pf.relativePath}>
+                      {pf.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+        )}
+
+        {sharePlaylistFeedback && (
+          <p className="text-xs font-medium text-[#244437] dark:text-[#5EC498] bg-[#244437]/10 dark:bg-[#244437]/25 border border-[#244437]/20 dark:border-[#5EC498]/25 rounded-xl px-3 py-2">
+            {sharePlaylistFeedback}
+          </p>
+        )}
+
+        <div className="flex">
+          {item.hasMedia ? (
+            <button
+              type="button"
+              onClick={handleSendTextAndPlaylist}
+              className="w-full min-h-[46px] px-4 rounded-xl bg-[#244437] hover:bg-[#1D372C] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+            >
+              <Send className="w-4 h-4 shrink-0" />
+              <span>Enviar no WhatsApp</span>
+            </button>
+          ) : (
+            <a
+              href={whatsappShareHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full min-h-[46px] px-4 rounded-xl bg-[#244437] hover:bg-[#1D372C] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+            >
+              <Send className="w-4 h-4 shrink-0" />
+              <span>Enviar no WhatsApp</span>
+            </a>
+          )}
+        </div>
+      </div>
+    );
+
     const renderArrangementRow = (item: TalkArrangement) => {
       const isEditingThis =
         arrangementFormOpen && editingArrangementId === item.id;
+      const isAVPreviewThis = avPreviewArrangementId === item.id;
 
       if (isEditingThis) {
         return (
           <div key={item.id} className="py-3.5">
             {renderArrangementForm(true)}
+          </div>
+        );
+      }
+
+      if (isAVPreviewThis) {
+        return (
+          <div key={item.id} className="py-3.5">
+            {renderAVPreviewWindow(item)}
           </div>
         );
       }
@@ -1781,7 +1861,7 @@ export default function SpeakersCoordinatorView() {
             <div className="sm:col-span-8 lg:col-span-9 min-w-0 space-y-1">
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                 <p className="font-display text-sm sm:text-base font-bold text-[#18171C] dark:text-[#F4F4F6] break-words">
-                  {item.speakerName}
+                  {item.speakerName || 'Orador a definir'}
                 </p>
                 <span className="text-xs text-[#18171C]/35 dark:text-[#F4F4F6]/35">
                   ·
@@ -1889,14 +1969,7 @@ export default function SpeakersCoordinatorView() {
           <div className="flex flex-wrap items-center gap-1.5 shrink-0 self-end md:landscape:self-center lg:self-center">
             <button
               type="button"
-              onClick={() => {
-                setSelectedArrangementForAV(item.id);
-                setAvOverrides(null);
-                setAvDraftEdit(null);
-                setJustSavedAVText(false);
-                setAvPageTab('audio_video');
-                setSpeakersSubTab('audio_video');
-              }}
+              onClick={() => void handleOpenAVPreviewForItem(item)}
               className="min-h-[44px] px-3 rounded-lg bg-[#244437]/12 hover:bg-[#244437]/20 dark:bg-[#244437]/35 dark:hover:bg-[#244437]/50 text-[#244437] dark:text-[#5EC498] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
             >
               <Radio className="w-3.5 h-3.5 shrink-0" />
@@ -1933,92 +2006,101 @@ export default function SpeakersCoordinatorView() {
 
     return (
       <div className="space-y-5 min-w-0">
+        <input
+          ref={dirInputRef}
+          type="file"
+          multiple
+          onChange={handleFallbackDirectoryPick}
+          className="sr-only"
+          {...({
+            webkitdirectory: '',
+            directory: '',
+          } as React.InputHTMLAttributes<HTMLInputElement>)}
+        />
         {importBanner}
-        <section className="rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none overflow-hidden">
-          <div className="p-4 sm:p-5 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="min-w-0">
-                <h2 className="font-display text-lg font-bold text-[#18171C] dark:text-[#F4F4F6] flex items-center gap-2">
+        <section className="rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none">
+          <div>
+            {/* Barra fixa ao rolar: Título Arranjo de Discursos (ano) à esquerda + Ano com setas e + Discurso/ Eventos no canto direito na mesma linha */}
+            <div
+              ref={stickyAgendaControlsRef}
+              className={`sticky top-0 z-30 rounded-t-2xl py-2.5 sm:py-3 pr-3 sm:pr-5 bg-white/95 dark:bg-[#18171C]/95 backdrop-blur-md border-b border-[#18171C]/12 dark:border-white/[0.08] shadow-xs transition-[padding] duration-150 ${
+                stickyAgendaNeedsMenuClearance
+                  ? 'pl-[62px] sm:pl-[68px]'
+                  : 'pl-3 sm:pl-5'
+              }`}
+            >
+              <div className="flex flex-wrap min-[540px]:flex-nowrap items-center justify-between gap-2">
+                <h2 className="font-display text-base sm:text-lg font-bold text-[#18171C] dark:text-[#F4F4F6] flex items-center gap-2 min-w-0">
                   <CalendarRange className="w-5 h-5 text-[#2756CA] dark:text-[#7AA2FF] shrink-0" />
-                  <span>Arranjo de Discursos ({activeAgendaYear})</span>
+                  <span className="truncate">
+                    Arranjo de Discursos ({activeAgendaYear})
+                  </span>
                 </h2>
-                <p className="text-xs sm:text-sm text-[#18171C]/65 dark:text-[#F4F4F6]/65 mt-0.5">
+
+                <div className="flex flex-nowrap items-center justify-end gap-1.5 sm:gap-2.5 ml-auto shrink-0">
+                  <div className="h-[44px] flex flex-nowrap items-center justify-center gap-0.5 sm:gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleStepAgendaYear(-1)}
+                      disabled={prevAgendaYear === null}
+                      aria-label="Ano anterior"
+                      title={
+                        prevAgendaYear !== null
+                          ? `Ir para ${prevAgendaYear}`
+                          : 'Não há ano anterior cadastrado'
+                      }
+                      className="min-h-[44px] min-w-[40px] sm:min-w-[44px] rounded-xl flex items-center justify-center text-[#2B579A] dark:text-[#6DA2F5] hover:bg-[#2B579A]/10 dark:hover:bg-[#6DA2F5]/15 disabled:opacity-30 disabled:pointer-events-none transition-colors shrink-0"
+                    >
+                      <ChevronLeft className="w-5 h-5 sm:w-6 sm:h-6" />
+                    </button>
+                    <span className="font-display text-lg sm:text-2xl font-bold tracking-tight tabular-nums text-[#2B579A] dark:text-[#6DA2F5] min-w-[46px] sm:min-w-[58px] text-center select-none whitespace-nowrap">
+                      {activeAgendaYear}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleStepAgendaYear(1)}
+                      disabled={nextAgendaYear === null}
+                      aria-label="Próximo ano"
+                      title={
+                        nextAgendaYear !== null
+                          ? `Ir para ${nextAgendaYear}`
+                          : 'Use "+ Ano" para adicionar novos anos'
+                      }
+                      className="min-h-[44px] min-w-[40px] sm:min-w-[44px] rounded-xl flex items-center justify-center text-[#2B579A] dark:text-[#6DA2F5] hover:bg-[#2B579A]/10 dark:hover:bg-[#6DA2F5]/15 disabled:opacity-30 disabled:pointer-events-none transition-colors shrink-0"
+                    >
+                      <ChevronRight className="w-5 h-5 sm:w-6 sm:h-6" />
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={openNewTalkOrEventModal}
+                    aria-label="+ Discurso/ Eventos"
+                    className="min-h-[44px] px-3 sm:px-3.5 py-2 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                  >
+                    <Plus className="w-4 h-4 shrink-0" />
+                    <span>Discurso/ Eventos</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="p-4 sm:p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs sm:text-sm text-[#18171C]/65 dark:text-[#F4F4F6]/65">
                   Agenda mensal de oradores recebidos e enviados para outras congregações.
                 </p>
+
+                {groupedArrangements.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={handleToggleAllMonths}
+                    className="min-h-[44px] px-3 rounded-lg text-xs font-semibold text-[#2756CA] dark:text-[#7AA2FF] hover:bg-[#2756CA]/8 dark:hover:bg-[#7AA2FF]/10 transition-colors whitespace-nowrap ml-auto shrink-0"
+                  >
+                    {allMonthsExpanded ? 'Minimizar todos' : 'Expandir todos'}
+                  </button>
+                )}
               </div>
-
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setSpeakersSubTab('planilha')}
-                  className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
-                >
-                  <Table2 className="w-4 h-4 shrink-0 text-[#2756CA] dark:text-[#7AA2FF]" />
-                  <span>Abrir Planilha</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={openNewArrangementForm}
-                  className="min-h-[44px] px-4 py-2 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
-                >
-                  <Plus className="w-4 h-4 shrink-0" />
-                  <span>Registrar Arranjo</span>
-                </button>
-              </div>
-            </div>
-
-            {arrangementFormOpen &&
-              !editingArrangementId &&
-              renderArrangementForm(false)}
-
-            {/* Controle de ano estilo planilha + Expandir/Minimizar meses */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#18171C]/10 dark:border-white/[0.07]">
-              <div className="h-[48px] flex flex-nowrap items-center justify-center gap-0.5 sm:gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleStepAgendaYear(-1)}
-                  disabled={prevAgendaYear === null}
-                  aria-label="Ano anterior"
-                  title={
-                    prevAgendaYear !== null
-                      ? `Ir para ${prevAgendaYear}`
-                      : 'Não há ano anterior cadastrado'
-                  }
-                  className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-[#2B579A] dark:text-[#6DA2F5] hover:bg-[#2B579A]/10 dark:hover:bg-[#6DA2F5]/15 disabled:opacity-30 disabled:pointer-events-none transition-colors shrink-0"
-                >
-                  <ChevronLeft className="w-6 h-6" />
-                </button>
-                <span className="font-display text-xl sm:text-2xl font-bold tracking-tight tabular-nums text-[#2B579A] dark:text-[#6DA2F5] min-w-[56px] sm:min-w-[68px] text-center select-none whitespace-nowrap">
-                  {activeAgendaYear}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => handleStepAgendaYear(1)}
-                  disabled={nextAgendaYear === null}
-                  aria-label="Próximo ano"
-                  title={
-                    nextAgendaYear !== null
-                      ? `Ir para ${nextAgendaYear}`
-                      : 'Use "+ Ano" para adicionar novos anos'
-                  }
-                  className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-[#2B579A] dark:text-[#6DA2F5] hover:bg-[#2B579A]/10 dark:hover:bg-[#6DA2F5]/15 disabled:opacity-30 disabled:pointer-events-none transition-colors shrink-0"
-                >
-                  <ChevronRight className="w-6 h-6" />
-                </button>
-              </div>
-
-              {groupedArrangements.length > 1 && (
-                <button
-                  type="button"
-                  onClick={handleToggleAllMonths}
-                  className="min-h-[44px] px-3 rounded-lg text-xs font-semibold text-[#2756CA] dark:text-[#7AA2FF] hover:bg-[#2756CA]/8 dark:hover:bg-[#7AA2FF]/10 transition-colors whitespace-nowrap"
-                >
-                  {allMonthsExpanded ? 'Minimizar todos' : 'Expandir todos'}
-                </button>
-              )}
-            </div>
-
             {groupedArrangements.length === 0 ? (
               <div className="py-10 px-4 text-center space-y-3">
                 <CalendarRange className="w-9 h-9 text-[#18171C]/30 dark:text-[#F4F4F6]/30 mx-auto" />
@@ -2027,19 +2109,18 @@ export default function SpeakersCoordinatorView() {
                     Nenhum arranjo registrado em {activeAgendaYear}
                   </p>
                   <p className="text-xs sm:text-sm text-[#18171C]/60 dark:text-[#F4F4F6]/60 max-w-md mx-auto">
-                    Registre discursos de oradores de fora ou locais, ou importe o formulário PDF do Hourglass.
+                    Adicione discursos ou eventos pelo botão abaixo, ou importe o formulário PDF do Hourglass.
                   </p>
                 </div>
-                {!arrangementFormOpen && (
-                  <button
-                    type="button"
-                    onClick={openNewArrangementForm}
-                    className="min-h-[44px] px-4 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>Registrar Arranjo</span>
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={openNewTalkOrEventModal}
+                  aria-label="+ Discurso/ Eventos"
+                  className="min-h-[44px] px-4 py-2 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                >
+                  <Plus className="w-4 h-4 shrink-0" />
+                  <span>Discurso/ Eventos</span>
+                </button>
               </div>
             ) : (
               <div className="space-y-2.5">
@@ -2113,6 +2194,78 @@ export default function SpeakersCoordinatorView() {
                                 </p>
                               ) : (
                                 <div className="space-y-3">
+                                  {week.eventItems.length > 0 && (
+                                    <div className="space-y-1.5">
+                                      <h4 className="text-[11px] font-bold uppercase tracking-wider text-[#765528] dark:text-[#E2B475]">
+                                        Eventos Especiais
+                                      </h4>
+                                      <div className="divide-y divide-[#18171C]/10 dark:divide-white/[0.07]">
+                                        {week.eventItems.map((evt) => (
+                                          <div
+                                            key={evt.id}
+                                            className="py-2.5 flex flex-col md:landscape:flex-row md:landscape:items-center lg:flex-row lg:items-center justify-between gap-2.5"
+                                          >
+                                            <div className="min-w-0 flex-1 grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-4 items-start">
+                                              <div className="sm:col-span-4 lg:col-span-3 min-w-0 space-y-0.5">
+                                                <p className="font-display text-xs sm:text-sm font-bold tabular-nums text-[#18171C] dark:text-[#F4F4F6]">
+                                                  {evt.dateDisplay?.trim() ||
+                                                    formatBrazilianDateWithWeekday(
+                                                      evt.dateISO
+                                                    )}
+                                                </p>
+                                                <p className="text-xs font-semibold text-[#765528] dark:text-[#E2B475]">
+                                                  Evento Especial
+                                                </p>
+                                              </div>
+                                              <div className="sm:col-span-8 lg:col-span-9 min-w-0 space-y-0.5">
+                                                <p className="font-display text-sm sm:text-base font-bold text-[#765528] dark:text-[#E2B475] break-words">
+                                                  {evt.congregationCity}
+                                                </p>
+                                                {evt.talkNotes && (
+                                                  <p className="text-xs text-[#18171C]/70 dark:text-[#F4F4F6]/70 break-words">
+                                                    {evt.talkNotes}
+                                                  </p>
+                                                )}
+                                              </div>
+                                            </div>
+
+                                            <div className="flex flex-wrap items-center gap-1.5 shrink-0 self-end md:landscape:self-center lg:self-center">
+                                              <button
+                                                type="button"
+                                                onClick={() => {
+                                                  setAvPreviewArrangementId(null);
+                                                  setArrangementFormOpen(false);
+                                                  setEditingArrangementId(null);
+                                                  setEditingEventRow(evt);
+                                                  setTalkOrEventModalOpen(true);
+                                                }}
+                                                aria-label={`Editar evento ${evt.congregationCity}`}
+                                                className="min-h-[44px] px-3 rounded-lg bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+                                              >
+                                                <Pencil className="w-3.5 h-3.5 shrink-0 text-[#2756CA] dark:text-[#7AA2FF]" />
+                                                <span>Editar</span>
+                                              </button>
+
+                                              <button
+                                                type="button"
+                                                onClick={() =>
+                                                  setConfirmDeleteEventRow({
+                                                    id: evt.id,
+                                                    label: evt.congregationCity,
+                                                  })
+                                                }
+                                                aria-label={`Excluir evento ${evt.congregationCity}`}
+                                                className="min-h-[44px] min-w-[44px] rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 inline-flex items-center justify-center"
+                                              >
+                                                <Trash2 className="w-4 h-4" />
+                                              </button>
+                                            </div>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  )}
+
                                   {week.incomingItems.length > 0 && (
                                     <div className="space-y-0.5">
                                       <h4 className="text-[11px] font-bold uppercase tracking-wider text-[#2756CA] dark:text-[#7AA2FF]">
@@ -2149,6 +2302,7 @@ export default function SpeakersCoordinatorView() {
                 })}
               </div>
             )}
+            </div>
           </div>
 
           {/* Barra inferior de abas de anos estilo Excel: com opção de excluir e adicionar */}
@@ -2286,404 +2440,89 @@ export default function SpeakersCoordinatorView() {
           }}
           onCancel={() => setConfirmDeleteAgendaYear(null)}
         />
+        <TalkOrEventModal
+          open={talkOrEventModalOpen}
+          editingRow={editingEventRow}
+          initialDateISO={getDefaultWeekendISODate(nowMs)}
+          initialKind="talk"
+          initialArrangementType="incoming"
+          defaultYear={activeAgendaYear}
+          onSaved={(savedYear, savedDateISO) => {
+            if (savedYear >= 2020 && savedYear <= 2100) {
+              setSelectedAgendaYear(savedYear);
+            }
+            const monthKey = savedDateISO.slice(0, 7) || 'sem-data';
+            setExpandedMonthOverrides((prev) => ({
+              ...prev,
+              [monthKey]: true,
+            }));
+          }}
+          onClose={() => {
+            setTalkOrEventModalOpen(false);
+            setEditingEventRow(null);
+          }}
+        />
+
+        <ConfirmDialog
+          open={Boolean(confirmDeleteEventRow)}
+          title="Excluir evento"
+          description={
+            confirmDeleteEventRow
+              ? `Tem certeza que deseja excluir o evento "${confirmDeleteEventRow.label}"?`
+              : ''
+          }
+          confirmLabel="Excluir"
+          onConfirm={() => {
+            if (confirmDeleteEventRow) {
+              deleteSpreadsheetRow(confirmDeleteEventRow.id);
+              setConfirmDeleteEventRow(null);
+            }
+          }}
+          onCancel={() => setConfirmDeleteEventRow(null)}
+        />
       </div>
     );
   }
 
-  // ---------------- SEÇÃO 3: RESUMO PARA ÁUDIO E VÍDEO ----------------
+  // ---------------- SEÇÃO 3: CONFIGURAÇÕES (ESBOÇOS E CÂNTICOS) ----------------
   return (
     <div className="space-y-5 min-w-0">
-      <div className="w-full sm:w-auto grid grid-cols-3 sm:inline-flex items-center gap-1.5 p-1.5 rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none">
-        {(
-          [
-            { id: 'audio_video', label: 'Áudio e Vídeo', icon: Radio },
-            { id: 'esbocos', label: 'Esboços', icon: BookOpen },
-            { id: 'canticos', label: 'Cânticos', icon: Music },
-          ] as const
-        ).map((tab) => {
-          const Icon = tab.icon;
-          const isActive = avPageTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setAvPageTab(tab.id)}
-              className={`min-w-0 min-h-[44px] px-2.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-colors text-center whitespace-nowrap ${
-                isActive
-                  ? 'bg-[#2756CA] text-white shadow-xs'
-                  : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:text-[#18171C] dark:hover:text-[#F4F4F6] hover:bg-[#F4F4F6] dark:hover:bg-white/[0.06]'
-              }`}
-            >
-              <Icon
-                className={`w-4 h-4 shrink-0 ${
+      <div className="flex justify-end w-full min-w-0">
+        <div className="inline-flex flex-nowrap items-center gap-1 sm:gap-1.5 p-1.5 rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none max-w-full overflow-x-auto">
+          {(
+            [
+              { id: 'esbocos', label: 'Esboços', icon: BookOpen },
+              { id: 'canticos', label: 'Cânticos', icon: Music },
+            ] as const
+          ).map((tab) => {
+            const Icon = tab.icon;
+            const isActive = avPageTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setAvPageTab(tab.id)}
+                className={`min-h-[44px] px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-colors text-center whitespace-nowrap shrink-0 ${
                   isActive
-                    ? 'text-white'
-                    : 'text-[#2756CA] dark:text-[#7AA2FF]'
+                    ? 'bg-[#2756CA] text-white shadow-xs'
+                    : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:text-[#18171C] dark:hover:text-[#F4F4F6] hover:bg-[#F4F4F6] dark:hover:bg-white/[0.06]'
                 }`}
-              />
-              <span className="truncate">{tab.label}</span>
-            </button>
-          );
-        })}
+              >
+                <Icon
+                  className={`w-4 h-4 shrink-0 ${
+                    isActive
+                      ? 'text-white'
+                      : 'text-[#2756CA] dark:text-[#7AA2FF]'
+                  }`}
+                />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      {avPageTab === 'esbocos' ? (
-        <OutlinesListPanel />
-      ) : avPageTab === 'canticos' ? (
-        <SongsListPanel />
-      ) : (
-        <>
-          {playlistFolderBanner}
-          <section className="rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none p-4 sm:p-5 space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-[#18171C]/10 dark:border-white/[0.07]">
-          <div className="min-w-0">
-            <h2 className="font-display text-lg font-bold text-[#18171C] dark:text-[#F4F4F6] flex items-center gap-2">
-              <Radio className="w-5 h-5 text-[#2756CA] dark:text-[#7AA2FF] shrink-0" />
-              <span>Resumo para Áudio e Vídeo</span>
-            </h2>
-            <p className="text-xs sm:text-sm text-[#18171C]/65 dark:text-[#F4F4F6]/65 mt-0.5">
-              Selecione um discurso da agenda ou preencha rapidamente para gerar a mensagem formatada.
-            </p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:landscape:grid-cols-2 lg:grid-cols-2 gap-5 items-start">
-          {/* Coluna Esquerda: Seletor + Campos editáveis */}
-          <div className="space-y-3.5 min-w-0">
-            <div className="space-y-1.5 min-w-0">
-              <label
-                htmlFor="av-week-select"
-                className="block text-xs font-semibold uppercase tracking-wider text-[#18171C]/70 dark:text-[#F4F4F6]/70"
-              >
-                Selecionar Discurso da Agenda
-              </label>
-              <select
-                id="av-week-select"
-                value={activeAVFields.sourceId}
-                onChange={(e) => handleSelectArrangementForAV(e.target.value)}
-                className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6] box-border"
-              >
-                {sortedArrangementsForAV.map((arr) => (
-                  <option key={arr.id} value={arr.id}>
-                    {formatShortDateBR(arr.dateISO)} — {arr.speakerName} (
-                    {arr.type === 'incoming'
-                      ? arr.congregation
-                      : arr.type === 'outgoing'
-                        ? 'Local · Fora'
-                        : 'Local'}
-                    )
-                  </option>
-                ))}
-                <option value="manual">Preenchimento manual rápido</option>
-              </select>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
-              <div className="min-w-0 space-y-1.5">
-                <label
-                  htmlFor="av-date"
-                  className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
-                >
-                  Data
-                </label>
-                <input
-                  id="av-date"
-                  type="date"
-                  value={activeAVFields.dateISO}
-                  onChange={(e) => updateAVField({ dateISO: e.target.value })}
-                  className="w-full min-w-0 max-w-full h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6] box-border"
-                />
-              </div>
-
-              <div className="min-w-0 space-y-1.5">
-                <label
-                  htmlFor="av-time"
-                  className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
-                >
-                  Horário
-                </label>
-                <input
-                  id="av-time"
-                  type="text"
-                  value={activeAVFields.meetingTime}
-                  onChange={(e) => handleUpdateAVMeetingTime(e.target.value)}
-                  placeholder="Ex: 18:00"
-                  className="w-full min-w-0 max-w-full h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base font-display tabular-nums text-[#18171C] dark:text-[#F4F4F6] box-border"
-                />
-              </div>
-
-              <div className="sm:col-span-2 min-w-0 space-y-1.5">
-                <label
-                  htmlFor="av-song"
-                  className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
-                >
-                  Cântico Escolhido
-                </label>
-                <CatalogLookupInput
-                  id="av-song"
-                  value={activeAVFields.openingSong}
-                  onChange={(nextVal) =>
-                    updateAVField({ openingSong: nextVal })
-                  }
-                  onSelectEntry={(num, title) =>
-                    updateAVField({ openingSong: `${num} — ${title}` })
-                  }
-                  catalog={songsCatalog}
-                  kindLabel="Cânticos"
-                  placeholder="Ex: 118 ou parte do tema"
-                  className="w-full min-w-0 max-w-full h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6] box-border"
-                />
-              </div>
-
-              <div className="sm:col-span-2 min-w-0 space-y-1.5">
-                <label
-                  htmlFor="av-speaker"
-                  className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
-                >
-                  Orador (Local ou de Fora)
-                </label>
-                <input
-                  id="av-speaker"
-                  type="text"
-                  value={activeAVFields.speakerLabel}
-                  onChange={(e) =>
-                    updateAVField({ speakerLabel: e.target.value })
-                  }
-                  placeholder="Ex: Marcos Ferreira (Orador de Fora)"
-                  className="w-full min-w-0 max-w-full h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6] box-border"
-                />
-              </div>
-
-              <div className="sm:col-span-2 min-w-0 space-y-1.5">
-                <label
-                  htmlFor="av-theme"
-                  className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
-                >
-                  Tema (Número e Título)
-                </label>
-                <CatalogLookupInput
-                  id="av-theme"
-                  value={activeAVFields.themeLabel}
-                  onChange={(nextVal) =>
-                    updateAVField({ themeLabel: nextVal })
-                  }
-                  onSelectEntry={(num, title) =>
-                    updateAVField({ themeLabel: `Nº ${num} — ${title}` })
-                  }
-                  catalog={outlinesCatalog}
-                  formatBadge={(n) => `Nº ${n}`}
-                  kindLabel="Esboços"
-                  placeholder="Ex: 142 ou parte do tema"
-                  className="w-full min-w-0 max-w-full h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6] box-border"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <span className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80">
-                Mídia / Imagens no JW Library
-              </span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-1 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08]">
-                <button
-                  type="button"
-                  onClick={handleSelectHasMediaYes}
-                  disabled={searchingPlaylistFile}
-                  className={`min-h-[44px] px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
-                    activeAVFields.hasMedia
-                      ? 'bg-[#2756CA] text-white'
-                      : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:bg-white/70 dark:hover:bg-white/[0.06]'
-                  }`}
-                >
-                  {searchingPlaylistFile && (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                  )}
-                  <span>Sim (enviar arquivo de playlist)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSelectHasMediaNo}
-                  className={`min-h-[44px] px-3 rounded-lg text-xs font-semibold transition-colors ${
-                    !activeAVFields.hasMedia
-                      ? 'bg-[#18171C] dark:bg-[#2A2932] text-white'
-                      : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:bg-white/70 dark:hover:bg-white/[0.06]'
-                  }`}
-                >
-                  Não possui imagens
-                </button>
-              </div>
-
-              {activeAVFields.hasMedia && (
-                <div className="p-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08] space-y-2">
-                  {playlistFiles.length === 0 ? (
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                      <span className="text-[#18171C]/70 dark:text-[#F4F4F6]/70">
-                        {playlistFolderName
-                          ? `Nenhum arquivo .jwlplaylist encontrado em "${playlistFolderName}".`
-                          : 'Escolha a pasta determinada acima para buscar o arquivo .jwlplaylist automaticamente.'}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={handleChoosePlaylistFolder}
-                        className="min-h-[44px] px-3.5 rounded-lg bg-[#2756CA] hover:bg-[#1E46AD] text-white font-semibold inline-flex items-center justify-center gap-1.5 shrink-0"
-                      >
-                        <FolderOpen className="w-3.5 h-3.5 shrink-0" />
-                        <span>Escolher Pasta</span>
-                      </button>
-                    </div>
-                  ) : (
-                    <>
-                      <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="inline-flex items-center gap-1.5 font-semibold text-[#244437] dark:text-[#5EC498] min-w-0">
-                          <FileArchive className="w-4 h-4 shrink-0" />
-                          <span className="truncate">
-                            {resolvedPlaylistFile
-                              ? resolvedPlaylistFile.name
-                              : 'Selecionar arquivo .jwlplaylist'}
-                          </span>
-                        </span>
-                        {resolvedPlaylistFile && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleDownloadPlaylistFile(resolvedPlaylistFile)
-                            }
-                            className="min-h-[44px] px-3 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/10 text-[#18171C] dark:text-[#F4F4F6] font-medium inline-flex items-center gap-1.5 shrink-0"
-                          >
-                            <Download className="w-3.5 h-3.5 text-[#2756CA] dark:text-[#7AA2FF]" />
-                            <span>Baixar</span>
-                          </button>
-                        )}
-                      </div>
-
-                      {playlistFiles.length > 1 && (
-                        <div className="space-y-1">
-                          <label
-                            htmlFor="av-playlist-file-select"
-                            className="block text-[11px] font-medium text-[#18171C]/65 dark:text-[#F4F4F6]/65"
-                          >
-                            Arquivo da pasta ({playlistFolderName})
-                          </label>
-                          <select
-                            id="av-playlist-file-select"
-                            value={resolvedPlaylistFile?.relativePath ?? ''}
-                            onChange={(e) =>
-                              setSelectedPlaylistPath(e.target.value)
-                            }
-                            className="w-full min-w-0 h-[44px] px-3 rounded-lg bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
-                          >
-                            {playlistFiles.map((pf) => (
-                              <option
-                                key={pf.relativePath}
-                                value={pf.relativePath}
-                              >
-                                {pf.name}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      )}
-                    </>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Coluna Direita: Visualização editável em tempo real + Salvar/Restaurar + Ações */}
-          <div className="space-y-3 min-w-0">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
-                <label
-                  htmlFor="av-preview-editor"
-                  className="block text-xs font-semibold uppercase tracking-wider text-[#18171C]/70 dark:text-[#F4F4F6]/70"
-                >
-                  Pré-visualização do Texto (WhatsApp)
-                </label>
-                {justSavedAVText ? (
-                  <span className="text-[11px] font-semibold text-[#244437] dark:text-[#5EC498]">
-                    · Salvo
-                  </span>
-                ) : hasUnsavedAVChanges ? (
-                  <span className="text-[11px] font-semibold text-[#765528] dark:text-[#E2B475]">
-                    · Alterações não salvas
-                  </span>
-                ) : currentSavedCustomText !== null ? (
-                  <span className="text-[11px] font-medium text-[#2756CA] dark:text-[#7AA2FF]">
-                    · Texto personalizado salvo
-                  </span>
-                ) : null}
-              </div>
-
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={handleSaveCustomAVText}
-                  disabled={!hasUnsavedAVChanges}
-                  className="min-h-[44px] px-3 rounded-lg bg-[#244437] hover:bg-[#1D372C] disabled:opacity-45 disabled:pointer-events-none text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
-                >
-                  <Save className="w-3.5 h-3.5 shrink-0" />
-                  <span>Salvar</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleRestoreAVText}
-                  disabled={!canRestoreAVText}
-                  className="min-h-[44px] px-3 rounded-lg bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] disabled:opacity-45 disabled:pointer-events-none text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
-                >
-                  <RotateCcw className="w-3.5 h-3.5 text-[#2756CA] dark:text-[#7AA2FF] shrink-0" />
-                  <span>Restaurar</span>
-                </button>
-              </div>
-            </div>
-
-            <textarea
-              id="av-preview-editor"
-              rows={16}
-              value={displayedAVText}
-              onChange={(e) => {
-                setJustSavedAVText(false);
-                setAvDraftEdit({
-                  sourceId: activeAVFields.sourceId,
-                  text: e.target.value,
-                });
-              }}
-              aria-label="Texto editável para Áudio e Vídeo"
-              className="w-full p-4 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08] focus:outline-none focus:ring-2 focus:ring-[#2756CA]/40 text-base font-sans leading-relaxed text-[#18171C] dark:text-[#F4F4F6] resize-y"
-            />
-
-            {sharePlaylistFeedback && (
-              <p className="text-xs font-medium text-[#244437] dark:text-[#5EC498] bg-[#244437]/10 dark:bg-[#244437]/25 border border-[#244437]/20 dark:border-[#5EC498]/25 rounded-xl px-3 py-2">
-                {sharePlaylistFeedback}
-              </p>
-            )}
-
-            <div className="flex">
-              {activeAVFields.hasMedia ? (
-                <button
-                  type="button"
-                  onClick={handleSendTextAndPlaylist}
-                  className="w-full min-h-[46px] px-4 rounded-xl bg-[#244437] hover:bg-[#1D372C] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
-                >
-                  <Send className="w-4 h-4 shrink-0" />
-                  <span>Enviar no WhatsApp</span>
-                </button>
-              ) : (
-                <a
-                  href={whatsappShareHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full min-h-[46px] px-4 rounded-xl bg-[#244437] hover:bg-[#1D372C] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
-                >
-                  <Send className="w-4 h-4 shrink-0" />
-                  <span>Enviar no WhatsApp</span>
-                </a>
-              )}
-            </div>
-          </div>
-        </div>
-      </section>
-        </>
-      )}
+      {avPageTab === 'esbocos' ? <OutlinesListPanel /> : <SongsListPanel />}
     </div>
   );
 }

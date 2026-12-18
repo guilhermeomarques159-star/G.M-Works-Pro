@@ -5,7 +5,6 @@ import {
   Timer,
   Settings,
   CalendarRange,
-  Radio,
   Users,
   CalendarDays,
   Table2,
@@ -38,8 +37,8 @@ const SPEAKERS_SUBTABS: {
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
   { id: 'agenda', label: 'Arranjo de Discursos', icon: CalendarRange },
-  { id: 'audio_video', label: 'Áudio e Vídeo', icon: Radio },
   { id: 'planilha', label: 'Planilha de Oradores', icon: Table2 },
+  { id: 'audio_video', label: 'Configurações', icon: Settings },
 ];
 
 const PASTOREIO_SUBTABS: {

@@ -152,6 +152,19 @@ export const DEFAULT_SONGS_CATALOG: Record<string, string> = {
   '149': 'Um cântico de vitória',
   '150': 'Busquem a Deus para obter livramento',
   '151': 'Ele chamará',
+  '152': 'Um lugar para teu louvor',
+  '153': 'Jeová, me dá coragem',
+  '154': 'Eterno amor',
+  '155': 'Nossa alegria eterna',
+  '156': 'Olhar com fé',
+  '157': 'Paz, enfim!',
+  '158': '‘Não vai se atrasar!’',
+  '159': 'Toda a glória vou te dar',
+  '160': 'As boas novas sobre Jesus',
+  '161': 'Fazer tua vontade é o meu prazer',
+  '162': 'Preciso de ti',
+  '163': 'Felizes são esses olhos',
+  '164': 'Confio em Ti',
 };
 
 export const DELETED_SONG_SENTINEL = '__DELETED__';

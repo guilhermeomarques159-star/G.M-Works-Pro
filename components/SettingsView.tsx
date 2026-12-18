@@ -17,7 +17,6 @@ export default function SettingsView() {
   const {
     settings,
     updateSettings,
-    setPresidentFloatingTimerEnabled,
     wakeLockSupported,
     wakeLockActive,
     resetToDefaultTemplate,
@@ -36,12 +35,12 @@ export default function SettingsView() {
 
   return (
     <div className="space-y-5 sm:space-y-6 min-w-0">
-      <div className="flex justify-start w-full">
-        <div className="w-full grid grid-cols-2 min-[480px]:grid-cols-3 sm:inline-flex sm:w-auto items-stretch gap-1.5 p-1.5 rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none">
+      <div className="flex justify-end w-full min-w-0">
+        <div className="inline-flex flex-nowrap items-center gap-1 sm:gap-1.5 p-1.5 rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none max-w-full overflow-x-auto">
           <button
             type="button"
             onClick={() => setSettingsSubSection('preferencias')}
-            className={`min-h-[44px] px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap ${
+            className={`min-h-[44px] px-2.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-colors whitespace-nowrap shrink-0 ${
               settingsSubSection === 'preferencias'
                 ? 'bg-[#2756CA] text-white shadow-xs'
                 : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:text-[#18171C] dark:hover:text-[#F4F4F6] hover:bg-[#F4F4F6] dark:hover:bg-white/[0.06]'
@@ -60,7 +59,7 @@ export default function SettingsView() {
           <button
             type="button"
             onClick={() => setSettingsSubSection('importar')}
-            className={`min-h-[44px] px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap ${
+            className={`min-h-[44px] px-2.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-colors whitespace-nowrap shrink-0 ${
               settingsSubSection === 'importar'
                 ? 'bg-[#2756CA] text-white shadow-xs'
                 : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:text-[#18171C] dark:hover:text-[#F4F4F6] hover:bg-[#F4F4F6] dark:hover:bg-white/[0.06]'
@@ -79,7 +78,7 @@ export default function SettingsView() {
           <button
             type="button"
             onClick={() => setSettingsSubSection('relatorio')}
-            className={`col-span-2 min-[480px]:col-span-1 min-h-[44px] px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap ${
+            className={`min-h-[44px] px-2.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-1.5 sm:gap-2 transition-colors whitespace-nowrap shrink-0 ${
               settingsSubSection === 'relatorio'
                 ? 'bg-[#2756CA] text-white shadow-xs'
                 : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:text-[#18171C] dark:hover:text-[#F4F4F6] hover:bg-[#F4F4F6] dark:hover:bg-white/[0.06]'
@@ -111,19 +110,21 @@ export default function SettingsView() {
               <div className="flex items-start justify-between gap-3 sm:gap-4">
                 <div className="min-w-0 flex-1">
                   <h2 className="text-base font-semibold text-[#18171C] dark:text-[#F4F4F6] leading-snug">
-                    Cronometrar falas do presidente
+                    Início Automático do Cronômetro
                   </h2>
                   <p className="text-xs sm:text-sm text-[#18171C]/65 dark:text-[#F4F4F6]/65 mt-1 leading-relaxed">
-                    Abre uma janela flutuante com cronômetro em tempo real, controles e indicador da parte atual (incluindo falas do presidente). Ao desativar, fecha a janela e reseta o cronômetro.
+                    Inicia automaticamente a duração total da reunião no dia e horário definidos nas configurações. Faltando 1 minuto, o relógio no topo pisca em verde suave; aos 10 segundos, pisca em amarelo suave até começar.
                   </p>
                 </div>
 
                 <label className="inline-flex items-center justify-end cursor-pointer shrink-0 min-h-[44px] min-w-[48px]">
                   <input
                     type="checkbox"
-                    checked={settings.autoTimeChairmanParts}
+                    checked={settings.autoStartMeetingOnSchedule !== false}
                     onChange={(e) =>
-                      setPresidentFloatingTimerEnabled(e.target.checked)
+                      updateSettings({
+                        autoStartMeetingOnSchedule: e.target.checked,
+                      })
                     }
                     className="sr-only peer"
                   />

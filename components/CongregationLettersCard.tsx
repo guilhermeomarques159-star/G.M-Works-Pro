@@ -727,52 +727,53 @@ export default function CongregationLettersCard({
       ref={sectionRef}
       className="rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none p-3.5 sm:p-5 space-y-4"
     >
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#18171C]/10 dark:border-white/[0.07]">
-        <div className="flex items-start gap-3 min-w-0">
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#2756CA]/12 dark:bg-[#2756CA]/25 text-[#2756CA] dark:text-[#7AA2FF] flex items-center justify-center shrink-0">
-            <FileText className="w-5 h-5" />
-          </div>
-          <div className="min-w-0">
-            <h3 className="font-display text-base sm:text-lg font-bold tracking-tight text-[#18171C] dark:text-[#F4F4F6]">
-              Cartas e Anúncios para a Congregação
+      <div className="space-y-2 pb-3 border-b border-[#18171C]/10 dark:border-white/[0.07]">
+        <div className="flex flex-nowrap items-center justify-between gap-2 min-w-0">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-[#2756CA]/12 dark:bg-[#2756CA]/25 text-[#2756CA] dark:text-[#7AA2FF] flex items-center justify-center shrink-0">
+              <FileText className="w-4 h-4 sm:w-5 sm:h-5" />
+            </div>
+            <h3 className="font-display text-sm min-[400px]:text-base sm:text-lg font-bold tracking-tight text-[#18171C] dark:text-[#F4F4F6] truncate">
+              Anúncios e Lembretes
             </h3>
-            <p className="text-xs text-[#18171C]/65 dark:text-[#F4F4F6]/65 mt-0.5 leading-snug">
-              Carregue um ou mais PDFs ou escreva anúncios e avisos para leitura sem interromper o cronômetro.
-            </p>
+          </div>
+
+          <div className="flex items-center flex-nowrap gap-1.5 sm:gap-2 shrink-0">
+            {letters.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setConfirmClearLetters(true)}
+                className="min-h-[44px] px-2.5 sm:px-3.5 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-[11px] sm:text-xs font-semibold inline-flex items-center justify-center gap-1 sm:gap-1.5 transition-colors whitespace-nowrap shrink-0"
+              >
+                <Trash2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                <span>Excluir Tudo</span>
+              </button>
+            )}
+
+            <label className="min-h-[44px] px-2.5 sm:px-4 py-2 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-[11px] sm:text-sm font-semibold inline-flex items-center justify-center gap-1 sm:gap-2 cursor-pointer transition-colors whitespace-nowrap shrink-0">
+              <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+              <span>
+                {isLoadingFiles
+                  ? 'Carregando...'
+                  : letters.length > 0
+                    ? 'Adicionar PDFs'
+                    : 'Carregar PDFs'}
+              </span>
+              <input
+                ref={inputRef}
+                type="file"
+                accept=".pdf,application/pdf"
+                multiple
+                onChange={handleFilesSelected}
+                className="sr-only"
+              />
+            </label>
           </div>
         </div>
 
-        <div className="flex items-center flex-wrap gap-2 w-full sm:w-auto max-w-full sm:ml-auto">
-          {letters.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setConfirmClearLetters(true)}
-              className="flex-auto sm:flex-initial max-w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
-            >
-              <Trash2 className="w-4 h-4 shrink-0" />
-              <span>Excluir tudo</span>
-            </button>
-          )}
-
-          <label className="flex-auto sm:flex-initial max-w-full min-h-[44px] px-4 py-2 rounded-xl bg-[#2756CA] hover:bg-[#1E46AD] text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors">
-            <Plus className="w-4 h-4 shrink-0" />
-            <span>
-              {isLoadingFiles
-                ? 'Carregando...'
-                : letters.length > 0
-                  ? 'Adicionar PDFs'
-                  : 'Carregar PDFs'}
-            </span>
-            <input
-              ref={inputRef}
-              type="file"
-              accept=".pdf,application/pdf"
-              multiple
-              onChange={handleFilesSelected}
-              className="sr-only"
-            />
-          </label>
-        </div>
+        <p className="text-xs text-[#18171C]/65 dark:text-[#F4F4F6]/65 leading-snug">
+          Carregue um ou mais PDFs ou escreva anúncios e avisos para leitura sem interromper o cronômetro.
+        </p>
       </div>
 
       {errorMsg && (
@@ -847,7 +848,7 @@ export default function CongregationLettersCard({
       <div className="w-full rounded-2xl border border-[#18171C]/10 dark:border-white/[0.08] bg-[#F4F4F6] dark:bg-[#111015] overflow-hidden">
         <div className="px-3 py-2.5 sm:px-4 bg-white dark:bg-[#18171C] border-b border-[#18171C]/10 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
           <span className="font-display text-xs sm:text-sm font-bold text-[#18171C] dark:text-[#F4F4F6]">
-            Anúncios e Texto Livre
+            Anúncios Locais
           </span>
 
           {hasAnnouncementText && (
@@ -1044,7 +1045,7 @@ export default function CongregationLettersCard({
             role="textbox"
             aria-multiline="true"
             aria-readonly={isTextLocked}
-            aria-label="Anúncios e Texto Livre"
+            aria-label="Anúncios Locais"
             onInput={persistEditorContent}
             onBlur={persistEditorContent}
             onKeyUp={syncFormatState}

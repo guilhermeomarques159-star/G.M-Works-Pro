@@ -44,6 +44,7 @@ export interface MeetingPart {
 export interface TimerSettings {
   warningThresholdSeconds: number;
   autoTimeChairmanParts: boolean;
+  autoStartMeetingOnSchedule: boolean;
   midweekDay: string;
   midweekStartTime: string;
   weekendDay: string;

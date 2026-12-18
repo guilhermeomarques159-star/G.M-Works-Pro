@@ -1788,6 +1788,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
 
         if (
           hydratedRef.current &&
+          nextState.settings.autoStartMeetingOnSchedule !== false &&
           (nextState.timer.selectedMeeting ?? 'midweek') === 'midweek' &&
           nextState.timer.phase === 'idle'
         ) {
@@ -3457,18 +3458,76 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
   const addSpreadsheetRow = useCallback(
     (row: Omit<SpeakerSpreadsheetRow, 'id'>): string => {
       const id = `spr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-      const enriched = enrichArrangementWithS99(row, loadStoredS99Overrides());
+      const s99Overrides = loadStoredS99Overrides();
+      const enriched = enrichArrangementWithS99(row, s99Overrides);
+      const isBlankLocalPlaceholder =
+        enriched.kind === 'talk' &&
+        enriched.arrangementType === 'outgoing' &&
+        !enriched.speakerName.trim() &&
+        !enriched.outlineNumber.trim() &&
+        !enriched.themeTitle.trim() &&
+        enriched.talkNotes?.trim() === 'Feito arranjo local';
+
       setState((prev) => {
         const nextYears = prev.spreadsheetYears.includes(enriched.year)
           ? prev.spreadsheetYears
           : [...prev.spreadsheetYears, enriched.year].sort((a, b) => a - b);
+
+        const nextArrYears =
+          Number.isFinite(enriched.year) &&
+          enriched.year >= 2020 &&
+          enriched.year <= 2100 &&
+          !prev.arrangementYears.includes(enriched.year)
+            ? [...prev.arrangementYears, enriched.year].sort((a, b) => a - b)
+            : prev.arrangementYears;
+
+        let nextArrangements = prev.talkArrangements;
+        let linkedArrangementId = enriched.linkedArrangementId;
+
+        if (
+          enriched.kind === 'talk' &&
+          !isBlankLocalPlaceholder &&
+          !linkedArrangementId
+        ) {
+          const newRowCandidate: SpeakerSpreadsheetRow = { ...enriched, id };
+          const existingArr = prev.talkArrangements.find((a) =>
+            isSameTalkInSpreadsheet(newRowCandidate, a)
+          );
+          if (existingArr) {
+            linkedArrangementId = existingArr.id;
+          } else {
+            const arrId = `arr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+            const newArr: TalkArrangement = enrichArrangementWithS99(
+              {
+                id: arrId,
+                type: enriched.arrangementType ?? 'incoming',
+                dateISO: enriched.dateISO,
+                speakerName: enriched.speakerName,
+                congregation: enriched.congregationCity,
+                outlineNumber: enriched.outlineNumber,
+                themeTitle: enriched.themeTitle,
+                scheduleNote: enriched.talkNotes || undefined,
+                hasMedia: false,
+              },
+              s99Overrides
+            );
+            linkedArrangementId = arrId;
+            nextArrangements = [...prev.talkArrangements, newArr].sort((a, b) =>
+              a.dateISO.localeCompare(b.dateISO)
+            );
+          }
+        }
+
         const nextRows = [
           ...prev.speakerSpreadsheetRows,
-          { ...enriched, id },
+          { ...enriched, id, linkedArrangementId },
         ].sort((a, b) => a.dateISO.localeCompare(b.dateISO));
+
         return {
           ...prev,
           spreadsheetYears: nextYears,
+          arrangementYears: nextArrYears,
+          talkArrangements: nextArrangements,
           speakerSpreadsheetRows: nextRows,
         };
       });
@@ -3481,22 +3540,125 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     (id: string, patch: Partial<SpeakerSpreadsheetRow>) => {
       const s99Overrides = loadStoredS99Overrides();
       setState((prev) => {
-        const nextRows = prev.speakerSpreadsheetRows
-          .map((r) =>
-            r.id === id
-              ? enrichArrangementWithS99({ ...r, ...patch }, s99Overrides)
-              : r
-          )
-          .sort((a, b) => a.dateISO.localeCompare(b.dateISO));
-        const patchedYear = patch.year;
+        let updatedTargetRow: SpeakerSpreadsheetRow | null = null;
+        let removedLinkedArrId: string | null = null;
+
+        let nextRows = prev.speakerSpreadsheetRows.map((r) => {
+          if (r.id !== id) return r;
+          const merged = enrichArrangementWithS99({ ...r, ...patch }, s99Overrides);
+          if (merged.kind !== 'talk' && merged.linkedArrangementId) {
+            removedLinkedArrId = merged.linkedArrangementId;
+            merged.linkedArrangementId = undefined;
+          }
+          updatedTargetRow = merged;
+          return merged;
+        });
+
+        let nextArrangements = prev.talkArrangements;
+        if (removedLinkedArrId) {
+          nextArrangements = nextArrangements.filter(
+            (a) => a.id !== removedLinkedArrId
+          );
+        }
+
+        if (updatedTargetRow) {
+          const target: SpeakerSpreadsheetRow = updatedTargetRow;
+          const isBlankLocalPlaceholder =
+            target.kind === 'talk' &&
+            target.arrangementType === 'outgoing' &&
+            !target.speakerName.trim() &&
+            !target.outlineNumber.trim() &&
+            !target.themeTitle.trim() &&
+            target.talkNotes?.trim() === 'Feito arranjo local';
+
+          if (target.kind === 'talk' && !isBlankLocalPlaceholder) {
+            if (
+              target.linkedArrangementId &&
+              nextArrangements.some((a) => a.id === target.linkedArrangementId)
+            ) {
+              nextArrangements = nextArrangements
+                .map((a) =>
+                  a.id === target.linkedArrangementId
+                    ? enrichArrangementWithS99(
+                        {
+                          ...a,
+                          type: target.arrangementType ?? a.type,
+                          dateISO: target.dateISO,
+                          speakerName: target.speakerName,
+                          congregation: target.congregationCity,
+                          outlineNumber: target.outlineNumber,
+                          themeTitle: target.themeTitle,
+                          scheduleNote:
+                            patch.talkNotes !== undefined
+                              ? target.talkNotes || undefined
+                              : a.scheduleNote,
+                        },
+                        s99Overrides
+                      )
+                    : a
+                )
+                .sort((a, b) => a.dateISO.localeCompare(b.dateISO));
+            } else {
+              const matchedExisting = nextArrangements.find((a) =>
+                isSameTalkInSpreadsheet(target, a)
+              );
+              const linkedId =
+                matchedExisting?.id ??
+                `arr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
+              if (!matchedExisting) {
+                const createdArr: TalkArrangement = enrichArrangementWithS99(
+                  {
+                    id: linkedId,
+                    type: target.arrangementType ?? 'incoming',
+                    dateISO: target.dateISO,
+                    speakerName: target.speakerName,
+                    congregation: target.congregationCity,
+                    outlineNumber: target.outlineNumber,
+                    themeTitle: target.themeTitle,
+                    scheduleNote: target.talkNotes || undefined,
+                    hasMedia: false,
+                  },
+                  s99Overrides
+                );
+                nextArrangements = [...nextArrangements, createdArr].sort(
+                  (a, b) => a.dateISO.localeCompare(b.dateISO)
+                );
+              }
+              nextRows = nextRows.map((r) =>
+                r.id === id ? { ...r, linkedArrangementId: linkedId } : r
+              );
+            }
+          }
+        }
+
+        nextRows = [...nextRows].sort((a, b) =>
+          a.dateISO.localeCompare(b.dateISO)
+        );
+
+        const patchedYear = updatedTargetRow
+          ? (updatedTargetRow as SpeakerSpreadsheetRow).year
+          : patch.year;
         const nextYears =
           typeof patchedYear === 'number' &&
           !prev.spreadsheetYears.includes(patchedYear)
             ? [...prev.spreadsheetYears, patchedYear].sort((a, b) => a - b)
             : prev.spreadsheetYears;
+
+        const nextArrYears =
+          typeof patchedYear === 'number' &&
+          Number.isFinite(patchedYear) &&
+          patchedYear >= 2020 &&
+          patchedYear <= 2100 &&
+          !prev.arrangementYears.includes(patchedYear)
+            ? [...prev.arrangementYears, patchedYear].sort((a, b) => a - b)
+            : prev.arrangementYears;
+
         return {
           ...prev,
           spreadsheetYears: nextYears,
+          arrangementYears: nextArrYears,
+          talkArrangements: nextArrangements,
           speakerSpreadsheetRows: nextRows,
         };
       });
@@ -3872,6 +4034,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
 
   const preStartSecondsRemaining = useMemo(() => {
     if (!hydrated || nowMs <= 0) return null;
+    if (state.settings.autoStartMeetingOnSchedule === false) return null;
     if ((state.timer.selectedMeeting ?? 'midweek') !== 'midweek') return null;
     if (state.timer.phase !== 'idle') return null;
     const midweekData = state.meetings.midweek;
@@ -3898,6 +4061,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     state.timer.selectedMeeting,
     state.timer.phase,
     state.meetings.midweek,
+    state.settings.autoStartMeetingOnSchedule,
     state.settings.autoTimeChairmanParts,
     state.settings.midweekDay,
     state.settings.midweekStartTime,
