@@ -4,8 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "rm -rf .next-dev && next dev -p 3000 -H 0.0.0.0",
-    "build": "tsc --noEmit --incremental false && next build && node scripts/finalize-standalone.mjs",
-    "start": "HOSTNAME=0.0.0.0 node .next/standalone/server.js",
+    "build": "next build",
+    "start": "next start",
     "lint": "eslint .",
     "clean": "next clean"
   },
