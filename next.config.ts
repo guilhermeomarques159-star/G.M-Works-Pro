@@ -9,7 +9,20 @@ export default function nextConfig(phase: string): NextConfig {
       ignoreDuringBuilds: true,
     },
     typescript: {
-      ignoreBuildErrors: false,
+      // Strict type-checking runs via `tsc --noEmit --incremental false` in the `build` script
+      // before `next build` to avoid Next.js 15's internal worker hanging in low-memory containers.
+      ignoreBuildErrors: true,
+    },
+    outputFileTracingExcludes: {
+      '*': [
+        'node_modules/@swc/**/*',
+        'node_modules/eslint/**/*',
+        'node_modules/eslint-config-next/**/*',
+        'node_modules/@firebase/eslint-plugin-security-rules/**/*',
+        'node_modules/typescript/**/*',
+        '.next-dev/**/*',
+        'public/assets/aistudio/**/*',
+      ],
     },
     // Allow access to remote image placeholder.
     images: {
