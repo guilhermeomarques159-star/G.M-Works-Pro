@@ -198,7 +198,12 @@ export type CoordinatorStatusColor = 'none' | 'green' | 'yellow' | 'red';
 
 export type SpreadsheetRowKind = 'talk' | 'event';
 
-export type SpecialTalkType = 'public' | 'special_talk' | 'special_meeting';
+export type SpecialTalkType =
+  | 'public'
+  | 'special_talk'
+  | 'special_meeting'
+  | 'convention_assembly'
+  | 'circuit_overseer_visit';
 
 export interface SpeakerSpreadsheetRow {
   id: string;
@@ -207,6 +212,7 @@ export interface SpeakerSpreadsheetRow {
   arrangementType?: TalkArrangementType;
   specialTalkType?: SpecialTalkType;
   dateISO: string;
+  endDateISO?: string;
   dateDisplay?: string;
   congregationCity: string;
   speakerName: string;

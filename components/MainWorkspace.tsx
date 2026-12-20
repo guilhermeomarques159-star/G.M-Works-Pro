@@ -4,7 +4,7 @@ import React from 'react';
 import {
   Timer,
   Settings,
-  CalendarRange,
+  Radio,
   Users,
   CalendarDays,
   Table2,
@@ -36,8 +36,8 @@ const SPEAKERS_SUBTABS: {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
-  { id: 'agenda', label: 'Arranjo de Discursos', icon: CalendarRange },
   { id: 'planilha', label: 'Planilha de Oradores', icon: Table2 },
+  { id: 'agenda', label: 'Áudio e Vídeo', icon: Radio },
   { id: 'audio_video', label: 'Configurações', icon: Settings },
 ];
 

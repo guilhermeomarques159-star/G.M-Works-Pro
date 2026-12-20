@@ -838,7 +838,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
   const [settingsSubSection, setSettingsSubSection] =
     useState<SettingsSubSection>('preferencias');
   const [speakersSubTab, setSpeakersSubTab] =
-    useState<SpeakersCoordinatorSubTab>('agenda');
+    useState<SpeakersCoordinatorSubTab>('planilha');
   const [pastoreioSubTab, setPastoreioSubTab] =
     useState<PastoreioSubTab>('pessoas');
   const [selectedArrangementForAV, setSelectedArrangementForAV] = useState<

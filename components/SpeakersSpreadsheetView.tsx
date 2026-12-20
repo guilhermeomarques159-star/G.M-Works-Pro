@@ -6,6 +6,8 @@ import {
   Plus,
   Search,
   FileDown,
+  FileUp,
+  Loader2,
   Pencil,
   Trash2,
   X,
@@ -398,8 +400,25 @@ const ARRANGEMENT_TYPE_SHORT: Record<TalkArrangementType, string> = {
   local_home: 'Local',
 };
 
-export default function SpeakersSpreadsheetView() {
+export interface SpeakersSpreadsheetViewProps {
+  importingPdf?: boolean;
+  pdfFeedback?: {
+    kind: 'success' | 'error';
+    message: string;
+    detail?: string;
+  } | null;
+  onImportPdf?: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onDismissPdfFeedback?: () => void;
+}
+
+export default function SpeakersSpreadsheetView({
+  importingPdf = false,
+  pdfFeedback = null,
+  onImportPdf,
+  onDismissPdfFeedback,
+}: SpeakersSpreadsheetViewProps = {}) {
   const {
+    homeCongregation,
     speakerSpreadsheetRows,
     spreadsheetYears,
     talkArrangements,
@@ -1188,15 +1207,20 @@ export default function SpeakersSpreadsheetView() {
     <div className="space-y-4 min-w-0">
       {/* Barra superior de ações e filtros */}
       <section className="rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none p-4 space-y-3">
-        <div
-          className={`flex flex-row ${!showCoordSummary && groupedBlocks.length > 0 ? 'items-start sm:items-center' : 'items-center'} justify-between gap-2 sm:gap-3`}
-        >
-          <div className="min-w-0 flex-1">
-            <h2 className="font-display text-sm sm:text-lg font-bold text-[#18171C] dark:text-[#F4F4F6]">
-              {showCoordSummary
-                ? 'Coordenadores de Outras Congregações'
-                : `Planilha de Arranjo e Avaliações (${activeYear})`}
-            </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+          <div className="min-w-0 flex-1 basis-[220px]">
+            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <h2 className="font-display text-sm sm:text-lg font-bold text-[#18171C] dark:text-[#F4F4F6]">
+                {showCoordSummary
+                  ? 'Coordenadores de Outras Congregações'
+                  : `Planilha de Arranjo e Avaliações (${activeYear})`}
+              </h2>
+              {!showCoordSummary && homeCongregation && (
+                <span className="text-xs sm:text-sm font-medium text-[#2756CA] dark:text-[#7AA2FF]">
+                  · {homeCongregation}
+                </span>
+              )}
+            </div>
             {showCoordSummary && (
               <p className="text-xs text-[#18171C]/65 dark:text-[#F4F4F6]/65 mt-0.5 tabular-nums">
                 {coordinatorDirectory.length}{' '}
@@ -1208,7 +1232,34 @@ export default function SpeakersSpreadsheetView() {
             )}
           </div>
 
-          <div className="flex flex-col-reverse sm:flex-row items-end sm:items-center justify-end gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2 ml-auto shrink-0">
+            {!showCoordSummary && onImportPdf && (
+              <label
+                className={`min-h-[44px] px-3 sm:px-3.5 py-2 rounded-xl bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  importingPdf ? 'opacity-70 pointer-events-none' : ''
+                }`}
+              >
+                {importingPdf ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0 text-[#2756CA] dark:text-[#7AA2FF]" />
+                    <span>Importando PDF...</span>
+                  </>
+                ) : (
+                  <>
+                    <FileUp className="w-3.5 h-3.5 shrink-0 text-[#2756CA] dark:text-[#7AA2FF]" />
+                    <span>Importar Formulário PDF</span>
+                  </>
+                )}
+                <input
+                  type="file"
+                  accept="application/pdf,.pdf"
+                  onChange={onImportPdf}
+                  disabled={importingPdf}
+                  className="sr-only"
+                />
+              </label>
+            )}
+
             {!showCoordSummary && groupedBlocks.length > 0 && (
               <button
                 type="button"
@@ -1231,6 +1282,33 @@ export default function SpeakersSpreadsheetView() {
             </button>
           </div>
         </div>
+
+        {!showCoordSummary && pdfFeedback && (
+          <div
+            className={`rounded-xl px-3.5 py-2.5 text-xs flex items-start justify-between gap-3 ${
+              pdfFeedback.kind === 'success'
+                ? 'bg-[#244437]/10 dark:bg-[#244437]/30 text-[#1E3B2F] dark:text-[#86E0B7] border border-[#244437]/20 dark:border-[#5EC498]/25'
+                : 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/20'
+            }`}
+          >
+            <div className="space-y-0.5 min-w-0">
+              <p className="font-semibold">{pdfFeedback.message}</p>
+              {pdfFeedback.detail && (
+                <p className="opacity-80">{pdfFeedback.detail}</p>
+              )}
+            </div>
+            {onDismissPdfFeedback && (
+              <button
+                type="button"
+                onClick={onDismissPdfFeedback}
+                aria-label="Fechar aviso"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Busca e Filtros */}
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-12 gap-2.5">

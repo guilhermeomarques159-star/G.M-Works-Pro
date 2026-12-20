@@ -283,7 +283,11 @@ export function exportSpreadsheetToPdf({
         ? ''
         : row.specialTalkType === 'special_meeting'
           ? '[Reunião Especial] '
-          : '[Discurso Especial] ';
+          : row.specialTalkType === 'convention_assembly'
+            ? '[Congresso e Assembleia] '
+            : row.specialTalkType === 'circuit_overseer_visit'
+              ? '[Visita do Superintendente] '
+              : '[Discurso Especial] ';
       const rawThemeText = getThemeText(
         row.outlineNumber,
         row.themeTitle,
