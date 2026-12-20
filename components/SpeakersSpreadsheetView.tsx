@@ -31,6 +31,7 @@ import {
 } from '@/lib/types';
 import {
   getWeekBoundsMondayToSunday,
+  isDateWithinWeek,
   parseLocalISODate,
   toLocalISODate,
 } from '@/lib/week-utils';
@@ -422,6 +423,11 @@ export default function SpeakersSpreadsheetView() {
     if (!hydrated || talkArrangements.length === 0) return;
     syncSpreadsheetFromArrangements();
   }, [hydrated, talkArrangements, syncSpreadsheetFromArrangements]);
+
+  const currentWeek = useMemo(
+    () => (nowMs > 0 ? getWeekBoundsMondayToSunday(new Date(nowMs)) : null),
+    [nowMs]
+  );
 
   const currentYear = useMemo(() => {
     const baseYear = nowMs > 0 ? new Date(nowMs).getFullYear() : 2026;
@@ -1323,8 +1329,8 @@ export default function SpeakersSpreadsheetView() {
           }`}
         >
           <div className="h-[80px] flex flex-row flex-nowrap items-stretch justify-between overflow-x-auto overflow-y-hidden">
-            <div className="flex-1 min-w-max px-2 sm:px-4 pt-3 pb-0 flex items-end justify-center border-r border-[#18171C]/15 dark:border-white/15">
-              <div className="inline-flex flex-nowrap items-center justify-center gap-1 sm:gap-1.5 p-1 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08] shrink-0">
+            <div className="flex-1 min-w-max p-1.5 sm:p-2 flex items-center justify-center border-r border-[#18171C]/15 dark:border-white/15">
+              <div className="w-full h-full flex flex-nowrap items-stretch justify-center gap-1 sm:gap-1.5 p-1 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/[0.08]">
                 {(
                   [
                     {
@@ -1349,7 +1355,7 @@ export default function SpeakersSpreadsheetView() {
                         setEditingCoordKey(null);
                         setActiveScopeFilter(btn.id);
                       }}
-                      className={`min-h-[44px] px-2.5 sm:px-3.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold tabular-nums transition-colors whitespace-nowrap shrink-0 ${
+                      className={`flex-1 min-w-fit h-full min-h-[44px] px-3 sm:px-4 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold tabular-nums inline-flex items-center justify-center text-center transition-colors whitespace-nowrap ${
                         isActive
                           ? 'bg-[#2756CA] text-white shadow-xs'
                           : 'text-[#18171C]/75 dark:text-[#F4F4F6]/75 hover:text-[#18171C] dark:hover:text-[#F4F4F6] hover:bg-white/80 dark:hover:bg-white/[0.06]'
@@ -1366,7 +1372,7 @@ export default function SpeakersSpreadsheetView() {
                     setShowCoordSummary(true);
                     setConfirmClearAllCoords(false);
                   }}
-                  className={`min-h-[44px] px-2.5 sm:px-3.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold tabular-nums inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                  className={`flex-1 min-w-fit h-full min-h-[44px] px-3 sm:px-4 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold tabular-nums inline-flex items-center justify-center text-center gap-1.5 transition-colors whitespace-nowrap ${
                     showCoordSummary
                       ? 'bg-[#2756CA] text-white shadow-xs'
                       : 'text-[#18171C]/75 dark:text-[#F4F4F6]/75 hover:text-[#18171C] dark:hover:text-[#F4F4F6] hover:bg-white/80 dark:hover:bg-white/[0.06]'
@@ -1833,6 +1839,9 @@ export default function SpeakersSpreadsheetView() {
                           const shortDate = formatExcelShortDate(
                             placeholder.dateISO
                           );
+                          const isCurrentWeekRow = currentWeek
+                            ? isDateWithinWeek(placeholder.dateISO, currentWeek)
+                            : false;
                           return (
                             <tr
                               key={placeholder.id}
@@ -1848,39 +1857,72 @@ export default function SpeakersSpreadsheetView() {
                                 }
                               }}
                               title={`Semana sem orador preenchido (${shortDate}) — clique para criar um novo registro`}
-                              className="bg-white dark:bg-[#18171C] hover:bg-[#2756CA]/[0.05] dark:hover:bg-[#7AA2FF]/[0.08] border-b border-[#18171C]/15 dark:border-white/12 transition-colors cursor-pointer align-middle"
+                              className={`${
+                                isCurrentWeekRow
+                                  ? 'bg-[#EAF7EF] hover:bg-[#DCF1E4] dark:bg-[#142C21] dark:hover:bg-[#1A392B] border-b border-[#244437]/25 dark:border-[#5EC498]/30'
+                                  : 'bg-white dark:bg-[#18171C] hover:bg-[#2756CA]/[0.05] dark:hover:bg-[#7AA2FF]/[0.08] border-b border-[#18171C]/15 dark:border-white/12'
+                              } transition-colors cursor-pointer align-middle`}
                             >
-                              <td className="px-2 py-2.5 text-center font-medium tabular-nums text-[#18171C] dark:text-[#F4F4F6] border-r border-[#18171C]/15 dark:border-white/12 whitespace-nowrap">
+                              <td
+                                className={`px-2 py-2.5 text-center tabular-nums border-r whitespace-nowrap ${
+                                  isCurrentWeekRow
+                                    ? 'font-semibold text-[#1F4A37] dark:text-[#7CE0B0] border-[#244437]/20 dark:border-[#5EC498]/25'
+                                    : 'font-medium text-[#18171C] dark:text-[#F4F4F6] border-[#18171C]/15 dark:border-white/12'
+                                }`}
+                              >
                                 {shortDate}
                               </td>
-                              <td className="px-2 py-2.5 border-r border-[#18171C]/15 dark:border-white/12" />
-                              <td className="px-2 py-2.5 border-r border-[#18171C]/15 dark:border-white/12" />
-                              <td className="px-2.5 py-2.5 border-r border-[#18171C]/15 dark:border-white/12" />
-                              <td className="px-1.5 py-2.5 border-r border-[#18171C]/15 dark:border-white/12" />
+                              <td className={`px-2 py-2.5 border-r ${isCurrentWeekRow ? 'border-[#244437]/20 dark:border-[#5EC498]/25' : 'border-[#18171C]/15 dark:border-white/12'}`} />
+                              <td className={`px-2 py-2.5 border-r ${isCurrentWeekRow ? 'border-[#244437]/20 dark:border-[#5EC498]/25' : 'border-[#18171C]/15 dark:border-white/12'}`} />
+                              <td className={`px-2.5 py-2.5 border-r ${isCurrentWeekRow ? 'border-[#244437]/20 dark:border-[#5EC498]/25' : 'border-[#18171C]/15 dark:border-white/12'}`} />
+                              <td className={`px-1.5 py-2.5 border-r ${isCurrentWeekRow ? 'border-[#244437]/20 dark:border-[#5EC498]/25' : 'border-[#18171C]/15 dark:border-white/12'}`} />
                               <td className="px-2 py-2.5" />
                             </tr>
                           );
                         }
 
                         const { row } = entry;
+                        const isCurrentWeekRow = currentWeek
+                          ? isDateWithinWeek(row.dateISO, currentWeek)
+                          : false;
                         if (row.kind === 'event') {
                           return (
                             <tr
                               key={row.id}
-                              className="bg-[#EAF1FF] hover:bg-[#DCE7FE] dark:bg-[#2756CA]/18 dark:hover:bg-[#2756CA]/26 border-b border-[#2756CA]/20 dark:border-[#6DA2F5]/25 transition-colors"
+                              className={`${
+                                isCurrentWeekRow
+                                  ? 'bg-[#EAF7EF] hover:bg-[#DCF1E4] dark:bg-[#142C21] dark:hover:bg-[#1A392B] border-b border-[#244437]/25 dark:border-[#5EC498]/30'
+                                  : 'bg-[#EAF1FF] hover:bg-[#DCE7FE] dark:bg-[#2756CA]/18 dark:hover:bg-[#2756CA]/26 border-b border-[#2756CA]/20 dark:border-[#6DA2F5]/25'
+                              } transition-colors`}
                             >
-                              <td className="px-2 py-2 text-center font-bold tabular-nums text-[#1E3F96] dark:text-[#A9C4FF] border-r border-[#2756CA]/15 dark:border-[#6DA2F5]/20 whitespace-nowrap">
+                              <td
+                                className={`px-2 py-2 text-center font-bold tabular-nums border-r whitespace-nowrap ${
+                                  isCurrentWeekRow
+                                    ? 'text-[#1F4A37] dark:text-[#7CE0B0] border-[#244437]/20 dark:border-[#5EC498]/25'
+                                    : 'text-[#1E3F96] dark:text-[#A9C4FF] border-[#2756CA]/15 dark:border-[#6DA2F5]/20'
+                                }`}
+                              >
                                 {formatExcelShortDate(row.dateISO, row.dateDisplay)}
                               </td>
                               <td
                                 colSpan={5}
                                 onClick={() => openEditRowModal(row)}
                                 title="Clique para editar ou excluir este evento"
-                                className="px-3 py-2 text-center font-bold text-[#1E3F96] dark:text-[#D5E3FF] cursor-pointer"
+                                className={`px-3 py-2 text-center font-bold cursor-pointer ${
+                                  isCurrentWeekRow
+                                    ? 'text-[#1F4A37] dark:text-[#7CE0B0]'
+                                    : 'text-[#1E3F96] dark:text-[#D5E3FF]'
+                                }`}
                               >
                                 <span>{row.congregationCity}</span>
                                 {row.talkNotes && (
-                                  <span className="ml-2 font-normal text-[11px] text-[#1E3F96]/75 dark:text-[#D5E3FF]/75">
+                                  <span
+                                    className={`ml-2 font-normal text-[11px] ${
+                                      isCurrentWeekRow
+                                        ? 'text-[#1F4A37]/75 dark:text-[#7CE0B0]/75'
+                                        : 'text-[#1E3F96]/75 dark:text-[#D5E3FF]/75'
+                                    }`}
+                                  >
                                     · {row.talkNotes}
                                   </span>
                                 )}
@@ -1899,9 +1941,11 @@ export default function SpeakersSpreadsheetView() {
                         const hideOratoriaCell =
                           isOutgoingScope &&
                           (isSpecialRow || isOutgoingLocalArrangement);
-                        const rowBgClass = isSpecialRow
-                          ? 'bg-[#E6F4EA] hover:bg-[#D8EED1] dark:bg-[#1F3A2E]/50 dark:hover:bg-[#1F3A2E]/65'
-                          : 'bg-white dark:bg-[#18171C] hover:bg-[#F8F9FB] dark:hover:bg-[#1E1D24]';
+                        const rowBgClass = isCurrentWeekRow
+                          ? 'bg-[#EAF7EF] hover:bg-[#DCF1E4] dark:bg-[#142C21] dark:hover:bg-[#1A392B]'
+                          : isSpecialRow
+                            ? 'bg-[#E6F4EA] hover:bg-[#D8EED1] dark:bg-[#1F3A2E]/50 dark:hover:bg-[#1F3A2E]/65'
+                            : 'bg-white dark:bg-[#18171C] hover:bg-[#F8F9FB] dark:hover:bg-[#1E1D24]';
 
                         const coordColorClass = isOutgoingScope
                           ? ''
@@ -1910,10 +1954,20 @@ export default function SpeakersSpreadsheetView() {
                         return (
                           <tr
                             key={row.id}
-                            className={`${rowBgClass} border-b border-[#18171C]/15 dark:border-white/12 transition-colors align-middle`}
+                            className={`${rowBgClass} border-b ${
+                              isCurrentWeekRow
+                                ? 'border-[#244437]/25 dark:border-[#5EC498]/30'
+                                : 'border-[#18171C]/15 dark:border-white/12'
+                            } transition-colors align-middle`}
                           >
                             {/* Data */}
-                            <td className="px-2 py-2 text-center font-medium tabular-nums text-[#18171C] dark:text-[#F4F4F6] border-r border-[#18171C]/15 dark:border-white/12 whitespace-nowrap">
+                            <td
+                              className={`px-2 py-2 text-center tabular-nums border-r whitespace-nowrap ${
+                                isCurrentWeekRow
+                                  ? 'font-semibold text-[#1F4A37] dark:text-[#7CE0B0] border-[#244437]/20 dark:border-[#5EC498]/25'
+                                  : 'font-medium text-[#18171C] dark:text-[#F4F4F6] border-[#18171C]/15 dark:border-white/12'
+                              }`}
+                            >
                               {formatExcelShortDate(row.dateISO, row.dateDisplay)}
                             </td>
 

@@ -397,7 +397,6 @@ export default function SpeakersCoordinatorView() {
   const [arrError, setArrError] = useState<string | null>(null);
   const [editingSongId, setEditingSongId] = useState<string | null>(null);
   const [inlineSongValue, setInlineSongValue] = useState('');
-  const currentWeekRef = useRef<HTMLDivElement | null>(null);
   const focusedAgendaCycleRef = useRef(false);
   const stickyAgendaControlsRef = useRef<HTMLDivElement | null>(null);
   const [stickyAgendaNeedsMenuClearance, setStickyAgendaNeedsMenuClearance] =
@@ -696,17 +695,6 @@ export default function SpeakersCoordinatorView() {
       : (arrangementYears[0] ?? currentYearFromNow);
     setSelectedAgendaYear(targetYear);
     setExpandedMonthOverrides({});
-
-    const timerId = window.setTimeout(() => {
-      window.requestAnimationFrame(() => {
-        currentWeekRef.current?.scrollIntoView({
-          behavior: 'smooth',
-          block: 'center',
-        });
-      });
-    }, 80);
-
-    return () => window.clearTimeout(timerId);
   }, [speakersSubTab, hydrated, arrangementYears, currentYearFromNow]);
 
   useEffect(() => {
@@ -2164,7 +2152,6 @@ export default function SpeakersCoordinatorView() {
                           {group.weeks.map((week) => (
                             <div
                               key={`${group.monthKey}::${week.weekKey}`}
-                              ref={week.isCurrentWeek ? currentWeekRef : null}
                               className={`rounded-xl p-3 sm:p-3.5 space-y-2.5 transition-colors ${
                                 week.isCurrentWeek
                                   ? 'bg-[#EAF7EF] dark:bg-[#142C21] border border-[#244437]/20 dark:border-[#5EC498]/25'
