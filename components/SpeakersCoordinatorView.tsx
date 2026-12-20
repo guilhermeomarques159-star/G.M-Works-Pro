@@ -27,7 +27,6 @@ import {
   ChevronLeft,
   ChevronRight,
   BookOpen,
-  MessageSquareText,
 } from 'lucide-react';
 import ConfirmDialog from './ConfirmDialog';
 import { useMeeting } from './MeetingProvider';
@@ -105,10 +104,6 @@ function getGreetingByHour(baseMs?: number): string {
   if (hour < 12) return 'Bom dia';
   if (hour < 18) return 'Boa tarde';
   return 'Boa noite';
-}
-
-function looksLikeScheduleTime(note: string): boolean {
-  return /^\d{1,2}(?:[:h]\d{0,2})\b/i.test(note.trim());
 }
 
 
@@ -191,7 +186,6 @@ export default function SpeakersCoordinatorView() {
   const [confirmDeleteEventRow, setConfirmDeleteEventRow] = useState<{
     id: string;
     label: string;
-    isTalkRow?: boolean;
   } | null>(null);
   const [confirmDeleteArrangement, setConfirmDeleteArrangement] = useState<{
     id: string;
@@ -531,83 +525,14 @@ export default function SpeakersCoordinatorView() {
     });
   }, [speakerSpreadsheetRows, activeAgendaYear, currentYearFromNow]);
 
-  const spreadsheetRowByArrangementId = useMemo(() => {
-    const map = new Map<string, SpeakerSpreadsheetRow>();
-    for (const row of speakerSpreadsheetRows) {
-      if (row.linkedArrangementId) {
-        map.set(row.linkedArrangementId, row);
-      }
-    }
-    return map;
-  }, [speakerSpreadsheetRows]);
-
-  const unlinkedYearTalkRows = useMemo(() => {
-    const existingKeys = new Set<string>();
-    for (const arr of yearArrangements) {
-      const normalizedSpeaker = arr.speakerName.trim().toLowerCase();
-      if (!normalizedSpeaker) continue;
-      existingKeys.add(`${arr.dateISO}::${arr.type}::${normalizedSpeaker}`);
-    }
-
-    return speakerSpreadsheetRows
-      .filter((row) => {
-        if (row.kind !== 'talk') return false;
-        if (row.linkedArrangementId) return false;
-        const matchesYear = row.dateISO
-          ? row.dateISO.startsWith(`${activeAgendaYear}-`)
-          : activeAgendaYear === currentYearFromNow;
-        if (!matchesYear) return false;
-
-        const hasEmptySpeaker = !row.speakerName.trim();
-        const hasNote = Boolean(row.talkNotes?.trim());
-        if (!hasEmptySpeaker && !hasNote) return false;
-
-        const resolvedType: TalkArrangementType =
-          row.arrangementType ?? 'incoming';
-        const normalizedSpeaker = row.speakerName.trim().toLowerCase();
-        if (
-          normalizedSpeaker &&
-          existingKeys.has(
-            `${row.dateISO}::${resolvedType}::${normalizedSpeaker}`
-          )
-        ) {
-          return false;
-        }
-
-        return true;
-      })
-      .sort((a, b) => a.dateISO.localeCompare(b.dateISO));
-  }, [
-    speakerSpreadsheetRows,
-    yearArrangements,
-    activeAgendaYear,
-    currentYearFromNow,
-  ]);
-
-  type AgendaDisplayItem =
-    | {
-        source: 'arrangement';
-        id: string;
-        dateISO: string;
-        type: TalkArrangementType;
-        item: TalkArrangement;
-      }
-    | {
-        source: 'spreadsheet_row';
-        id: string;
-        dateISO: string;
-        type: TalkArrangementType;
-        row: SpeakerSpreadsheetRow;
-      };
-
   interface WeekArrangementGroup {
     weekKey: string;
     mondayISO: string;
     sundayISO: string;
     rangeLabel: string;
     isCurrentWeek: boolean;
-    incomingItems: AgendaDisplayItem[];
-    localItems: AgendaDisplayItem[];
+    incomingItems: TalkArrangement[];
+    localItems: TalkArrangement[];
     eventItems: SpeakerSpreadsheetRow[];
     totalCount: number;
   }
@@ -628,7 +553,7 @@ export default function SpeakersCoordinatorView() {
         monthLabel: string;
         weekMap: Map<
           string,
-          { talks: AgendaDisplayItem[]; events: SpeakerSpreadsheetRow[] }
+          { talks: TalkArrangement[]; events: SpeakerSpreadsheetRow[] }
         >;
       }
     >();
@@ -661,23 +586,7 @@ export default function SpeakersCoordinatorView() {
     };
 
     for (const item of yearArrangements) {
-      ensureWeekEntry(item.dateISO).talks.push({
-        source: 'arrangement',
-        id: item.id,
-        dateISO: item.dateISO,
-        type: item.type,
-        item,
-      });
-    }
-
-    for (const row of unlinkedYearTalkRows) {
-      ensureWeekEntry(row.dateISO).talks.push({
-        source: 'spreadsheet_row',
-        id: `row:${row.id}`,
-        dateISO: row.dateISO,
-        type: row.arrangementType ?? 'incoming',
-        row,
-      });
+      ensureWeekEntry(item.dateISO).talks.push(item);
     }
 
     for (const evt of yearEvents) {
@@ -688,9 +597,7 @@ export default function SpeakersCoordinatorView() {
     const currentMonthKey = `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}`;
     if (
       activeAgendaYear === currentYearFromNow &&
-      (yearArrangements.length > 0 ||
-        unlinkedYearTalkRows.length > 0 ||
-        yearEvents.length > 0)
+      (yearArrangements.length > 0 || yearEvents.length > 0)
     ) {
       let currentMonthBucket = monthBuckets.get(currentMonthKey);
       if (!currentMonthBucket) {
@@ -732,11 +639,8 @@ export default function SpeakersCoordinatorView() {
 
       for (const wKey of sortedWeekKeys) {
         const entry = bucket.weekMap.get(wKey)!;
-        const sortedTalks = [...entry.talks].sort((a, b) =>
-          a.dateISO.localeCompare(b.dateISO)
-        );
-        const incomingItems = sortedTalks.filter((i) => i.type === 'incoming');
-        const localItems = sortedTalks.filter((i) => i.type !== 'incoming');
+        const incomingItems = entry.talks.filter((i) => i.type === 'incoming');
+        const localItems = entry.talks.filter((i) => i.type !== 'incoming');
         const eventItems = entry.events;
         const isCurrentWeek = wKey === currentWeek.mondayISO;
         if (isCurrentWeek) hasCurrentWeek = true;
@@ -777,15 +681,7 @@ export default function SpeakersCoordinatorView() {
     }
 
     return result;
-  }, [
-    yearArrangements,
-    unlinkedYearTalkRows,
-    yearEvents,
-    activeAgendaYear,
-    currentYearFromNow,
-    currentWeek,
-    nowMs,
-  ]);
+  }, [yearArrangements, yearEvents, activeAgendaYear, currentYearFromNow, currentWeek, nowMs]);
 
   useEffect(() => {
     if (speakersSubTab !== 'agenda') {
@@ -1907,164 +1803,7 @@ export default function SpeakersCoordinatorView() {
       </div>
     );
 
-    const renderAgendaItem = (entry: AgendaDisplayItem) => {
-      if (entry.source === 'spreadsheet_row') {
-        const row = entry.row;
-        const noteText = row.talkNotes?.trim() || '';
-        const roleLabel =
-          entry.type === 'incoming'
-            ? 'Orador Visitante'
-            : entry.type === 'outgoing'
-              ? 'Discurso Fora'
-              : 'Orador Local';
-        const dateLabel =
-          row.dateDisplay?.trim() || formatBrazilianDateWithWeekday(row.dateISO);
-        const deleteLabel =
-          row.speakerName.trim() ||
-          noteText ||
-          row.congregationCity.trim() ||
-          dateLabel;
-
-        return (
-          <div
-            key={entry.id}
-            className="py-3 flex flex-col md:landscape:flex-row md:landscape:items-center lg:flex-row lg:items-center justify-between gap-3"
-          >
-            <div className="min-w-0 flex-1 grid grid-cols-1 sm:grid-cols-12 gap-2.5 sm:gap-4 items-start">
-              <div className="sm:col-span-4 lg:col-span-3 min-w-0 space-y-0.5">
-                <p className="font-display text-xs sm:text-sm font-bold tabular-nums text-[#18171C] dark:text-[#F4F4F6]">
-                  {dateLabel}
-                </p>
-                <p
-                  className={`inline-flex items-center gap-1 text-xs font-semibold ${
-                    entry.type === 'incoming'
-                      ? 'text-[#2756CA] dark:text-[#7AA2FF]'
-                      : 'text-[#244437] dark:text-[#5EC498]'
-                  }`}
-                >
-                  {entry.type === 'incoming' ? (
-                    <ArrowDownLeft className="w-3.5 h-3.5 shrink-0" />
-                  ) : entry.type === 'outgoing' ? (
-                    <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
-                  ) : (
-                    <Home className="w-3.5 h-3.5 shrink-0" />
-                  )}
-                  <span>{roleLabel}</span>
-                </p>
-              </div>
-
-              <div className="sm:col-span-8 lg:col-span-9 min-w-0 space-y-1">
-                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                  <p
-                    className={`font-display text-sm sm:text-base font-bold break-words ${
-                      row.speakerName.trim()
-                        ? 'text-[#18171C] dark:text-[#F4F4F6]'
-                        : 'italic font-medium text-[#18171C]/50 dark:text-[#F4F4F6]/50'
-                    }`}
-                  >
-                    {row.speakerName.trim() || 'Sem orador definido'}
-                  </p>
-                  {row.congregationCity.trim() && (
-                    <>
-                      <span className="text-xs text-[#18171C]/35 dark:text-[#F4F4F6]/35">
-                        ·
-                      </span>
-                      <p className="text-xs text-[#18171C]/70 dark:text-[#F4F4F6]/70 break-words">
-                        {row.congregationCity}
-                      </p>
-                    </>
-                  )}
-                </div>
-
-                {(row.outlineNumber.trim() || row.themeTitle.trim()) && (
-                  <p className="text-xs sm:text-sm text-[#18171C]/90 dark:text-[#F4F4F6]/90 break-words">
-                    {row.outlineNumber.trim() && (
-                      <span className="font-display font-semibold tabular-nums text-[#2756CA] dark:text-[#7AA2FF] mr-1.5">
-                        {row.themeTitle.trim()
-                          ? `Nº ${row.outlineNumber} —`
-                          : `Esboço nº ${row.outlineNumber}`}
-                      </span>
-                    )}
-                    {row.themeTitle}
-                  </p>
-                )}
-
-                {noteText && (
-                  <p className="inline-flex items-start gap-1.5 text-xs sm:text-sm font-medium text-[#765528] dark:text-[#E2B475] break-words">
-                    <MessageSquareText className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                    <span>{noteText}</span>
-                  </p>
-                )}
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5 shrink-0 self-end md:landscape:self-center lg:self-center">
-              <button
-                type="button"
-                disabled
-                aria-disabled="true"
-                title="Preencha o orador e o discurso para habilitar o Aviso A/V"
-                className="min-h-[44px] px-3 rounded-lg bg-[#18171C]/[0.04] dark:bg-white/[0.04] border border-[#18171C]/10 dark:border-white/[0.08] text-[#18171C]/35 dark:text-[#F4F4F6]/35 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap opacity-60 cursor-not-allowed"
-              >
-                <Radio className="w-3.5 h-3.5 shrink-0" />
-                <span>Aviso A/V</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setAvPreviewArrangementId(null);
-                  setArrangementFormOpen(false);
-                  setEditingArrangementId(null);
-                  setEditingEventRow(row);
-                  setTalkOrEventModalOpen(true);
-                }}
-                aria-label={`Editar registro de ${deleteLabel}`}
-                className="min-h-[44px] px-3 rounded-lg bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
-              >
-                <Pencil className="w-3.5 h-3.5 shrink-0 text-[#2756CA] dark:text-[#7AA2FF]" />
-                <span>Editar</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  setConfirmDeleteEventRow({
-                    id: row.id,
-                    label: deleteLabel,
-                    isTalkRow: true,
-                  })
-                }
-                aria-label={`Excluir registro de ${deleteLabel}`}
-                className="min-h-[44px] min-w-[44px] rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 inline-flex items-center justify-center"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        );
-      }
-
-      const item = entry.item;
-      const linkedRow = spreadsheetRowByArrangementId.get(item.id);
-      const rawScheduleNote = item.scheduleNote?.trim() || '';
-      const rawLinkedNote = linkedRow?.talkNotes?.trim() || '';
-      const scheduleTimeNote =
-        rawScheduleNote && looksLikeScheduleTime(rawScheduleNote)
-          ? rawScheduleNote
-          : '';
-      const observationNote =
-        rawLinkedNote && !looksLikeScheduleTime(rawLinkedNote)
-          ? rawLinkedNote
-          : rawScheduleNote && !looksLikeScheduleTime(rawScheduleNote)
-            ? rawScheduleNote
-            : '';
-      const avDisabled =
-        !item.speakerName.trim() ||
-        (Boolean(observationNote) &&
-          !item.outlineNumber.trim() &&
-          !item.themeTitle.trim());
-
+    const renderArrangementRow = (item: TalkArrangement) => {
       const isEditingThis =
         arrangementFormOpen && editingArrangementId === item.id;
       const isAVPreviewThis = avPreviewArrangementId === item.id;
@@ -2077,7 +1816,7 @@ export default function SpeakersCoordinatorView() {
         );
       }
 
-      if (isAVPreviewThis && !avDisabled) {
+      if (isAVPreviewThis) {
         return (
           <div key={item.id} className="py-3.5">
             {renderAVPreviewWindow(item)}
@@ -2121,53 +1860,34 @@ export default function SpeakersCoordinatorView() {
 
             <div className="sm:col-span-8 lg:col-span-9 min-w-0 space-y-1">
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                <p
-                  className={`font-display text-sm sm:text-base font-bold break-words ${
-                    item.speakerName.trim()
-                      ? 'text-[#18171C] dark:text-[#F4F4F6]'
-                      : 'italic font-medium text-[#18171C]/50 dark:text-[#F4F4F6]/50'
-                  }`}
-                >
-                  {item.speakerName.trim() || 'Sem orador definido'}
+                <p className="font-display text-sm sm:text-base font-bold text-[#18171C] dark:text-[#F4F4F6] break-words">
+                  {item.speakerName || 'Orador a definir'}
                 </p>
-                {item.congregation.trim() && (
-                  <>
-                    <span className="text-xs text-[#18171C]/35 dark:text-[#F4F4F6]/35">
-                      ·
-                    </span>
-                    <p className="text-xs text-[#18171C]/70 dark:text-[#F4F4F6]/70 break-words">
-                      {item.congregation}
-                    </p>
-                  </>
-                )}
+                <span className="text-xs text-[#18171C]/35 dark:text-[#F4F4F6]/35">
+                  ·
+                </span>
+                <p className="text-xs text-[#18171C]/70 dark:text-[#F4F4F6]/70 break-words">
+                  {item.congregation}
+                </p>
               </div>
 
-              {(item.outlineNumber.trim() || item.themeTitle.trim()) && (
-                <p className="text-xs sm:text-sm text-[#18171C]/90 dark:text-[#F4F4F6]/90 break-words">
-                  {item.outlineNumber && (
-                    <span className="font-display font-semibold tabular-nums text-[#2756CA] dark:text-[#7AA2FF] mr-1.5">
-                      {item.themeTitle
-                        ? `Nº ${item.outlineNumber} —`
-                        : `Esboço nº ${item.outlineNumber}`}
-                    </span>
-                  )}
-                  {item.themeTitle}
-                </p>
-              )}
-
-              {observationNote && (
-                <p className="inline-flex items-start gap-1.5 text-xs sm:text-sm font-medium text-[#765528] dark:text-[#E2B475] break-words">
-                  <MessageSquareText className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                  <span>{observationNote}</span>
-                </p>
-              )}
+              <p className="text-xs sm:text-sm text-[#18171C]/90 dark:text-[#F4F4F6]/90 break-words">
+                {item.outlineNumber && (
+                  <span className="font-display font-semibold tabular-nums text-[#2756CA] dark:text-[#7AA2FF] mr-1.5">
+                    {item.themeTitle
+                      ? `Nº ${item.outlineNumber} —`
+                      : `Esboço nº ${item.outlineNumber}`}
+                  </span>
+                )}
+                {item.themeTitle}
+              </p>
 
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#18171C]/65 dark:text-[#F4F4F6]/65 pt-0.5">
-                {scheduleTimeNote && (
+                {item.scheduleNote && (
                   <>
                     <span className="inline-flex items-center gap-1">
                       <Clock className="w-3.5 h-3.5 shrink-0" />
-                      <span>Horário: {scheduleTimeNote}</span>
+                      <span>Horário: {item.scheduleNote}</span>
                     </span>
                     <span className="text-[#18171C]/35 dark:text-[#F4F4F6]/35">
                       ·
@@ -2249,22 +1969,8 @@ export default function SpeakersCoordinatorView() {
           <div className="flex flex-wrap items-center gap-1.5 shrink-0 self-end md:landscape:self-center lg:self-center">
             <button
               type="button"
-              disabled={avDisabled}
-              aria-disabled={avDisabled || undefined}
-              title={
-                avDisabled
-                  ? 'Preencha o orador e o discurso para habilitar o Aviso A/V'
-                  : undefined
-              }
-              onClick={() => {
-                if (avDisabled) return;
-                void handleOpenAVPreviewForItem(item);
-              }}
-              className={
-                avDisabled
-                  ? 'min-h-[44px] px-3 rounded-lg bg-[#18171C]/[0.04] dark:bg-white/[0.04] border border-[#18171C]/10 dark:border-white/[0.08] text-[#18171C]/35 dark:text-[#F4F4F6]/35 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap opacity-60 cursor-not-allowed'
-                  : 'min-h-[44px] px-3 rounded-lg bg-[#244437]/12 hover:bg-[#244437]/20 dark:bg-[#244437]/35 dark:hover:bg-[#244437]/50 text-[#244437] dark:text-[#5EC498] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap'
-              }
+              onClick={() => void handleOpenAVPreviewForItem(item)}
+              className="min-h-[44px] px-3 rounded-lg bg-[#244437]/12 hover:bg-[#244437]/20 dark:bg-[#244437]/35 dark:hover:bg-[#244437]/50 text-[#244437] dark:text-[#5EC498] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
             >
               <Radio className="w-3.5 h-3.5 shrink-0" />
               <span>Aviso A/V</span>
@@ -2273,7 +1979,7 @@ export default function SpeakersCoordinatorView() {
             <button
               type="button"
               onClick={() => openEditArrangementForm(item)}
-              aria-label={`Editar arranjo de ${item.speakerName || item.congregation}`}
+              aria-label={`Editar arranjo de ${item.speakerName}`}
               className="min-h-[44px] px-3 rounded-lg bg-[#F4F4F6] hover:bg-[#E7E9F0] dark:bg-[#23222A] dark:hover:bg-[#2E2D37] text-[#18171C] dark:text-[#F4F4F6] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
             >
               <Pencil className="w-3.5 h-3.5 shrink-0 text-[#2756CA] dark:text-[#7AA2FF]" />
@@ -2285,11 +1991,10 @@ export default function SpeakersCoordinatorView() {
               onClick={() =>
                 setConfirmDeleteArrangement({
                   id: item.id,
-                  label:
-                    item.speakerName || observationNote || item.congregation,
+                  label: item.speakerName || item.congregation,
                 })
               }
-              aria-label={`Excluir arranjo de ${item.speakerName || item.congregation}`}
+              aria-label={`Excluir arranjo de ${item.speakerName}`}
               className="min-h-[44px] min-w-[44px] rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 inline-flex items-center justify-center"
             >
               <Trash2 className="w-4 h-4" />
@@ -2567,8 +2272,8 @@ export default function SpeakersCoordinatorView() {
                                         De Fora
                                       </h4>
                                       <div className="divide-y divide-[#18171C]/10 dark:divide-white/[0.07]">
-                                        {week.incomingItems.map((entry) =>
-                                          renderAgendaItem(entry)
+                                        {week.incomingItems.map((item) =>
+                                          renderArrangementRow(item)
                                         )}
                                       </div>
                                     </div>
@@ -2580,8 +2285,8 @@ export default function SpeakersCoordinatorView() {
                                         Local
                                       </h4>
                                       <div className="divide-y divide-[#18171C]/10 dark:divide-white/[0.07]">
-                                        {week.localItems.map((entry) =>
-                                          renderAgendaItem(entry)
+                                        {week.localItems.map((item) =>
+                                          renderArrangementRow(item)
                                         )}
                                       </div>
                                     </div>
@@ -2760,16 +2465,10 @@ export default function SpeakersCoordinatorView() {
 
         <ConfirmDialog
           open={Boolean(confirmDeleteEventRow)}
-          title={
-            confirmDeleteEventRow?.isTalkRow
-              ? 'Excluir registro'
-              : 'Excluir evento'
-          }
+          title="Excluir evento"
           description={
             confirmDeleteEventRow
-              ? confirmDeleteEventRow.isTalkRow
-                ? `Tem certeza que deseja excluir o registro "${confirmDeleteEventRow.label}"?`
-                : `Tem certeza que deseja excluir o evento "${confirmDeleteEventRow.label}"?`
+              ? `Tem certeza que deseja excluir o evento "${confirmDeleteEventRow.label}"?`
               : ''
           }
           confirmLabel="Excluir"
