@@ -196,7 +196,7 @@ function TalkOrEventModalContent({
   );
   const [formDateISO, setFormDateISO] = useState<string>(initialComputedDateISO);
   const [formEndDateISO, setFormEndDateISO] = useState<string>(
-    editingRow?.endDateISO ?? ''
+    editingRow?.endDateISO || initialComputedDateISO
   );
   const formDateDisplay = editingRow?.dateDisplay ?? '';
   const [formCongregationCity, setFormCongregationCity] = useState(
@@ -539,7 +539,9 @@ function TalkOrEventModalContent({
       specialTalkType: formKind === 'talk' ? formSpecialTalkType : 'public',
       dateISO: formDateISO,
       endDateISO:
-        formKind === 'event' && cleanEndDate ? cleanEndDate : undefined,
+        formKind === 'event' && cleanEndDate && cleanEndDate > formDateISO
+          ? cleanEndDate
+          : undefined,
       dateDisplay:
         formKind === 'event' ? undefined : formDateDisplay.trim() || undefined,
       congregationCity: cleanCong,
@@ -828,10 +830,17 @@ function TalkOrEventModalContent({
                   value={formDateISO}
                   onChange={(e) => {
                     const nextDate = e.target.value;
-                    setFormDateISO(nextDate);
-                    if (formEndDateISO && nextDate && formEndDateISO < nextDate) {
+                    if (
+                      nextDate &&
+                      (!formEndDateISO ||
+                        formEndDateISO < nextDate ||
+                        formEndDateISO === formDateISO)
+                    ) {
+                      setFormEndDateISO(nextDate);
+                    } else if (!nextDate && formEndDateISO === formDateISO) {
                       setFormEndDateISO('');
                     }
+                    setFormDateISO(nextDate);
                   }}
                   className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
                 />
