@@ -54,6 +54,31 @@ function buildWeeklyScheduleDates(
   return dates;
 }
 
+const MONTH_ABBR_PT = [
+  'jan',
+  'fev',
+  'mar',
+  'abr',
+  'mai',
+  'jun',
+  'jul',
+  'ago',
+  'set',
+  'out',
+  'nov',
+  'dez',
+];
+
+function formatConventionDateDisplay(startISO: string, endISO: string): string {
+  const s = parseLocalISODate(startISO);
+  const e = parseLocalISODate(endISO);
+  if (!s || !e) return startISO;
+  if (s.getFullYear() === e.getFullYear() && s.getMonth() === e.getMonth()) {
+    return `${s.getDate()}-${e.getDate()}-${MONTH_ABBR_PT[s.getMonth()]}`;
+  }
+  return `${s.getDate()}-${MONTH_ABBR_PT[s.getMonth()]} a ${e.getDate()}-${MONTH_ABBR_PT[e.getMonth()]}`;
+}
+
 const RATING_LABEL: Record<SpeakerPerformanceRating, string> = {
   acima_media: 'Acima da Média',
   bom: 'Bom',
@@ -411,23 +436,34 @@ function TalkOrEventModalContent({
       );
       return;
     }
-    const cleanEndDate =
-      formKind === 'event' ? formEndDateISO.trim() : '';
+    const isConventionAssembly =
+      formKind === 'talk' && formSpecialTalkType === 'convention_assembly';
+    const hasEndDateField = formKind === 'event' || isEventSpecialOption;
+    const cleanEndDate = hasEndDateField ? formEndDateISO.trim() : '';
     if (cleanEndDate && cleanEndDate < formDateISO) {
       setFormError('A data final deve ser igual ou posterior à data inicial.');
       return;
     }
     if (isEventSpecialOption) {
       const derivedYear = Number(formDateISO.slice(0, 4)) || formYear;
-      const eventLabel = SPECIAL_TALK_LABEL[formSpecialTalkType];
+      const hasRange = Boolean(cleanEndDate && cleanEndDate > formDateISO);
+      const eventLabel = isConventionAssembly
+        ? hasRange
+          ? 'Congresso'
+          : 'Assembleia'
+        : SPECIAL_TALK_LABEL[formSpecialTalkType];
       const eventPayload: Omit<SpeakerSpreadsheetRow, 'id'> = {
         year: derivedYear,
         kind: 'event',
         arrangementType: undefined,
         specialTalkType: formSpecialTalkType,
         dateISO: formDateISO,
-        endDateISO: undefined,
-        dateDisplay: formDateDisplay.trim() || undefined,
+        endDateISO: hasRange ? cleanEndDate : undefined,
+        dateDisplay: hasRange
+          ? formatConventionDateDisplay(formDateISO, cleanEndDate)
+          : isConventionAssembly
+            ? undefined
+            : formDateDisplay.trim() || undefined,
         congregationCity: eventLabel,
         speakerName: '',
         outlineNumber: '',
@@ -813,15 +849,49 @@ function TalkOrEventModalContent({
             )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {/* 1. Data / Data Inicial */}
-              <div className="space-y-1 min-w-0">
+              {formKind === 'talk' && (
+                /* 1. Discursos e Eventos — sempre largura total acima da data */
+                <div className="sm:col-span-2 space-y-1 min-w-0">
+                  <label
+                    htmlFor="spr-special-type"
+                    className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
+                  >
+                    Discursos e Eventos
+                  </label>
+                  <select
+                    id="spr-special-type"
+                    value={formSpecialTalkType}
+                    onChange={(e) =>
+                      setFormSpecialTalkType(
+                        e.target.value as SpecialTalkType
+                      )
+                    }
+                    className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
+                  >
+                    {SPECIAL_TALK_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {/* 2. Data / Data Inicial */}
+              <div
+                className={`space-y-1 min-w-0 ${
+                  formKind === 'talk' && !isEventSpecialOption
+                    ? 'sm:col-span-2'
+                    : ''
+                }`}
+              >
                 <label
                   htmlFor="spr-date"
                   className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
                 >
-                  {formKind === 'event'
+                  {formKind === 'event' || isEventSpecialOption
                     ? 'Data Inicial *'
-                    : 'Data (para ordenação e ano) *'}
+                    : 'Data'}
                 </label>
                 <input
                   id="spr-date"
@@ -846,8 +916,8 @@ function TalkOrEventModalContent({
                 />
               </div>
 
-              {/* 2. Data Final (Agendamento) ou Discursos e Eventos (Discurso Público) */}
-              {formKind === 'event' ? (
+              {/* 3. Data Final (Agendamento, Congresso/Assembleia e Visita do Superintendente) */}
+              {(formKind === 'event' || isEventSpecialOption) && (
                 <div className="space-y-1 min-w-0">
                   <label
                     htmlFor="spr-end-date"
@@ -863,35 +933,6 @@ function TalkOrEventModalContent({
                     onChange={(e) => setFormEndDateISO(e.target.value)}
                     className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base tabular-nums text-[#18171C] dark:text-[#F4F4F6]"
                   />
-                </div>
-              ) : (
-                <div className="space-y-1 min-w-0">
-                  <label
-                    htmlFor="spr-special-type"
-                    className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
-                  >
-                    Discursos e Eventos
-                  </label>
-                  <select
-                    id="spr-special-type"
-                    value={formSpecialTalkType}
-                    onChange={(e) =>
-                      setFormSpecialTalkType(
-                        e.target.value as SpecialTalkType
-                      )
-                    }
-                    className={`w-full min-w-0 h-[44px] px-3 rounded-xl border text-base transition-colors ${
-                      formSpecialTalkType !== 'public'
-                        ? 'bg-[#E6F4EA] dark:bg-[#1F3A2E]/55 border-[#244437]/30 dark:border-[#5EC498]/35 font-semibold text-[#1E4631] dark:text-[#86E0B7]'
-                        : 'bg-[#F4F4F6] dark:bg-[#111015] border-[#18171C]/15 dark:border-white/10 text-[#18171C] dark:text-[#F4F4F6]'
-                    }`}
-                  >
-                    {SPECIAL_TALK_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
                 </div>
               )}
 
