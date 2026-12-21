@@ -116,7 +116,9 @@ const SPECIAL_TALK_LABEL: Record<SpecialTalkType, string> = {
 
 function isEventSpecialTalkType(type?: SpecialTalkType): boolean {
   return (
-    type === 'convention_assembly' || type === 'circuit_overseer_visit'
+    type === 'special_meeting' ||
+    type === 'convention_assembly' ||
+    type === 'circuit_overseer_visit'
   );
 }
 
@@ -248,8 +250,6 @@ function TalkOrEventModalContent({
     );
   const isEventSpecialOption =
     formKind === 'talk' && isEventSpecialTalkType(formSpecialTalkType);
-  const isSpecialMeetingOption =
-    formKind === 'talk' && formSpecialTalkType === 'special_meeting';
   const [formError, setFormError] = useState<string | null>(null);
   const [congDropdownOpen, setCongDropdownOpen] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
@@ -488,17 +488,13 @@ function TalkOrEventModalContent({
       return;
     }
 
-    if (!formCongregationCity.trim() && !isSpecialMeetingOption) {
+    if (!formCongregationCity.trim()) {
       setFormError('Informe a congregação e cidade.');
       return;
     }
 
     const derivedYear = Number(formDateISO.slice(0, 4)) || formYear;
-    const cleanCong =
-      formCongregationCity.trim() ||
-      (isSpecialMeetingOption
-        ? formThemeTitle.trim() || formSpeakerName.trim() || 'Reunião Especial'
-        : '');
+    const cleanCong = formCongregationCity.trim();
     const matchedCong = formCongregationCity.trim()
       ? findBestCongregationMatch(cleanCong, registeredCongregations)
       : null;
@@ -814,9 +810,37 @@ function TalkOrEventModalContent({
                     : 'text-[#18171C]/70 dark:text-[#F4F4F6]/70 hover:bg-white/70 dark:hover:bg-white/[0.06]'
                 }`}
               >
-                Discurso Público
+                Discursos e Eventos
               </button>
             </div>
+
+            {formKind === 'talk' && (
+              /* 1. Discursos e Eventos — primeiro campo acima de Origem / Tipo do Orador */
+              <div className="space-y-1 min-w-0">
+                <label
+                  htmlFor="spr-special-type"
+                  className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
+                >
+                  Discursos e Eventos
+                </label>
+                <select
+                  id="spr-special-type"
+                  value={formSpecialTalkType}
+                  onChange={(e) =>
+                    setFormSpecialTalkType(
+                      e.target.value as SpecialTalkType
+                    )
+                  }
+                  className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
+                >
+                  {SPECIAL_TALK_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             {formKind === 'talk' && !isEventSpecialOption && (
               <div className="space-y-1.5">
@@ -849,33 +873,6 @@ function TalkOrEventModalContent({
             )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {formKind === 'talk' && (
-                /* 1. Discursos e Eventos — sempre largura total acima da data */
-                <div className="sm:col-span-2 space-y-1 min-w-0">
-                  <label
-                    htmlFor="spr-special-type"
-                    className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
-                  >
-                    Discursos e Eventos
-                  </label>
-                  <select
-                    id="spr-special-type"
-                    value={formSpecialTalkType}
-                    onChange={(e) =>
-                      setFormSpecialTalkType(
-                        e.target.value as SpecialTalkType
-                      )
-                    }
-                    className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
-                  >
-                    {SPECIAL_TALK_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
 
               {/* 2. Data / Data Inicial */}
               <div
@@ -943,14 +940,12 @@ function TalkOrEventModalContent({
                     htmlFor="spr-cong"
                     className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
                   >
-                    {isSpecialMeetingOption
-                      ? 'Congregação e Cidade'
-                      : 'Congregação e Cidade *'}
+                    Congregação e Cidade *
                   </label>
                   <input
                     id="spr-cong"
                     type="text"
-                    required={!isSpecialMeetingOption}
+                    required
                     value={formCongregationCity}
                     onChange={(e) =>
                       handleCongregationInputChange(e.target.value)
@@ -960,11 +955,7 @@ function TalkOrEventModalContent({
                         setCongDropdownOpen(true);
                       }
                     }}
-                    placeholder={
-                      isSpecialMeetingOption
-                        ? 'Ex: Orador de Betel ou Visita do Membro do Corpo Governante'
-                        : 'Digite ou escolha uma congregação cadastrada (ex: Altinópolis - SP)'
-                    }
+                    placeholder="Digite ou escolha uma congregação cadastrada (ex: Altinópolis - SP)"
                     className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
                   />
 
@@ -1216,41 +1207,20 @@ function TalkOrEventModalContent({
 
                   {/* 6. Tema do Discurso */}
                   <div className="sm:col-span-2 space-y-1 min-w-0">
-                    {isSpecialMeetingOption ? (
-                      <>
-                        <label
-                          htmlFor="spr-theme-free"
-                          className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
-                        >
-                          Tema do Discurso / Nome Avulso
-                        </label>
-                        <input
-                          id="spr-theme-free"
-                          type="text"
-                          value={formThemeTitle}
-                          onChange={(e) => setFormThemeTitle(e.target.value)}
-                          placeholder="Ex: Orador de Betel ou Visita do Membro do Corpo Governante"
-                          className="w-full min-w-0 h-[44px] px-3 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
-                        />
-                      </>
-                    ) : (
-                      <>
-                        <span className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80">
-                          Tema do Discurso
-                        </span>
-                        <div
-                          aria-live="polite"
-                          className={`w-full min-w-0 min-h-[44px] px-3 py-2.5 rounded-xl border text-base flex items-center break-words ${
-                            formThemeTitle.trim()
-                              ? 'bg-[#F4F4F6] dark:bg-[#111015] border-[#18171C]/12 dark:border-white/10 text-[#18171C] dark:text-[#F4F4F6]'
-                              : 'bg-[#F4F4F6]/60 dark:bg-[#111015]/60 border-[#18171C]/10 dark:border-white/[0.08] text-[#18171C]/45 dark:text-[#F4F4F6]/45'
-                          }`}
-                        >
-                          {formThemeTitle.trim() ||
-                            'Preenchido automaticamente pelo número do esboço'}
-                        </div>
-                      </>
-                    )}
+                    <span className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80">
+                      Tema do Discurso
+                    </span>
+                    <div
+                      aria-live="polite"
+                      className={`w-full min-w-0 min-h-[44px] px-3 py-2.5 rounded-xl border text-base flex items-center break-words ${
+                        formThemeTitle.trim()
+                          ? 'bg-[#F4F4F6] dark:bg-[#111015] border-[#18171C]/12 dark:border-white/10 text-[#18171C] dark:text-[#F4F4F6]'
+                          : 'bg-[#F4F4F6]/60 dark:bg-[#111015]/60 border-[#18171C]/10 dark:border-white/[0.08] text-[#18171C]/45 dark:text-[#F4F4F6]/45'
+                      }`}
+                    >
+                      {formThemeTitle.trim() ||
+                        'Preenchido automaticamente pelo número do esboço'}
+                    </div>
                   </div>
                 </>
               )}

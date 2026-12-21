@@ -1964,21 +1964,38 @@ export default function SpeakersSpreadsheetView({
                           ? isDateWithinWeek(row.dateISO, currentWeek)
                           : false;
                         if (row.kind === 'event') {
+                          const eventType = row.specialTalkType;
+                          const isSpecialMeetingEvent =
+                            eventType === 'special_meeting';
+                          const isCircuitOverseerEvent =
+                            eventType === 'circuit_overseer_visit';
+                          const eventRowClass = isCircuitOverseerEvent
+                            ? 'bg-[#1B3A7A] hover:bg-[#152E63] dark:bg-[#173068] dark:hover:bg-[#1F3F86] border-b border-[#11244D] dark:border-[#3D65B8]/40'
+                            : isSpecialMeetingEvent
+                              ? 'bg-[#E6F4EA] hover:bg-[#D8EED1] dark:bg-[#1A3327] dark:hover:bg-[#224233] border-b border-[#244437]/20 dark:border-[#5EC498]/25'
+                              : 'bg-[#EAF1FF] hover:bg-[#DCE7FE] dark:bg-[#1E335C] dark:hover:bg-[#253F70] border-b border-[#2756CA]/20 dark:border-[#6DA2F5]/25';
+                          const eventDateClass = isCircuitOverseerEvent
+                            ? 'text-white border-white/20'
+                            : isSpecialMeetingEvent
+                              ? 'text-[#1E4631] dark:text-[#86E0B7] border-[#244437]/15 dark:border-[#5EC498]/20'
+                              : 'text-[#1E3F96] dark:text-[#A9C4FF] border-[#2756CA]/15 dark:border-[#6DA2F5]/20';
+                          const eventTextClass = isCircuitOverseerEvent
+                            ? 'text-white'
+                            : isSpecialMeetingEvent
+                              ? 'text-[#1E4631] dark:text-[#86E0B7]'
+                              : 'text-[#1E3F96] dark:text-[#D5E3FF]';
+                          const eventNotesClass = isCircuitOverseerEvent
+                            ? 'text-white/80'
+                            : isSpecialMeetingEvent
+                              ? 'text-[#1E4631]/75 dark:text-[#86E0B7]/75'
+                              : 'text-[#1E3F96]/75 dark:text-[#D5E3FF]/75';
                           return (
                             <tr
                               key={row.id}
-                              className={`${
-                                isCurrentWeekRow
-                                  ? 'bg-[#EAF7EF] hover:bg-[#DCF1E4] dark:bg-[#142C21] dark:hover:bg-[#1A392B] border-b border-[#244437]/25 dark:border-[#5EC498]/30'
-                                  : 'bg-[#EAF1FF] hover:bg-[#DCE7FE] dark:bg-[#2756CA]/18 dark:hover:bg-[#2756CA]/26 border-b border-[#2756CA]/20 dark:border-[#6DA2F5]/25'
-                              } transition-colors`}
+                              className={`${eventRowClass} transition-colors`}
                             >
                               <td
-                                className={`px-2 py-2 text-center font-bold tabular-nums border-r whitespace-nowrap ${
-                                  isCurrentWeekRow
-                                    ? 'text-[#1F4A37] dark:text-[#7CE0B0] border-[#244437]/20 dark:border-[#5EC498]/25'
-                                    : 'text-[#1E3F96] dark:text-[#A9C4FF] border-[#2756CA]/15 dark:border-[#6DA2F5]/20'
-                                }`}
+                                className={`px-2 py-2 text-center font-bold tabular-nums border-r whitespace-nowrap ${eventDateClass}`}
                               >
                                 {formatExcelShortDate(row.dateISO, row.dateDisplay)}
                               </td>
@@ -1986,20 +2003,12 @@ export default function SpeakersSpreadsheetView({
                                 colSpan={5}
                                 onClick={() => openEditRowModal(row)}
                                 title="Clique para editar ou excluir este evento"
-                                className={`px-3 py-2 text-center font-bold cursor-pointer ${
-                                  isCurrentWeekRow
-                                    ? 'text-[#1F4A37] dark:text-[#7CE0B0]'
-                                    : 'text-[#1E3F96] dark:text-[#D5E3FF]'
-                                }`}
+                                className={`px-3 py-2 text-center font-bold cursor-pointer ${eventTextClass}`}
                               >
                                 <span>{row.congregationCity}</span>
                                 {row.talkNotes && (
                                   <span
-                                    className={`ml-2 font-normal text-[11px] ${
-                                      isCurrentWeekRow
-                                        ? 'text-[#1F4A37]/75 dark:text-[#7CE0B0]/75'
-                                        : 'text-[#1E3F96]/75 dark:text-[#D5E3FF]/75'
-                                    }`}
+                                    className={`ml-2 font-normal text-[11px] ${eventNotesClass}`}
                                   >
                                     · {row.talkNotes}
                                   </span>
@@ -2021,9 +2030,11 @@ export default function SpeakersSpreadsheetView({
                           (isSpecialRow || isOutgoingLocalArrangement);
                         const rowBgClass = isCurrentWeekRow
                           ? 'bg-[#EAF7EF] hover:bg-[#DCF1E4] dark:bg-[#142C21] dark:hover:bg-[#1A392B]'
-                          : isSpecialRow
-                            ? 'bg-[#E6F4EA] hover:bg-[#D8EED1] dark:bg-[#1F3A2E]/50 dark:hover:bg-[#1F3A2E]/65'
-                            : 'bg-white dark:bg-[#18171C] hover:bg-[#F8F9FB] dark:hover:bg-[#1E1D24]';
+                          : specialType === 'special_meeting'
+                            ? 'bg-[#E6F4EA] hover:bg-[#D8EED1] dark:bg-[#1A3327] dark:hover:bg-[#224233]'
+                            : specialType === 'special_talk'
+                              ? 'bg-[#EFEFF2] hover:bg-[#E4E5EA] dark:bg-[#26262E] dark:hover:bg-[#2E2E38]'
+                              : 'bg-white dark:bg-[#18171C] hover:bg-[#F8F9FB] dark:hover:bg-[#1E1D24]';
 
                         const coordColorClass = isOutgoingScope
                           ? ''
@@ -2096,16 +2107,24 @@ export default function SpeakersSpreadsheetView({
                                 return (
                                   <>
                                     {(isSpecialRow || themeText) && (
-                                      <div className="flex flex-wrap items-center gap-1.5">
+                                      <div className="flex flex-col gap-1">
                                         {isSpecialRow && (
-                                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#244437]/12 dark:bg-[#5EC498]/20 text-[#1E4631] dark:text-[#86E0B7] text-[10px] font-bold uppercase tracking-wide shrink-0">
-                                            <Sparkles className="w-2.5 h-2.5" />
-                                            <span>
-                                              {specialType === 'special_meeting'
-                                                ? 'Reunião Especial'
-                                                : 'Discurso Especial'}
+                                          <div className="flex justify-center">
+                                            <span
+                                              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide shrink-0 ${
+                                                specialType === 'special_meeting'
+                                                  ? 'bg-[#244437]/12 dark:bg-[#5EC498]/20 text-[#1E4631] dark:text-[#86E0B7]'
+                                                  : 'bg-[#18171C]/10 dark:bg-white/12 text-[#18171C]/80 dark:text-[#F4F4F6]/85'
+                                              }`}
+                                            >
+                                              <Sparkles className="w-2.5 h-2.5" />
+                                              <span>
+                                                {specialType === 'special_meeting'
+                                                  ? 'Reunião Especial'
+                                                  : 'Discurso Especial'}
+                                              </span>
                                             </span>
-                                          </span>
+                                          </div>
                                         )}
                                         {themeText && <span>{themeText}</span>}
                                       </div>
