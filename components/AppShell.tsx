@@ -633,7 +633,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                         <button
                           type="button"
                           onClick={() => void syncNow()}
-                          disabled={syncStatus === 'syncing' || authLoading}
+                          disabled={authLoading}
                           className="min-h-[44px] px-2.5 rounded-lg bg-white dark:bg-[#1F1E25] hover:bg-[#2756CA]/10 dark:hover:bg-[#2756CA]/20 disabled:opacity-60 border border-[#18171C]/12 dark:border-white/[0.1] text-[#18171C] dark:text-[#F4F4F6] text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
                         >
                           <RefreshCw

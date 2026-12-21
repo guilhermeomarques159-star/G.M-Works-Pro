@@ -892,9 +892,13 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
   const clientRevRef = useRef<number>(1);
   const syncDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isPushingRef = useRef(false);
+  const inFlightPushSectionsRef = useRef<Set<SyncSectionId>>(new Set());
   const pendingRepushRef = useRef(false);
   const pendingForceAllRef = useRef(false);
-  const appliedRemoteSectionIdsRef = useRef<Set<SyncSectionId>>(new Set());
+  const pendingRemoteCommitSigsRef = useRef<Map<SyncSectionId, string>>(
+    new Map()
+  );
+  const quotaExceededRef = useRef(false);
   const activeUidRef = useRef<string | null>(null);
   const hydratedRef = useRef(false);
 
@@ -1320,8 +1324,13 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
         const p = incomingSections[sec];
         if (p) {
           const normalized = normalizeSectionPayload(sec, p, DEFAULT_SETTINGS);
-          nextRemoteSigs[sec] = stableStringify(normalized);
-          appliedRemoteSectionIdsRef.current.add(sec);
+          const sig = stableStringify(normalized);
+          nextRemoteSigs[sec] = sig;
+          if (sectionSignaturesRef.current[sec] !== sig) {
+            pendingRemoteCommitSigsRef.current.set(sec, sig);
+          } else {
+            pendingRemoteCommitSigsRef.current.delete(sec);
+          }
         }
       }
       lastRemoteSigsRef.current = nextRemoteSigs;
@@ -1506,12 +1515,25 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
 
   const handleSyncFailure = useCallback((err: unknown) => {
     const msg = err instanceof Error ? err.message : String(err);
+    const isQuotaError =
+      msg.includes('Quota exceeded') ||
+      msg.includes('RESOURCE_EXHAUSTED') ||
+      msg.includes('resource-exhausted') ||
+      msg.includes('429');
+    if (isQuotaError) {
+      quotaExceededRef.current = true;
+      setSyncStatus('error');
+      setSyncError(
+        'Limite diário gratuito de gravações do Firebase atingido hoje (renova à meia-noite no horário do Pacífico). Seus dados locais estão salvos.'
+      );
+      return;
+    }
     if (
       msg.includes('Missing or insufficient permissions') ||
       msg.includes('PERMISSION_DENIED')
     ) {
       setSyncStatus('error');
-      setSyncError('Permissão negada na nuvem.');
+      setSyncError('Permissão negada na nuvem. Verifique sua conta Google.');
       setFatalSyncError(err instanceof Error ? err : new Error(msg));
       return;
     }
@@ -1522,23 +1544,36 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
       );
       return;
     }
+    if (msg.includes('offline') || msg.includes('unavailable')) {
+      setSyncStatus('error');
+      setSyncError(
+        'Sem conexão com a nuvem. Verifique a internet e tente novamente.'
+      );
+      return;
+    }
     setSyncStatus('error');
-    setSyncError('Falha momentânea ao sincronizar. Toque em Sincronizar.');
+    setSyncError(
+      'Não foi possível concluir a sincronização. Toque em Sincronizar.'
+    );
   }, []);
 
   const pushChangedSections = useCallback(
-    async (forceAll = false) => {
+    async (
+      forceAll = false,
+      explicitSections?: SyncSectionId[]
+    ): Promise<boolean> => {
       const uid = activeUidRef.current;
-      if (!uid || !profileReady) return;
+      if (!uid || !profileReady) return false;
 
       if (isPushingRef.current) {
         pendingRepushRef.current = true;
         if (forceAll) pendingForceAllRef.current = true;
-        return;
+        return true;
       }
 
       isPushingRef.current = true;
       let runForceAll = forceAll;
+      let runExplicit = explicitSections;
 
       try {
         while (activeUidRef.current === uid) {
@@ -1549,14 +1584,18 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
           const currentSigs = sectionSignaturesRef.current;
           const remoteSigs = lastRemoteSigsRef.current;
 
-          const changedSections = SYNC_SECTION_IDS.filter(
-            (sec) =>
+          const changedSections = SYNC_SECTION_IDS.filter((sec) => {
+            if (pendingRemoteCommitSigsRef.current.has(sec)) return false;
+            if (runExplicit?.includes(sec)) return true;
+            return (
               runForceAll || !remoteSigs || remoteSigs[sec] !== currentSigs[sec]
-          );
+            );
+          });
+          runExplicit = undefined;
 
           if (changedSections.length === 0) {
             setSyncStatus('synced');
-            break;
+            return true;
           }
 
           setSyncStatus('syncing');
@@ -1569,7 +1608,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
               setSyncError(
                 `Os dados de "${sec}" excedem o limite de 1 MB da nuvem.`
               );
-              return;
+              return false;
             }
           }
 
@@ -1579,21 +1618,30 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
           const updatedRemoteEntries: [SyncSectionId, string][] =
             changedSections.map((sec) => [sec, currentSigs[sec]]);
 
-          await Promise.all(
-            changedSections.map((sec) =>
-              writeRemoteSyncSection(
-                uid,
-                sec,
-                currentPayloads[sec],
-                nextRev,
-                knownRemoteSectionsRef.current.has(sec)
-              ).then(() => {
-                knownRemoteSectionsRef.current.add(sec);
-              })
-            )
+          changedSections.forEach((sec) =>
+            inFlightPushSectionsRef.current.add(sec)
           );
+          try {
+            await Promise.all(
+              changedSections.map((sec) =>
+                writeRemoteSyncSection(
+                  uid,
+                  sec,
+                  currentPayloads[sec],
+                  nextRev,
+                  knownRemoteSectionsRef.current.has(sec)
+                ).then(() => {
+                  knownRemoteSectionsRef.current.add(sec);
+                })
+              )
+            );
+          } finally {
+            changedSections.forEach((sec) =>
+              inFlightPushSectionsRef.current.delete(sec)
+            );
+          }
 
-          if (activeUidRef.current !== uid) break;
+          if (activeUidRef.current !== uid) return false;
 
           lastRemoteSigsRef.current = {
             ...(lastRemoteSigsRef.current ?? currentSigs),
@@ -1603,13 +1651,16 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
           setLastSyncedAt(Date.now());
 
           if (!pendingRepushRef.current) {
+            quotaExceededRef.current = false;
             setSyncStatus('synced');
-            break;
+            return true;
           }
           runForceAll = pendingForceAllRef.current;
         }
+        return false;
       } catch (err) {
         handleSyncFailure(err);
+        return false;
       } finally {
         isPushingRef.current = false;
       }
@@ -1800,9 +1851,11 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
         syncDebounceRef.current = null;
       }
       isPushingRef.current = false;
+      inFlightPushSectionsRef.current.clear();
       pendingRepushRef.current = false;
       pendingForceAllRef.current = false;
-      appliedRemoteSectionIdsRef.current.clear();
+      pendingRemoteCommitSigsRef.current.clear();
+      quotaExceededRef.current = false;
       knownRemoteSectionsRef.current = new Set();
       lastRemoteSigsRef.current = null;
     }
@@ -1869,8 +1922,8 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
             }
             return;
           }
-          // Do not clobber an active in-flight local upload
-          if (isPushingRef.current) {
+          // Do not clobber an active in-flight local upload for this specific section
+          if (inFlightPushSectionsRef.current.has(sec)) {
             return;
           }
 
@@ -1880,7 +1933,9 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
 
         if (foundRemoteUpdate) {
           applySectionPayloadsToLocal(updatesToApply);
-          setSyncStatus('synced');
+          if (!isPushingRef.current && !syncDebounceRef.current) {
+            setSyncStatus('synced');
+          }
           setLastSyncedAt(Date.now());
         }
       },
@@ -1912,22 +1967,47 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    const appliedRemote = appliedRemoteSectionIdsRef.current;
-    if (appliedRemote.size > 0) {
-      const nextRemote = lastRemoteSigsRef.current
-        ? { ...lastRemoteSigsRef.current }
-        : null;
-      appliedRemote.forEach((sec) => {
-        if (nextRemote) {
-          nextRemote[sec] = sectionSignatures[sec];
+    const pendingRemoteMap = pendingRemoteCommitSigsRef.current;
+    const isCloudReady = Boolean(cloudUser?.uid && profileReady);
+    const prevSigs = lastLocalSigsRef.current;
+    const remoteSigs = lastRemoteSigsRef.current;
+
+    const changedSections: SyncSectionId[] = [];
+    const dirtyRemoteSections: SyncSectionId[] = [];
+
+    for (const sec of SYNC_SECTION_IDS) {
+      const currentSig = sectionSignatures[sec];
+      const pendingRemoteSig = pendingRemoteMap.get(sec);
+
+      if (pendingRemoteSig !== undefined) {
+        if (currentSig === pendingRemoteSig) {
+          pendingRemoteMap.delete(sec);
+          if (lastLocalSigsRef.current) {
+            lastLocalSigsRef.current[sec] = currentSig;
+          }
+          continue;
         }
-      });
-      if (nextRemote) {
-        lastRemoteSigsRef.current = nextRemote;
+        // Still waiting for React to commit the applied remote state for this section
+        if (prevSigs && prevSigs[sec] === currentSig) {
+          continue;
+        }
+        // Otherwise the user actively modified this section after remote apply
+        pendingRemoteMap.delete(sec);
       }
-      appliedRemote.clear();
-      lastLocalSigsRef.current = sectionSignatures;
-      if (!isPushingRef.current && !syncDebounceRef.current) {
+
+      if (!prevSigs || prevSigs[sec] !== currentSig) {
+        changedSections.push(sec);
+      }
+      if (isCloudReady && (!remoteSigs || remoteSigs[sec] !== currentSig)) {
+        dirtyRemoteSections.push(sec);
+      }
+    }
+
+    const anyLocalChanged = changedSections.length > 0;
+    const anyDiffFromRemote = dirtyRemoteSections.length > 0;
+
+    if (!anyLocalChanged && !anyDiffFromRemote) {
+      if (isCloudReady && !isPushingRef.current && !syncDebounceRef.current) {
         const settleId = setTimeout(() => {
           setSyncStatus((prev) => (prev === 'syncing' ? 'synced' : prev));
         }, 0);
@@ -1935,25 +2015,6 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
           clearTimeout(settleId);
         };
       }
-      return;
-    }
-
-    const isCloudReady = Boolean(cloudUser?.uid && profileReady);
-    const prevSigs = lastLocalSigsRef.current;
-    const changedSections = SYNC_SECTION_IDS.filter(
-      (sec) => !prevSigs || prevSigs[sec] !== sectionSignatures[sec]
-    );
-    const anyLocalChanged = changedSections.length > 0;
-
-    const remoteSigs = lastRemoteSigsRef.current;
-    const dirtyRemoteSections = isCloudReady
-      ? SYNC_SECTION_IDS.filter(
-          (sec) => !remoteSigs || remoteSigs[sec] !== sectionSignatures[sec]
-        )
-      : [];
-    const anyDiffFromRemote = dirtyRemoteSections.length > 0;
-
-    if (!anyLocalChanged && !anyDiffFromRemote) {
       return;
     }
 
@@ -2002,6 +2063,18 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
+    // Do not spam Firestore while daily write quota is exhausted; user can retry manually
+    if (quotaExceededRef.current) {
+      const notifyId = setTimeout(() => {
+        if (anyLocalChanged) {
+          setLastSavedAt(Date.now());
+        }
+      }, 0);
+      return () => {
+        clearTimeout(notifyId);
+      };
+    }
+
     const notifyId = setTimeout(() => {
       if (anyLocalChanged) {
         setLastSavedAt(Date.now());
@@ -2015,7 +2088,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     syncDebounceRef.current = setTimeout(() => {
       syncDebounceRef.current = null;
       void pushChangedSections(false);
-    }, 150);
+    }, 1200);
 
     return () => {
       clearTimeout(notifyId);
@@ -2117,27 +2190,38 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      const preRemoteSigs = lastRemoteSigsRef.current;
-      const hasLocalDiffs = Boolean(
-        !preRemoteSigs ||
-          SYNC_SECTION_IDS.some(
-            (sec) => sectionSignaturesRef.current[sec] !== preRemoteSigs[sec]
-          )
-      );
+      if (showSpinner) {
+        quotaExceededRef.current = false;
+      }
 
-      if (showSpinner || hasLocalDiffs) {
+      const preRemoteSigs = lastRemoteSigsRef.current;
+      const localDirtySections = SYNC_SECTION_IDS.filter(
+        (sec) =>
+          !pendingRemoteCommitSigsRef.current.has(sec) &&
+          (!preRemoteSigs || sectionSignaturesRef.current[sec] !== preRemoteSigs[sec])
+      );
+      const hasLocalDiffs = localDirtySections.length > 0;
+
+      if (showSpinner || (hasLocalDiffs && !quotaExceededRef.current)) {
         setSyncStatus('syncing');
         setSyncError(null);
       }
 
       try {
+        // 1. Push any unsynced local edits FIRST so they immediately reach the cloud and never get overwritten
+        if (hasLocalDiffs && (showSpinner || !quotaExceededRef.current)) {
+          const pushedOk = await pushChangedSections(false);
+          if (!pushedOk || activeUidRef.current !== uid) return;
+        }
+
+        // 2. Pull the latest state from Firestore and apply any changes made on another device
         const remoteMap = await fetchRemoteSyncSections(uid);
         if (activeUidRef.current !== uid) return;
 
         const updatesToApply: Partial<
           Record<SyncSectionId, Record<string, unknown>>
         > = {};
-        const sectionsToPush: SyncSectionId[] = [];
+        const missingRemoteToPush: SyncSectionId[] = [];
         const nextRemoteSigs = {
           ...(lastRemoteSigsRef.current ?? sectionSignaturesRef.current),
         };
@@ -2145,7 +2229,6 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
         for (const sec of SYNC_SECTION_IDS) {
           const remoteRec = remoteMap.get(sec);
           const currentLocalSig = sectionSignaturesRef.current[sec];
-          const knownRemoteSig = lastRemoteSigsRef.current?.[sec];
 
           if (!remoteRec) {
             if (
@@ -2155,7 +2238,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
                 DEFAULT_SETTINGS
               )
             ) {
-              sectionsToPush.push(sec);
+              missingRemoteToPush.push(sec);
             } else {
               nextRemoteSigs[sec] = currentLocalSig;
             }
@@ -2173,21 +2256,19 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
           );
           const remoteSig = stableStringify(normalizedRemote);
 
+          const knownSig = lastRemoteSigsRef.current?.[sec];
           nextRemoteSigs[sec] = remoteSig;
-          const hasUnsyncedLocalEdit =
-            knownRemoteSig !== undefined && currentLocalSig !== knownRemoteSig;
-          if (hasUnsyncedLocalEdit) {
-            if (currentLocalSig !== remoteSig) {
-              sectionsToPush.push(sec);
-            }
+
+          const hasNewerLocalEdit =
+            knownSig !== undefined && currentLocalSig !== knownSig;
+          if (hasNewerLocalEdit && !pendingRemoteCommitSigsRef.current.has(sec)) {
+            missingRemoteToPush.push(sec);
           } else if (remoteSig !== currentLocalSig) {
             updatesToApply[sec] = normalizedRemote;
           }
         }
 
         const hasRemoteUpdates = Object.keys(updatesToApply).length > 0;
-        const hasPushes = sectionsToPush.length > 0;
-
         if (hasRemoteUpdates) {
           lastRemoteSigsRef.current = nextRemoteSigs;
           applySectionPayloadsToLocal(updatesToApply);
@@ -2195,59 +2276,12 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
           lastRemoteSigsRef.current = nextRemoteSigs;
         }
 
-        if (hasPushes && !isPushingRef.current) {
-          if (!showSpinner && !hasLocalDiffs) {
-            setSyncStatus('syncing');
-            setSyncError(null);
-          }
-          isPushingRef.current = true;
-          try {
-            for (const sec of sectionsToPush) {
-              const payloadBytes = getSerializedByteLength(
-                sectionPayloadsRef.current[sec]
-              );
-              if (payloadBytes > 950_000) {
-                setSyncStatus('error');
-                setSyncError(
-                  `Os dados de "${sec}" excedem o limite de 1 MB da nuvem.`
-                );
-                return;
-              }
-            }
-            clientRevRef.current += 1;
-            const nextRev = clientRevRef.current;
-            const pushedEntries: [SyncSectionId, string][] = sectionsToPush.map(
-              (sec) => [sec, sectionSignaturesRef.current[sec]]
-            );
-            await Promise.all(
-              sectionsToPush.map((sec) =>
-                writeRemoteSyncSection(
-                  uid,
-                  sec,
-                  sectionPayloadsRef.current[sec],
-                  nextRev,
-                  knownRemoteSectionsRef.current.has(sec)
-                ).then(() => {
-                  knownRemoteSectionsRef.current.add(sec);
-                })
-              )
-            );
-            if (lastRemoteSigsRef.current && activeUidRef.current === uid) {
-              lastRemoteSigsRef.current = {
-                ...lastRemoteSigsRef.current,
-                ...Object.fromEntries(pushedEntries),
-              } as Record<SyncSectionId, string>;
-            }
-          } finally {
-            isPushingRef.current = false;
-            if (pendingRepushRef.current && activeUidRef.current === uid) {
-              pendingRepushRef.current = false;
-              void pushChangedSections(pendingForceAllRef.current);
-            }
-          }
+        if (missingRemoteToPush.length > 0) {
+          const pushedOk = await pushChangedSections(false, missingRemoteToPush);
+          if (!pushedOk || activeUidRef.current !== uid) return;
         }
 
-        if (showSpinner || hasRemoteUpdates || hasPushes) {
+        if (showSpinner || hasRemoteUpdates || hasLocalDiffs || missingRemoteToPush.length > 0) {
           setSyncStatus('synced');
           setLastSyncedAt(Date.now());
         } else {

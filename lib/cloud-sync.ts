@@ -1,20 +1,9 @@
 'use client';
 
 import type { User } from 'firebase/auth';
+import firebaseConfig from '../firebase-applet-config.json';
 import {
-  collection,
-  doc,
-  getDoc,
-  getDocs,
-  limit,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-} from 'firebase/firestore';
-import {
-  db,
+  auth,
   handleFirestoreError,
   OperationType,
   stripUndefinedForFirestore,
@@ -471,7 +460,9 @@ export function mergeSectionPayloads(
   }
 }
 
-const SYNC_REQUEST_TIMEOUT_MS = 12_000;
+const SYNC_REQUEST_TIMEOUT_MS = 10_000;
+const FIRESTORE_DOCUMENTS_BASE = `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/${firebaseConfig.firestoreDatabaseId}/documents`;
+const FIRESTORE_DOC_NAME_PREFIX = `projects/${firebaseConfig.projectId}/databases/${firebaseConfig.firestoreDatabaseId}/documents`;
 
 export function getSerializedByteLength(value: unknown): number {
   const json = JSON.stringify(value) ?? '';
@@ -481,85 +472,299 @@ export function getSerializedByteLength(value: unknown): number {
   return json.length * 2;
 }
 
-function withSyncTimeout<T>(
-  promise: Promise<T>,
-  timeoutMs: number,
-  label: string
-): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      reject(
-        new Error(
-          `Tempo esgotado (${Math.round(timeoutMs / 1000)}s) em ${label}.`
-        )
-      );
-    }, timeoutMs);
-    promise.then(
-      (value) => {
-        clearTimeout(timer);
-        resolve(value);
+type FirestoreRestValue =
+  | { nullValue: null }
+  | { booleanValue: boolean }
+  | { integerValue: string }
+  | { doubleValue: number }
+  | { stringValue: string }
+  | { timestampValue: string }
+  | { arrayValue: { values?: FirestoreRestValue[] } }
+  | { mapValue: { fields?: Record<string, FirestoreRestValue> } };
+
+function toFirestoreValue(value: unknown): FirestoreRestValue {
+  if (value === null || value === undefined) {
+    return { nullValue: null };
+  }
+  if (typeof value === 'boolean') {
+    return { booleanValue: value };
+  }
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) {
+      return { integerValue: '0' };
+    }
+    if (Number.isInteger(value) && Number.isSafeInteger(value)) {
+      return { integerValue: String(value) };
+    }
+    return { doubleValue: value };
+  }
+  if (typeof value === 'string') {
+    return { stringValue: value };
+  }
+  if (Array.isArray(value)) {
+    return {
+      arrayValue: {
+        values: value
+          .filter((item) => item !== undefined)
+          .map((item) => toFirestoreValue(item)),
       },
-      (err) => {
-        clearTimeout(timer);
-        reject(err);
-      }
+    };
+  }
+  if (typeof value === 'object') {
+    const fields: Record<string, FirestoreRestValue> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (v === undefined) continue;
+      fields[k] = toFirestoreValue(v);
+    }
+    return { mapValue: { fields } };
+  }
+  return { stringValue: String(value) };
+}
+
+function fromFirestoreValue(value: FirestoreRestValue | undefined): unknown {
+  if (!value) return null;
+  if ('nullValue' in value) return null;
+  if ('booleanValue' in value) return value.booleanValue;
+  if ('integerValue' in value) return Number(value.integerValue);
+  if ('doubleValue' in value) return Number(value.doubleValue);
+  if ('stringValue' in value) return value.stringValue;
+  if ('timestampValue' in value) return value.timestampValue;
+  if ('arrayValue' in value) {
+    return (value.arrayValue?.values ?? []).map((item) =>
+      fromFirestoreValue(item)
     );
-  });
+  }
+  if ('mapValue' in value) {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value.mapValue?.fields ?? {})) {
+      out[k] = fromFirestoreValue(v);
+    }
+    return out;
+  }
+  return null;
+}
+
+function toFirestoreFields(
+  obj: Record<string, unknown>
+): Record<string, FirestoreRestValue> {
+  const fields: Record<string, FirestoreRestValue> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (v === undefined) continue;
+    fields[k] = toFirestoreValue(v);
+  }
+  return fields;
+}
+
+async function getIdToken(user?: User | null): Promise<string> {
+  const target = user ?? auth.currentUser;
+  if (!target) {
+    throw new Error('Usuário não autenticado.');
+  }
+  return target.getIdToken();
+}
+
+async function firestoreRestFetch(
+  url: string,
+  init: RequestInit,
+  label: string
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), SYNC_REQUEST_TIMEOUT_MS);
+  try {
+    return await fetch(url, {
+      ...init,
+      signal: controller.signal,
+    });
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new Error(
+        `Tempo esgotado (${Math.round(SYNC_REQUEST_TIMEOUT_MS / 1000)}s) em ${label}.`
+      );
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function parseFirestoreRestError(res: Response): Promise<{
+  httpStatus: number;
+  status: string;
+  message: string;
+}> {
+  let status = '';
+  let message = `HTTP ${res.status}`;
+  try {
+    const json = (await res.json()) as {
+      error?: { status?: string; message?: string };
+    };
+    status = json?.error?.status ?? '';
+    message = json?.error?.message ?? message;
+  } catch {
+    // keep default HTTP status message
+  }
+  return { httpStatus: res.status, status, message };
+}
+
+function createRestError(info: {
+  httpStatus: number;
+  status: string;
+  message: string;
+}): Error {
+  if (info.httpStatus === 429 || info.status === 'RESOURCE_EXHAUSTED') {
+    return new Error(`RESOURCE_EXHAUSTED (429): ${info.message}`);
+  }
+  if (info.httpStatus === 403 || info.status === 'PERMISSION_DENIED') {
+    return new Error(`PERMISSION_DENIED: ${info.message}`);
+  }
+  return new Error(
+    info.status ? `${info.status} (${info.httpStatus}): ${info.message}` : info.message
+  );
 }
 
 export async function ensureUserProfileDoc(user: User): Promise<void> {
   const uid = user.uid;
   const userPath = `users/${uid}`;
-  const userRef = doc(db, 'users', uid);
+  const email = (user.email || `${uid}@google.user`).slice(0, 254);
+  const displayName = (
+    user.displayName ||
+    email.split('@')[0] ||
+    'Usuário'
+  ).slice(0, 120);
+  const photoURL = (user.photoURL || '').slice(0, 500);
 
-  let exists = false;
+  let token = '';
   try {
-    const snap = await withSyncTimeout(
-      getDoc(userRef),
-      SYNC_REQUEST_TIMEOUT_MS,
-      'verificação de perfil'
-    );
-    exists = snap.exists();
+    token = await getIdToken(user);
   } catch (err) {
     handleFirestoreError(err, OperationType.GET, userPath);
   }
 
-  const email = (user.email || `${uid}@google.user`).slice(0, 254);
-  const displayName = (user.displayName || email.split('@')[0] || 'Usuário').slice(
-    0,
-    120
-  );
-  const photoURL = (user.photoURL || '').slice(0, 500);
+  let exists = false;
+  let existingData: Record<string, unknown> | null = null;
+  try {
+    const res = await firestoreRestFetch(
+      `${FIRESTORE_DOCUMENTS_BASE}/${userPath}`,
+      {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      },
+      'verificação de perfil'
+    );
+    if (res.status === 404) {
+      exists = false;
+    } else if (res.ok) {
+      exists = true;
+      const docJson = (await res.json()) as {
+        fields?: Record<string, FirestoreRestValue>;
+      };
+      if (docJson.fields) {
+        const out: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(docJson.fields)) {
+          out[k] = fromFirestoreValue(v);
+        }
+        existingData = out;
+      }
+    } else {
+      const info = await parseFirestoreRestError(res);
+      throw createRestError(info);
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, userPath);
+  }
 
+  // Skip redundant writes when profile document already matches (saves Firestore write quota)
+  if (
+    exists &&
+    existingData &&
+    existingData.email === email &&
+    existingData.displayName === displayName &&
+    existingData.photoURL === photoURL
+  ) {
+    return;
+  }
+
+  const docName = `${FIRESTORE_DOC_NAME_PREFIX}/${userPath}`;
   if (!exists) {
     try {
-      await withSyncTimeout(
-        setDoc(userRef, {
-          ownerId: uid,
-          email,
-          displayName,
-          photoURL,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        }),
-        SYNC_REQUEST_TIMEOUT_MS,
+      const res = await firestoreRestFetch(
+        `${FIRESTORE_DOCUMENTS_BASE}:commit`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            writes: [
+              {
+                update: {
+                  name: docName,
+                  fields: toFirestoreFields({
+                    ownerId: uid,
+                    email,
+                    displayName,
+                    photoURL,
+                  }),
+                },
+                currentDocument: { exists: false },
+                updateTransforms: [
+                  { fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' },
+                  { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
+                ],
+              },
+            ],
+          }),
+        },
         'criação de perfil'
       );
+      if (!res.ok) {
+        const info = await parseFirestoreRestError(res);
+        throw createRestError(info);
+      }
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, userPath);
     }
   } else {
     try {
-      await withSyncTimeout(
-        updateDoc(userRef, {
-          email,
-          displayName,
-          photoURL,
-          updatedAt: serverTimestamp(),
-        }),
-        SYNC_REQUEST_TIMEOUT_MS,
+      const res = await firestoreRestFetch(
+        `${FIRESTORE_DOCUMENTS_BASE}:commit`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            writes: [
+              {
+                update: {
+                  name: docName,
+                  fields: toFirestoreFields({
+                    email,
+                    displayName,
+                    photoURL,
+                  }),
+                },
+                updateMask: {
+                  fieldPaths: ['email', 'displayName', 'photoURL'],
+                },
+                currentDocument: { exists: true },
+                updateTransforms: [
+                  { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
+                ],
+              },
+            ],
+          }),
+        },
         'atualização de perfil'
       );
+      if (!res.ok) {
+        const info = await parseFirestoreRestError(res);
+        throw createRestError(info);
+      }
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, userPath);
     }
@@ -572,27 +777,57 @@ export async function fetchRemoteSyncSections(
   const colPath = `users/${uid}/syncSections`;
   const result = new Map<SyncSectionId, RemoteSectionRecord>();
   try {
-    const q = query(
-      collection(db, 'users', uid, 'syncSections'),
-      where('ownerId', '==', uid),
-      limit(10)
-    );
-    const snap = await withSyncTimeout(
-      getDocs(q),
-      SYNC_REQUEST_TIMEOUT_MS,
+    const token = await getIdToken();
+    const res = await firestoreRestFetch(
+      `${FIRESTORE_DOCUMENTS_BASE}/users/${uid}:runQuery`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          structuredQuery: {
+            from: [{ collectionId: 'syncSections' }],
+            where: {
+              fieldFilter: {
+                field: { fieldPath: 'ownerId' },
+                op: 'EQUAL',
+                value: { stringValue: uid },
+              },
+            },
+            limit: 10,
+          },
+        }),
+      },
       'leitura dos dados da nuvem'
     );
-    snap.forEach((docSnap) => {
-      const id = docSnap.id as SyncSectionId;
-      if (!SYNC_SECTION_IDS.includes(id)) return;
-      const data = docSnap.data();
-      if (data && typeof data.payload === 'object' && data.payload !== null) {
+    if (!res.ok) {
+      const info = await parseFirestoreRestError(res);
+      throw createRestError(info);
+    }
+
+    const rows = (await res.json()) as Array<{
+      document?: {
+        name?: string;
+        fields?: Record<string, FirestoreRestValue>;
+      };
+    }>;
+
+    for (const row of rows) {
+      const docData = row.document;
+      if (!docData?.name || !docData.fields) continue;
+      const id = docData.name.split('/').pop() as SyncSectionId;
+      if (!SYNC_SECTION_IDS.includes(id)) continue;
+      const payloadVal = fromFirestoreValue(docData.fields.payload);
+      const revVal = fromFirestoreValue(docData.fields.clientRev);
+      if (payloadVal && typeof payloadVal === 'object' && !Array.isArray(payloadVal)) {
         result.set(id, {
-          payload: data.payload as Record<string, unknown>,
-          clientRev: typeof data.clientRev === 'number' ? data.clientRev : 0,
+          payload: payloadVal as Record<string, unknown>,
+          clientRev: typeof revVal === 'number' ? revVal : 0,
         });
       }
-    });
+    }
     return result;
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, colPath);
@@ -607,42 +842,91 @@ export async function writeRemoteSyncSection(
   existsRemotely: boolean
 ): Promise<void> {
   const docPath = `users/${uid}/syncSections/${section}`;
-  const docRef = doc(db, 'users', uid, 'syncSections', section);
+  const docName = `${FIRESTORE_DOC_NAME_PREFIX}/${docPath}`;
   const cleanedPayload = stripUndefinedForFirestore(payload);
+  const token = await getIdToken();
+
+  const tryWrite = async (mode: 'update' | 'create') => {
+    const writeBody =
+      mode === 'update'
+        ? {
+            update: {
+              name: docName,
+              fields: toFirestoreFields({
+                clientRev,
+                payload: cleanedPayload,
+              }),
+            },
+            updateMask: {
+              fieldPaths: ['clientRev', 'payload'],
+            },
+            currentDocument: { exists: true },
+            updateTransforms: [
+              { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
+            ],
+          }
+        : {
+            update: {
+              name: docName,
+              fields: toFirestoreFields({
+                ownerId: uid,
+                section,
+                clientRev,
+                payload: cleanedPayload,
+              }),
+            },
+            currentDocument: { exists: false },
+            updateTransforms: [
+              { fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' },
+              { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
+            ],
+          };
+
+    const res = await firestoreRestFetch(
+      `${FIRESTORE_DOCUMENTS_BASE}:commit`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ writes: [writeBody] }),
+      },
+      `salvamento de "${section}"`
+    );
+
+    if (!res.ok) {
+      const info = await parseFirestoreRestError(res);
+      return { ok: false as const, info };
+    }
+    return { ok: true as const };
+  };
 
   if (existsRemotely) {
     try {
-      await withSyncTimeout(
-        updateDoc(docRef, {
-          clientRev,
-          payload: cleanedPayload,
-          updatedAt: serverTimestamp(),
-        }),
-        SYNC_REQUEST_TIMEOUT_MS,
-        `salvamento de "${section}"`
-      );
-      return;
-    } catch (err: unknown) {
-      const code = (err as { code?: string })?.code;
-      if (code !== 'not-found') {
-        handleFirestoreError(err, OperationType.UPDATE, docPath);
+      const res = await tryWrite('update');
+      if (res.ok) return;
+      const isMissing =
+        res.info.status === 'NOT_FOUND' ||
+        (res.info.status === 'FAILED_PRECONDITION' &&
+          res.info.message.toLowerCase().includes('no document to update'));
+      if (!isMissing) {
+        throw createRestError(res.info);
       }
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, docPath);
     }
   }
 
   try {
-    await withSyncTimeout(
-      setDoc(docRef, {
-        ownerId: uid,
-        section,
-        clientRev,
-        payload: cleanedPayload,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      }),
-      SYNC_REQUEST_TIMEOUT_MS,
-      `criação de "${section}"`
-    );
+    const res = await tryWrite('create');
+    if (res.ok) return;
+    if (res.info.status === 'ALREADY_EXISTS') {
+      const retryRes = await tryWrite('update');
+      if (retryRes.ok) return;
+      throw createRestError(retryRes.info);
+    }
+    throw createRestError(res.info);
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, docPath);
   }
