@@ -72,6 +72,8 @@ export interface SyncStateSlice {
   avMeetingTime: string | null;
   s99Overrides: Record<string, string>;
   songsOverrides: Record<string, string>;
+  announcementsHtml: string;
+  announcementsLocked: boolean;
 }
 
 export interface RemoteSectionRecord {
@@ -129,6 +131,8 @@ export function buildSectionPayloads(
       avMeetingTime: slice.avMeetingTime,
       s99Overrides: slice.s99Overrides,
       songsOverrides: slice.songsOverrides,
+      announcementsHtml: slice.announcementsHtml.slice(0, 100_000),
+      announcementsLocked: Boolean(slice.announcementsLocked),
     }),
   };
 }
@@ -196,6 +200,11 @@ export function normalizeSectionPayload(
         cleaned.songsOverrides && typeof cleaned.songsOverrides === 'object'
           ? (cleaned.songsOverrides as Record<string, string>)
           : {},
+      announcementsHtml:
+        typeof cleaned.announcementsHtml === 'string'
+          ? cleaned.announcementsHtml.slice(0, 100_000)
+          : '',
+      announcementsLocked: Boolean(cleaned.announcementsLocked),
     };
   }
   return cleaned;
@@ -265,6 +274,7 @@ export function hasMeaningfulLocalData(
         avTime !== null ||
         Object.keys(s99).length > 0 ||
         Object.keys(songs).length > 0 ||
+        Boolean(String(payload.announcementsHtml ?? '').trim()) ||
         (Boolean(settings) &&
           stableStringify(settings) !== stableStringify(defaultSettings))
       );
@@ -446,9 +456,55 @@ export function mergeSectionPayloads(
           null,
         s99Overrides: { ...localS99, ...remoteS99 },
         songsOverrides: { ...localSongs, ...remoteSongs },
+        announcementsHtml:
+          (typeof remotePayload.announcementsHtml === 'string' &&
+            remotePayload.announcementsHtml) ||
+          (typeof localPayload.announcementsHtml === 'string'
+            ? localPayload.announcementsHtml
+            : ''),
+        announcementsLocked:
+          remotePayload.announcementsLocked !== undefined
+            ? Boolean(remotePayload.announcementsLocked)
+            : Boolean(localPayload.announcementsLocked),
       };
     }
   }
+}
+
+const SYNC_REQUEST_TIMEOUT_MS = 12_000;
+
+export function getSerializedByteLength(value: unknown): number {
+  const json = JSON.stringify(value) ?? '';
+  if (typeof TextEncoder !== 'undefined') {
+    return new TextEncoder().encode(json).length;
+  }
+  return json.length * 2;
+}
+
+function withSyncTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  label: string
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(
+        new Error(
+          `Tempo esgotado (${Math.round(timeoutMs / 1000)}s) em ${label}.`
+        )
+      );
+    }, timeoutMs);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
 }
 
 export async function ensureUserProfileDoc(user: User): Promise<void> {
@@ -458,7 +514,11 @@ export async function ensureUserProfileDoc(user: User): Promise<void> {
 
   let exists = false;
   try {
-    const snap = await getDoc(userRef);
+    const snap = await withSyncTimeout(
+      getDoc(userRef),
+      SYNC_REQUEST_TIMEOUT_MS,
+      'verificação de perfil'
+    );
     exists = snap.exists();
   } catch (err) {
     handleFirestoreError(err, OperationType.GET, userPath);
@@ -473,25 +533,33 @@ export async function ensureUserProfileDoc(user: User): Promise<void> {
 
   if (!exists) {
     try {
-      await setDoc(userRef, {
-        ownerId: uid,
-        email,
-        displayName,
-        photoURL,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+      await withSyncTimeout(
+        setDoc(userRef, {
+          ownerId: uid,
+          email,
+          displayName,
+          photoURL,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        }),
+        SYNC_REQUEST_TIMEOUT_MS,
+        'criação de perfil'
+      );
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, userPath);
     }
   } else {
     try {
-      await updateDoc(userRef, {
-        email,
-        displayName,
-        photoURL,
-        updatedAt: serverTimestamp(),
-      });
+      await withSyncTimeout(
+        updateDoc(userRef, {
+          email,
+          displayName,
+          photoURL,
+          updatedAt: serverTimestamp(),
+        }),
+        SYNC_REQUEST_TIMEOUT_MS,
+        'atualização de perfil'
+      );
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, userPath);
     }
@@ -509,7 +577,11 @@ export async function fetchRemoteSyncSections(
       where('ownerId', '==', uid),
       limit(10)
     );
-    const snap = await getDocs(q);
+    const snap = await withSyncTimeout(
+      getDocs(q),
+      SYNC_REQUEST_TIMEOUT_MS,
+      'leitura dos dados da nuvem'
+    );
     snap.forEach((docSnap) => {
       const id = docSnap.id as SyncSectionId;
       if (!SYNC_SECTION_IDS.includes(id)) return;
@@ -540,11 +612,15 @@ export async function writeRemoteSyncSection(
 
   if (existsRemotely) {
     try {
-      await updateDoc(docRef, {
-        clientRev,
-        payload: cleanedPayload,
-        updatedAt: serverTimestamp(),
-      });
+      await withSyncTimeout(
+        updateDoc(docRef, {
+          clientRev,
+          payload: cleanedPayload,
+          updatedAt: serverTimestamp(),
+        }),
+        SYNC_REQUEST_TIMEOUT_MS,
+        `salvamento de "${section}"`
+      );
       return;
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code;
@@ -555,14 +631,18 @@ export async function writeRemoteSyncSection(
   }
 
   try {
-    await setDoc(docRef, {
-      ownerId: uid,
-      section,
-      clientRev,
-      payload: cleanedPayload,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+    await withSyncTimeout(
+      setDoc(docRef, {
+        ownerId: uid,
+        section,
+        clientRev,
+        payload: cleanedPayload,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      }),
+      SYNC_REQUEST_TIMEOUT_MS,
+      `criação de "${section}"`
+    );
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, docPath);
   }

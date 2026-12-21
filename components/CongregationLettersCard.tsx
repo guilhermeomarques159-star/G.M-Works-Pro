@@ -22,6 +22,7 @@ import {
   Pencil,
 } from 'lucide-react';
 import ConfirmDialog from './ConfirmDialog';
+import { useMeeting } from './MeetingProvider';
 import { createPdfLoadingTask } from '@/lib/pdf-extractor';
 import {
   CongregationLetterRecord,
@@ -375,6 +376,13 @@ export default function CongregationLettersCard({
   closingSongTitle,
   closingPrayerAssignee,
 }: CongregationLettersCardProps) {
+  const {
+    announcementsHtml: syncedAnnouncementsHtml,
+    announcementsLocked: syncedAnnouncementsLocked,
+    setAnnouncementsContent,
+    setAnnouncementsLockedState,
+  } = useMeeting();
+
   const [letters, setLetters] = useState<CongregationLetterRecord[]>([]);
   const [activeIndex, setActiveIndex] = useState<number>(0);
   const [isLoadingFiles, setIsLoadingFiles] = useState(false);
@@ -391,6 +399,11 @@ export default function CongregationLettersCard({
   const sectionRef = useRef<HTMLElement | null>(null);
   const editorRef = useRef<HTMLDivElement | null>(null);
   const preservedScrollRef = useRef<number | null>(null);
+  const lastAppliedSyncedHtmlRef = useRef<string | null>(null);
+  const pendingCleanHtmlRef = useRef<string | null>(null);
+  const announceSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  );
 
   useEffect(() => {
     let mounted = true;
@@ -408,31 +421,66 @@ export default function CongregationLettersCard({
   useEffect(() => {
     const editorEl = editorRef.current;
     if (!editorEl) return;
+    if (document.activeElement === editorEl) return;
+
     let rafId: number | null = null;
-    try {
-      const savedHtml = window.localStorage.getItem(ANNOUNCEMENTS_STORAGE_KEY);
-      const savedLocked =
-        window.localStorage.getItem(ANNOUNCEMENTS_LOCKED_STORAGE_KEY) ===
-        'true';
-      if (savedHtml) {
-        const { fragment, hasText } = sanitizeRichTextHtml(savedHtml);
-        if (hasText) {
-          editorEl.replaceChildren(fragment);
-          rafId = window.requestAnimationFrame(() => {
-            setHasAnnouncementText(true);
-            setIsTextLocked(savedLocked);
-          });
-        }
+    const isInitialMount = lastAppliedSyncedHtmlRef.current === null;
+    let nextHtml = syncedAnnouncementsHtml;
+    let nextLocked = syncedAnnouncementsLocked;
+
+    if (isInitialMount && !nextHtml) {
+      try {
+        nextHtml = window.localStorage.getItem(ANNOUNCEMENTS_STORAGE_KEY) ?? '';
+        nextLocked =
+          window.localStorage.getItem(ANNOUNCEMENTS_LOCKED_STORAGE_KEY) ===
+          'true';
+      } catch {
+        // Ignore storage access errors
       }
-    } catch {
-      // Ignore storage access errors
     }
+
+    if (lastAppliedSyncedHtmlRef.current !== nextHtml) {
+      lastAppliedSyncedHtmlRef.current = nextHtml;
+      if (nextHtml) {
+        const { fragment, hasText } = sanitizeRichTextHtml(nextHtml);
+        editorEl.replaceChildren(fragment);
+        rafId = window.requestAnimationFrame(() => {
+          setHasAnnouncementText(hasText);
+          setIsTextLocked(hasText ? nextLocked : false);
+        });
+      } else {
+        editorEl.replaceChildren();
+        rafId = window.requestAnimationFrame(() => {
+          setHasAnnouncementText(false);
+          setIsTextLocked(false);
+        });
+      }
+    } else {
+      rafId = window.requestAnimationFrame(() => {
+        setIsTextLocked((prev) => (prev === nextLocked ? prev : nextLocked));
+      });
+    }
+
     return () => {
       if (rafId !== null) {
         window.cancelAnimationFrame(rafId);
       }
     };
-  }, []);
+  }, [syncedAnnouncementsHtml, syncedAnnouncementsLocked]);
+
+  useEffect(() => {
+    return () => {
+      if (announceSyncTimerRef.current) {
+        clearTimeout(announceSyncTimerRef.current);
+        announceSyncTimerRef.current = null;
+        if (pendingCleanHtmlRef.current !== null) {
+          const pendingHtml = pendingCleanHtmlRef.current;
+          pendingCleanHtmlRef.current = null;
+          setAnnouncementsContent(pendingHtml);
+        }
+      }
+    };
+  }, [setAnnouncementsContent]);
 
   const syncFormatState = useCallback(() => {
     const editorEl = editorRef.current;
@@ -508,18 +556,32 @@ export default function CongregationLettersCard({
     setHasAnnouncementText(textPresent);
 
     try {
+      if (announceSyncTimerRef.current) {
+        clearTimeout(announceSyncTimerRef.current);
+        announceSyncTimerRef.current = null;
+      }
       if (!textPresent) {
         window.localStorage.removeItem(ANNOUNCEMENTS_STORAGE_KEY);
         window.localStorage.removeItem(ANNOUNCEMENTS_LOCKED_STORAGE_KEY);
+        pendingCleanHtmlRef.current = null;
+        lastAppliedSyncedHtmlRef.current = '';
         setIsTextLocked(false);
+        setAnnouncementsContent('', false);
       } else {
         const { cleanHtml } = sanitizeRichTextHtml(editorEl.innerHTML);
         window.localStorage.setItem(ANNOUNCEMENTS_STORAGE_KEY, cleanHtml);
+        pendingCleanHtmlRef.current = cleanHtml;
+        lastAppliedSyncedHtmlRef.current = cleanHtml;
+        announceSyncTimerRef.current = setTimeout(() => {
+          announceSyncTimerRef.current = null;
+          pendingCleanHtmlRef.current = null;
+          setAnnouncementsContent(cleanHtml);
+        }, 350);
       }
     } catch {
       // Ignore storage access errors
     }
-  }, []);
+  }, [setAnnouncementsContent]);
 
   const ensureSelectionInsideEditor = useCallback(() => {
     const editorEl = editorRef.current;
@@ -588,6 +650,7 @@ export default function CongregationLettersCard({
       } catch {
         // Ignore storage access errors
       }
+      setAnnouncementsLockedState(next);
       if (!next) {
         window.requestAnimationFrame(() => {
           ensureSelectionInsideEditor();
@@ -597,9 +660,14 @@ export default function CongregationLettersCard({
       }
       return next;
     });
-  }, [ensureSelectionInsideEditor]);
+  }, [ensureSelectionInsideEditor, setAnnouncementsLockedState]);
 
   const handleClearText = useCallback(() => {
+    if (announceSyncTimerRef.current) {
+      clearTimeout(announceSyncTimerRef.current);
+      announceSyncTimerRef.current = null;
+    }
+    pendingCleanHtmlRef.current = null;
     const editorEl = editorRef.current;
     if (editorEl) {
       editorEl.replaceChildren();
@@ -607,13 +675,15 @@ export default function CongregationLettersCard({
     setHasAnnouncementText(false);
     setIsTextLocked(false);
     setFormatState(DEFAULT_FORMAT_STATE);
+    lastAppliedSyncedHtmlRef.current = '';
     try {
       window.localStorage.removeItem(ANNOUNCEMENTS_STORAGE_KEY);
       window.localStorage.removeItem(ANNOUNCEMENTS_LOCKED_STORAGE_KEY);
     } catch {
       // Ignore storage access errors
     }
-  }, []);
+    setAnnouncementsContent('', false);
+  }, [setAnnouncementsContent]);
 
   const safeIndex =
     letters.length > 0 ? Math.min(activeIndex, letters.length - 1) : 0;
