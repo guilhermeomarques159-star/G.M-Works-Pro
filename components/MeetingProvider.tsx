@@ -1725,6 +1725,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
       await signInWithGoogle();
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code ?? '';
+      console.error('Google sign-in failed:', code || err);
       if (
         code === 'auth/popup-closed-by-user' ||
         code === 'auth/cancelled-popup-request'
@@ -1734,8 +1735,32 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
         setAuthError(
           'O navegador bloqueou a janela de login. Permita pop-ups e tente novamente.'
         );
+      } else if (code === 'auth/unauthorized-domain') {
+        const host =
+          typeof window !== 'undefined' ? window.location.hostname : '';
+        setAuthError(
+          host
+            ? `Este domínio (${host}) ainda não está autorizado no login Google do Firebase.`
+            : 'Este domínio ainda não está autorizado no login Google do Firebase.'
+        );
+      } else if (code === 'auth/operation-not-allowed') {
+        setAuthError(
+          'O login com Google não está ativado neste projeto Firebase.'
+        );
+      } else if (code === 'auth/network-request-failed') {
+        setAuthError(
+          'Sem conexão para abrir o login Google. Verifique sua internet e tente novamente.'
+        );
+      } else if (code === 'auth/web-storage-unsupported') {
+        setAuthError(
+          'O navegador bloqueou o armazenamento necessário para o login. Permita cookies e tente novamente.'
+        );
       } else {
-        setAuthError('Não foi possível conectar a conta Google. Tente novamente.');
+        setAuthError(
+          code
+            ? `Não foi possível conectar a conta Google (${code}). Tente novamente.`
+            : 'Não foi possível conectar a conta Google. Tente novamente.'
+        );
       }
     } finally {
       setAuthLoading(false);
