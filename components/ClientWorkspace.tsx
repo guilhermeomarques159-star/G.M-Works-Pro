@@ -1,12 +1,11 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import AppSplashScreen from './AppSplashScreen';
 
 const MainWorkspace = dynamic(() => import('./MainWorkspace'), {
   ssr: false,
-  loading: () => (
-    <div className="fixed inset-0 bg-[#F4F4F6] dark:bg-[#111015]" />
-  ),
+  loading: () => <AppSplashScreen />,
 });
 
 export default function ClientWorkspace() {

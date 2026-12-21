@@ -12,6 +12,7 @@ import {
 import { MeetingProvider, useMeeting } from './MeetingProvider';
 import FirebaseErrorBoundary from './FirebaseErrorBoundary';
 import AppShell from './AppShell';
+import AppSplashScreen from './AppSplashScreen';
 import ChairmanTimerView from './ChairmanTimerView';
 import SettingsView from './SettingsView';
 import SpeakersCoordinatorView from './SpeakersCoordinatorView';
@@ -209,7 +210,11 @@ function PastoreioHub() {
 }
 
 function WorkspaceContent() {
-  const { activeSidebarTab } = useMeeting();
+  const { activeSidebarTab, hydrated } = useMeeting();
+
+  if (!hydrated) {
+    return <AppSplashScreen />;
+  }
 
   return (
     <AppShell>
