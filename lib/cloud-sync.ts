@@ -133,15 +133,83 @@ export function buildSectionPayloads(
   };
 }
 
+export function stableStringify(value: unknown): string {
+  if (value === null || value === undefined) {
+    return 'null';
+  }
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? JSON.stringify(value) : '0';
+  }
+  if (typeof value === 'string' || typeof value === 'boolean') {
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    const items = value
+      .filter((item) => item !== undefined)
+      .map((item) => stableStringify(item));
+    return `[${items.join(',')}]`;
+  }
+  if (typeof value === 'object') {
+    const obj = value as Record<string, unknown>;
+    const keys = Object.keys(obj)
+      .filter((k) => obj[k] !== undefined)
+      .sort();
+    const entries = keys.map(
+      (k) => `${JSON.stringify(k)}:${stableStringify(obj[k])}`
+    );
+    return `{${entries.join(',')}}`;
+  }
+  return JSON.stringify(String(value));
+}
+
+export function normalizeSectionPayload(
+  section: SyncSectionId,
+  payload: Record<string, unknown>,
+  defaultSettings: TimerSettings
+): Record<string, unknown> {
+  const cleaned = stripUndefinedForFirestore(payload);
+  if (section === 'preferencias') {
+    const rawSettings =
+      cleaned.settings && typeof cleaned.settings === 'object'
+        ? (cleaned.settings as Partial<TimerSettings>)
+        : {};
+    return {
+      settings: {
+        ...defaultSettings,
+        ...rawSettings,
+        warningThresholdSeconds: 10,
+      },
+      avCustomTexts:
+        cleaned.avCustomTexts && typeof cleaned.avCustomTexts === 'object'
+          ? (cleaned.avCustomTexts as Record<string, string>)
+          : {},
+      avMeetingTime:
+        cleaned.avMeetingTime === null ||
+        typeof cleaned.avMeetingTime === 'string'
+          ? (cleaned.avMeetingTime as string | null)
+          : null,
+      s99Overrides:
+        cleaned.s99Overrides && typeof cleaned.s99Overrides === 'object'
+          ? (cleaned.s99Overrides as Record<string, string>)
+          : {},
+      songsOverrides:
+        cleaned.songsOverrides && typeof cleaned.songsOverrides === 'object'
+          ? (cleaned.songsOverrides as Record<string, string>)
+          : {},
+    };
+  }
+  return cleaned;
+}
+
 export function computeSectionSignatures(
   payloads: Record<SyncSectionId, Record<string, unknown>>
 ): Record<SyncSectionId, string> {
   return {
-    presidente: JSON.stringify(payloads.presidente),
-    programacoes: JSON.stringify(payloads.programacoes),
-    oradores: JSON.stringify(payloads.oradores),
-    pastoreio: JSON.stringify(payloads.pastoreio),
-    preferencias: JSON.stringify(payloads.preferencias),
+    presidente: stableStringify(payloads.presidente),
+    programacoes: stableStringify(payloads.programacoes),
+    oradores: stableStringify(payloads.oradores),
+    pastoreio: stableStringify(payloads.pastoreio),
+    preferencias: stableStringify(payloads.preferencias),
   };
 }
 
@@ -198,7 +266,7 @@ export function hasMeaningfulLocalData(
         Object.keys(s99).length > 0 ||
         Object.keys(songs).length > 0 ||
         (Boolean(settings) &&
-          JSON.stringify(settings) !== JSON.stringify(defaultSettings))
+          stableStringify(settings) !== stableStringify(defaultSettings))
       );
     }
   }

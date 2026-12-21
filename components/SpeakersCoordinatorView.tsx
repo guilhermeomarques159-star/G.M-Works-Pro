@@ -20,7 +20,7 @@ import {
   BookOpen,
   Search,
 } from 'lucide-react';
-import { useMeeting } from './MeetingProvider';
+import { isSameTalkInSpreadsheet, useMeeting } from './MeetingProvider';
 import SpeakersSpreadsheetView from './SpeakersSpreadsheetView';
 import { OutlinesListPanel, SongsListPanel } from './OutlinesAndSongsViews';
 import CatalogLookupInput, { searchCatalogEntries } from './CatalogLookupInput';
@@ -337,37 +337,7 @@ export default function SpeakersCoordinatorView() {
   };
 
   const currentWeekSpeakers = useMemo<WeeklySpeakerEntry[]>(() => {
-    const entries: WeeklySpeakerEntry[] = [];
-    const coveredIds = new Set<string>();
-    const coveredDateSpeaker = new Set<string>();
-
-    const weekArrangements = talkArrangements
-      .filter(
-        (item) =>
-          (item.type === 'incoming' || item.type === 'local_home') &&
-          isDateWithinWeek(item.dateISO, currentWeek)
-      )
-      .sort((a, b) => a.dateISO.localeCompare(b.dateISO));
-
-    for (const item of weekArrangements) {
-      coveredIds.add(item.id);
-      const key = `${item.dateISO.slice(0, 10)}|${item.speakerName.trim().toLowerCase()}`;
-      coveredDateSpeaker.add(key);
-      entries.push({
-        id: item.id,
-        dateISO: item.dateISO,
-        type: item.type === 'incoming' ? 'incoming' : 'local_home',
-        speakerName: item.speakerName,
-        congregation: item.congregation,
-        outlineNumber: item.outlineNumber,
-        themeTitle: item.themeTitle,
-        openingSong: item.openingSong,
-        scheduleNote: item.scheduleNote,
-        hasMedia: item.hasMedia,
-        isFromArrangement: true,
-      });
-    }
-
+    const arrById = new Map(talkArrangements.map((item) => [item.id, item]));
     const weekSpreadsheetTalks = speakerSpreadsheetRows
       .filter(
         (row) =>
@@ -377,29 +347,31 @@ export default function SpeakersCoordinatorView() {
       )
       .sort((a, b) => a.dateISO.localeCompare(b.dateISO));
 
-    for (const row of weekSpreadsheetTalks) {
-      if (row.linkedArrangementId && coveredIds.has(row.linkedArrangementId)) {
-        continue;
-      }
-      const key = `${row.dateISO.slice(0, 10)}|${row.speakerName.trim().toLowerCase()}`;
-      if (row.speakerName.trim() && coveredDateSpeaker.has(key)) {
-        continue;
-      }
-      entries.push({
-        id: row.id,
+    const entries: WeeklySpeakerEntry[] = weekSpreadsheetTalks.map((row) => {
+      const linkedArr =
+        (row.linkedArrangementId
+          ? arrById.get(row.linkedArrangementId)
+          : undefined) ??
+        talkArrangements.find(
+          (arr) => arr.type !== 'outgoing' && isSameTalkInSpreadsheet(row, arr)
+        );
+
+      return {
+        id: linkedArr ? linkedArr.id : row.id,
         dateISO: row.dateISO,
         type: row.arrangementType === 'local_home' ? 'local_home' : 'incoming',
         speakerName: row.speakerName,
         congregation: row.congregationCity,
         outlineNumber: row.outlineNumber,
         themeTitle: row.themeTitle,
-        scheduleNote: row.talkNotes,
-        hasMedia: false,
-        isFromArrangement: false,
-      });
-    }
+        openingSong: linkedArr?.openingSong,
+        scheduleNote: row.talkNotes ?? linkedArr?.scheduleNote,
+        hasMedia: linkedArr?.hasMedia ?? false,
+        isFromArrangement: Boolean(linkedArr),
+      };
+    });
 
-    return entries.sort((a, b) => a.dateISO.localeCompare(b.dateISO));
+    return entries;
   }, [talkArrangements, speakerSpreadsheetRows, currentWeek]);
 
   const currentWeekEvents = useMemo(
@@ -437,9 +409,20 @@ export default function SpeakersCoordinatorView() {
 
   const activeAVFields = useMemo(() => {
     const targetId = avPreviewArrangementId ?? selectedArrangementForAV ?? 'manual';
+    const matchedFromWeek = currentWeekSpeakers.find((a) => a.id === targetId);
     const matched =
-      sortedArrangementsForAV.find((a) => a.id === targetId) ??
-      currentWeekSpeakers.find((a) => a.id === targetId);
+      matchedFromWeek ??
+      sortedArrangementsForAV.find(
+        (a) =>
+          a.id === targetId &&
+          speakerSpreadsheetRows.some(
+            (row) =>
+              row.kind === 'talk' &&
+              row.arrangementType !== 'outgoing' &&
+              (row.linkedArrangementId === a.id ||
+                isSameTalkInSpreadsheet(row, a))
+          )
+      );
     if (matched) {
       const originLabel =
         matched.type === 'incoming' ? 'Orador de Fora' : 'Orador Local';
@@ -480,6 +463,7 @@ export default function SpeakersCoordinatorView() {
     avPreviewArrangementId,
     selectedArrangementForAV,
     sortedArrangementsForAV,
+    speakerSpreadsheetRows,
     currentWeekSpeakers,
     defaultWeekendISO,
     settings.weekendStartTime,

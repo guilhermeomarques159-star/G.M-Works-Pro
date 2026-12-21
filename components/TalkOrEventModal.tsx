@@ -597,62 +597,54 @@ function TalkOrEventModalContent({
     const editingId = editingRow?.id ?? null;
 
     if (formKind === 'event') {
-      const scheduledDates = buildWeeklyScheduleDates(
-        formDateISO,
-        cleanEndDate
-      );
-      const targetTypes: TalkArrangementType[] =
-        formArrangementType === 'outgoing'
-          ? ['outgoing', 'incoming']
-          : [formArrangementType, 'outgoing'];
-
       if (editingId) {
         updateSpreadsheetRow(editingId, payload);
-      }
+      } else {
+        const scheduledDates = buildWeeklyScheduleDates(
+          formDateISO,
+          cleanEndDate
+        );
+        const targetTypes: TalkArrangementType[] =
+          formArrangementType === 'outgoing'
+            ? ['outgoing', 'incoming']
+            : [formArrangementType, 'outgoing'];
 
-      for (const dateISO of scheduledDates) {
-        const rowYear = Number(dateISO.slice(0, 4)) || derivedYear;
-        for (const targetType of targetTypes) {
-          if (
-            editingId &&
-            dateISO === formDateISO &&
-            targetType === formArrangementType
-          ) {
-            continue;
+        for (const dateISO of scheduledDates) {
+          const rowYear = Number(dateISO.slice(0, 4)) || derivedYear;
+          for (const targetType of targetTypes) {
+            const alreadyExists = speakerSpreadsheetRows.some(
+              (r) =>
+                r.kind === 'talk' &&
+                resolveRowType(r) === targetType &&
+                r.dateISO === dateISO &&
+                areSameCongregationFull(r.congregationCity, cleanCong)
+            );
+            if (alreadyExists) continue;
+
+            addSpreadsheetRow({
+              year: rowYear,
+              kind: 'talk',
+              arrangementType: targetType,
+              specialTalkType: 'public',
+              dateISO,
+              endDateISO:
+                dateISO === formDateISO && cleanEndDate
+                  ? cleanEndDate
+                  : undefined,
+              congregationCity: cleanCong,
+              speakerName: '',
+              outlineNumber: '',
+              themeTitle: '',
+              talkNotes: formTalkNotes.trim() || undefined,
+              coordinatorName: resolvedCoordName,
+              coordinatorPhone: resolvedCoordPhone,
+              coordinatorArrangementText: resolvedCoordArrangementText,
+              coordinatorStatusColor: derivedColorFromRating,
+              coordinatorRating: resolvedCoordRating,
+              coordinatorNotes: resolvedCoordNotes,
+              highlightRow: false,
+            });
           }
-          const alreadyExists = speakerSpreadsheetRows.some(
-            (r) =>
-              r.id !== editingId &&
-              r.kind === 'talk' &&
-              resolveRowType(r) === targetType &&
-              r.dateISO === dateISO &&
-              areSameCongregationFull(r.congregationCity, cleanCong)
-          );
-          if (alreadyExists) continue;
-
-          addSpreadsheetRow({
-            year: rowYear,
-            kind: 'talk',
-            arrangementType: targetType,
-            specialTalkType: 'public',
-            dateISO,
-            endDateISO:
-              dateISO === formDateISO && cleanEndDate
-                ? cleanEndDate
-                : undefined,
-            congregationCity: cleanCong,
-            speakerName: '',
-            outlineNumber: '',
-            themeTitle: '',
-            talkNotes: formTalkNotes.trim() || undefined,
-            coordinatorName: resolvedCoordName,
-            coordinatorPhone: resolvedCoordPhone,
-            coordinatorArrangementText: resolvedCoordArrangementText,
-            coordinatorStatusColor: derivedColorFromRating,
-            coordinatorRating: resolvedCoordRating,
-            coordinatorNotes: resolvedCoordNotes,
-            highlightRow: false,
-          });
         }
       }
     } else if (editingId) {
@@ -664,17 +656,13 @@ function TalkOrEventModalContent({
     const isLocalHomeTalk =
       formKind === 'talk' && formArrangementType === 'local_home';
 
-    if (isSpecialTalk) {
-      const wasAlreadySpecial =
-        Boolean(existingRow) &&
-        resolveSpecialTalkType(existingRow!) !== 'public';
-      const shouldMirror = !editingId || !wasAlreadySpecial;
-
-      if (shouldMirror) {
+    // Só espelha/cria linhas adicionais ao criar um novo registro (+ Discurso/ Eventos).
+    // Ao editar um registro existente, apenas o próprio registro é atualizado.
+    if (!editingId) {
+      if (isSpecialTalk) {
         if (formArrangementType !== 'outgoing') {
           const hasOutgoingOnDate = speakerSpreadsheetRows.some(
             (r) =>
-              r.id !== editingId &&
               r.kind === 'talk' &&
               resolveRowType(r) === 'outgoing' &&
               r.dateISO === formDateISO
@@ -697,10 +685,9 @@ function TalkOrEventModalContent({
               highlightRow: true,
             });
           }
-        } else if (!editingId) {
+        } else {
           const hasIncomingOrLocalOnDate = speakerSpreadsheetRows.some(
             (r) =>
-              r.id !== editingId &&
               r.kind === 'talk' &&
               resolveRowType(r) !== 'outgoing' &&
               r.dateISO === formDateISO
@@ -729,16 +716,9 @@ function TalkOrEventModalContent({
             });
           }
         }
-      }
-    } else if (isLocalHomeTalk) {
-      const wasAlreadyLocalHome =
-        Boolean(existingRow) && resolveRowType(existingRow!) === 'local_home';
-      const shouldMirrorLocal = !editingId || !wasAlreadyLocalHome;
-
-      if (shouldMirrorLocal) {
+      } else if (isLocalHomeTalk) {
         const hasOutgoingOnDate = speakerSpreadsheetRows.some(
           (r) =>
-            r.id !== editingId &&
             r.kind === 'talk' &&
             resolveRowType(r) === 'outgoing' &&
             r.dateISO === formDateISO

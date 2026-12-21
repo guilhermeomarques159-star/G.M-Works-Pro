@@ -83,6 +83,8 @@ import {
   fetchRemoteSyncSections,
   hasMeaningfulLocalData,
   mergeSectionPayloads,
+  normalizeSectionPayload,
+  stableStringify,
   SYNC_SECTION_IDS,
   type SyncSectionId,
   type SyncStateSlice,
@@ -878,6 +880,10 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
   const knownRemoteSectionsRef = useRef<Set<SyncSectionId>>(new Set());
   const clientRevRef = useRef<number>(1);
   const syncDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isPushingRef = useRef(false);
+  const pendingRepushRef = useRef(false);
+  const pendingForceAllRef = useRef(false);
+  const appliedRemoteSectionIdsRef = useRef<Set<SyncSectionId>>(new Set());
   const activeUidRef = useRef<string | null>(null);
   const hydratedRef = useRef(false);
 
@@ -1211,7 +1217,9 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
       for (const sec of SYNC_SECTION_IDS) {
         const p = incomingSections[sec];
         if (p) {
-          nextRemoteSigs[sec] = JSON.stringify(p);
+          const normalized = normalizeSectionPayload(sec, p, DEFAULT_SETTINGS);
+          nextRemoteSigs[sec] = stableStringify(normalized);
+          appliedRemoteSectionIdsRef.current.add(sec);
         }
       }
       lastRemoteSigsRef.current = nextRemoteSigs;
@@ -1389,47 +1397,82 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
       const uid = activeUidRef.current;
       if (!uid || !profileReady) return;
 
-      const currentPayloads = sectionPayloadsRef.current;
-      const currentSigs = sectionSignaturesRef.current;
-      const remoteSigs = lastRemoteSigsRef.current;
-
-      const changedSections = SYNC_SECTION_IDS.filter(
-        (sec) => forceAll || !remoteSigs || remoteSigs[sec] !== currentSigs[sec]
-      );
-
-      if (changedSections.length === 0) {
-        setSyncStatus('synced');
+      if (isPushingRef.current) {
+        pendingRepushRef.current = true;
+        if (forceAll) pendingForceAllRef.current = true;
         return;
       }
 
-      setSyncStatus('syncing');
-      setSyncError(null);
+      isPushingRef.current = true;
+      let runForceAll = forceAll;
 
       try {
-        clientRevRef.current += 1;
-        const nextRev = clientRevRef.current;
+        while (activeUidRef.current === uid) {
+          pendingRepushRef.current = false;
+          pendingForceAllRef.current = false;
 
-        for (const sec of changedSections) {
-          const existsRemotely = knownRemoteSectionsRef.current.has(sec);
-          await writeRemoteSyncSection(
-            uid,
-            sec,
-            currentPayloads[sec],
-            nextRev,
-            existsRemotely
+          const currentPayloads = sectionPayloadsRef.current;
+          const currentSigs = sectionSignaturesRef.current;
+          const remoteSigs = lastRemoteSigsRef.current;
+
+          const changedSections = SYNC_SECTION_IDS.filter(
+            (sec) =>
+              runForceAll || !remoteSigs || remoteSigs[sec] !== currentSigs[sec]
           );
-          knownRemoteSectionsRef.current.add(sec);
+
+          if (changedSections.length === 0) {
+            setSyncStatus('synced');
+            break;
+          }
+
+          setSyncStatus('syncing');
+          setSyncError(null);
+
+          for (const sec of changedSections) {
+            const payloadSize = JSON.stringify(currentPayloads[sec]).length;
+            if (payloadSize > 980_000) {
+              setSyncStatus('error');
+              setSyncError(
+                `Os dados de "${sec}" excedem o limite de 1 MB da nuvem.`
+              );
+              return;
+            }
+          }
+
+          clientRevRef.current += 1;
+          const nextRev = clientRevRef.current;
+
+          const updatedRemoteEntries: [SyncSectionId, string][] = [];
+          for (const sec of changedSections) {
+            const existsRemotely = knownRemoteSectionsRef.current.has(sec);
+            await writeRemoteSyncSection(
+              uid,
+              sec,
+              currentPayloads[sec],
+              nextRev,
+              existsRemotely
+            );
+            knownRemoteSectionsRef.current.add(sec);
+            updatedRemoteEntries.push([sec, currentSigs[sec]]);
+          }
+
+          lastRemoteSigsRef.current = {
+            ...(lastRemoteSigsRef.current ?? currentSigs),
+            ...Object.fromEntries(updatedRemoteEntries),
+          } as Record<SyncSectionId, string>;
+
+          setLastSyncedAt(Date.now());
+
+          if (!pendingRepushRef.current) {
+            setSyncStatus('synced');
+            break;
+          }
+          runForceAll = pendingForceAllRef.current;
         }
-
-        lastRemoteSigsRef.current = {
-          ...(lastRemoteSigsRef.current ?? currentSigs),
-          ...Object.fromEntries(changedSections.map((s) => [s, currentSigs[s]])),
-        } as Record<SyncSectionId, string>;
-
-        setSyncStatus('synced');
-        setLastSyncedAt(Date.now());
       } catch (err) {
         handleSyncFailure(err);
+      } finally {
+        isPushingRef.current = false;
       }
     },
     [profileReady, handleSyncFailure]
@@ -1504,6 +1547,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
           for (const sec of SYNC_SECTION_IDS) {
             const remoteRec = remoteMap.get(sec);
             const localPayload = localPayloads[sec];
+            const localSig = sectionSignaturesRef.current[sec];
             const localHasData = hasMeaningfulLocalData(
               sec,
               localPayload,
@@ -1511,25 +1555,36 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
             );
 
             if (remoteRec) {
-              const remoteSig = JSON.stringify(remoteRec.payload);
+              const normalizedRemote = normalizeSectionPayload(
+                sec,
+                remoteRec.payload,
+                DEFAULT_SETTINGS
+              );
+              const remoteSig = stableStringify(normalizedRemote);
               nextRemoteSigs[sec] = remoteSig;
 
               if (isSameUid || !localHasData) {
-                sectionsToApplyLocally[sec] = remoteRec.payload;
+                if (remoteSig !== localSig) {
+                  sectionsToApplyLocally[sec] = normalizedRemote;
+                }
               } else {
-                const merged = mergeSectionPayloads(
+                const merged = normalizeSectionPayload(
                   sec,
-                  localPayload,
-                  remoteRec.payload,
-                  false
+                  mergeSectionPayloads(sec, localPayload, normalizedRemote, false),
+                  DEFAULT_SETTINGS
                 );
-                sectionsToApplyLocally[sec] = merged;
-                if (JSON.stringify(merged) !== remoteSig) {
+                const mergedSig = stableStringify(merged);
+                if (mergedSig !== localSig) {
+                  sectionsToApplyLocally[sec] = merged;
+                }
+                if (mergedSig !== remoteSig) {
                   sectionsToPushRemotely.push(sec);
                 }
               }
             } else if (localHasData) {
               sectionsToPushRemotely.push(sec);
+            } else {
+              nextRemoteSigs[sec] = localSig;
             }
           }
 
@@ -1538,6 +1593,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
             applySectionPayloadsToLocal(sectionsToApplyLocally);
           } else {
             lastRemoteSigsRef.current = nextRemoteSigs;
+            lastLocalSigsRef.current = sectionSignaturesRef.current;
           }
 
           if (sectionsToPushRemotely.length > 0) {
@@ -1555,7 +1611,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
               );
               knownRemoteSectionsRef.current.add(sec);
               if (lastRemoteSigsRef.current) {
-                lastRemoteSigsRef.current[sec] = JSON.stringify(payloadToPush);
+                lastRemoteSigsRef.current[sec] = stableStringify(payloadToPush);
               }
             }
           }
@@ -1580,6 +1636,14 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     );
 
     function profileReadyRefReset() {
+      if (syncDebounceRef.current) {
+        clearTimeout(syncDebounceRef.current);
+        syncDebounceRef.current = null;
+      }
+      isPushingRef.current = false;
+      pendingRepushRef.current = false;
+      pendingForceAllRef.current = false;
+      appliedRemoteSectionIdsRef.current.clear();
       knownRemoteSectionsRef.current = new Set();
       lastRemoteSigsRef.current = null;
     }
@@ -1627,17 +1691,32 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
             clientRevRef.current = remoteRev;
           }
 
-          const remotePayload = data.payload as Record<string, unknown>;
-          const remoteSig = JSON.stringify(remotePayload);
+          const normalizedRemote = normalizeSectionPayload(
+            sec,
+            data.payload as Record<string, unknown>,
+            DEFAULT_SETTINGS
+          );
+          const remoteSig = stableStringify(normalizedRemote);
           const knownRemoteSig = lastRemoteSigsRef.current?.[sec];
           const currentLocalSig = sectionSignaturesRef.current[sec];
 
-          if (remoteSig !== knownRemoteSig && remoteSig !== currentLocalSig) {
-            updatesToApply[sec] = remotePayload;
-            foundRemoteUpdate = true;
-          } else if (lastRemoteSigsRef.current) {
-            lastRemoteSigsRef.current[sec] = remoteSig;
+          // Ignore unchanged remote snapshots or echoes of our own writes
+          if (remoteSig === knownRemoteSig) {
+            return;
           }
+          if (remoteSig === currentLocalSig) {
+            if (lastRemoteSigsRef.current) {
+              lastRemoteSigsRef.current[sec] = remoteSig;
+            }
+            return;
+          }
+          // Do not clobber an active in-flight local upload
+          if (isPushingRef.current) {
+            return;
+          }
+
+          updatesToApply[sec] = normalizedRemote;
+          foundRemoteUpdate = true;
         });
 
         if (foundRemoteUpdate) {
@@ -1664,7 +1743,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     handleSyncFailure,
   ]);
 
-  // Detect meaningful local edits across ALL pages -> pulse top-bar sync icon + debounced Firestore sync
+  // Detect meaningful local edits across ALL pages -> debounced Firestore sync only when data actually changed
   useEffect(() => {
     if (!hydrated) return;
 
@@ -1674,27 +1753,75 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
+    const appliedRemote = appliedRemoteSectionIdsRef.current;
+    if (appliedRemote.size > 0) {
+      const nextRemote = lastRemoteSigsRef.current
+        ? { ...lastRemoteSigsRef.current }
+        : null;
+      appliedRemote.forEach((sec) => {
+        if (nextRemote) {
+          nextRemote[sec] = sectionSignatures[sec];
+        }
+      });
+      if (nextRemote) {
+        lastRemoteSigsRef.current = nextRemote;
+      }
+      appliedRemote.clear();
+      lastLocalSigsRef.current = sectionSignatures;
+      return;
+    }
+
+    const isCloudReady = Boolean(cloudUser?.uid && profileReady);
     const prevSigs = lastLocalSigsRef.current;
-    const anyChanged =
+    const anyLocalChanged =
       !prevSigs ||
       SYNC_SECTION_IDS.some((sec) => prevSigs[sec] !== sectionSignatures[sec]);
 
-    if (!anyChanged) return;
+    const remoteSigs = lastRemoteSigsRef.current;
+    const anyDiffFromRemote =
+      isCloudReady &&
+      (!remoteSigs ||
+        SYNC_SECTION_IDS.some(
+          (sec) => remoteSigs[sec] !== sectionSignatures[sec]
+        ));
+
+    if (!anyLocalChanged && !anyDiffFromRemote) {
+      return;
+    }
 
     lastLocalSigsRef.current = sectionSignatures;
-    const isCloudReady = Boolean(cloudUser?.uid && profileReady);
-    const notifyId = setTimeout(() => {
-      setLastSavedAt(Date.now());
-      if (isCloudReady) {
-        setSyncStatus('syncing');
-      }
-    }, 0);
 
     if (!isCloudReady) {
-      return () => {
-        clearTimeout(notifyId);
-      };
+      if (anyLocalChanged) {
+        const notifyId = setTimeout(() => {
+          setLastSavedAt(Date.now());
+        }, 0);
+        return () => {
+          clearTimeout(notifyId);
+        };
+      }
+      return;
     }
+
+    // Already matches cloud -> never show spinner or upload
+    if (!anyDiffFromRemote) {
+      if (!isPushingRef.current) {
+        const settleId = setTimeout(() => {
+          setSyncStatus((prev) => (prev === 'syncing' ? 'synced' : prev));
+        }, 0);
+        return () => {
+          clearTimeout(settleId);
+        };
+      }
+      return;
+    }
+
+    const notifyId = setTimeout(() => {
+      if (anyLocalChanged) {
+        setLastSavedAt(Date.now());
+      }
+      setSyncStatus('syncing');
+    }, 0);
 
     if (syncDebounceRef.current) {
       clearTimeout(syncDebounceRef.current);
@@ -1702,12 +1829,13 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     syncDebounceRef.current = setTimeout(() => {
       syncDebounceRef.current = null;
       void pushChangedSections(false);
-    }, 900);
+    }, 450);
 
     return () => {
       clearTimeout(notifyId);
       if (syncDebounceRef.current) {
         clearTimeout(syncDebounceRef.current);
+        syncDebounceRef.current = null;
       }
     };
   }, [
@@ -1725,42 +1853,44 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
       await signInWithGoogle();
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code ?? '';
-      console.error('Google sign-in failed:', code || err);
       if (
         code === 'auth/popup-closed-by-user' ||
         code === 'auth/cancelled-popup-request'
       ) {
         setAuthError(null);
-      } else if (code === 'auth/popup-blocked') {
-        setAuthError(
-          'O navegador bloqueou a janela de login. Permita pop-ups e tente novamente.'
-        );
-      } else if (code === 'auth/unauthorized-domain') {
-        const host =
-          typeof window !== 'undefined' ? window.location.hostname : '';
-        setAuthError(
-          host
-            ? `Este domínio (${host}) ainda não está autorizado no login Google do Firebase.`
-            : 'Este domínio ainda não está autorizado no login Google do Firebase.'
-        );
-      } else if (code === 'auth/operation-not-allowed') {
-        setAuthError(
-          'O login com Google não está ativado neste projeto Firebase.'
-        );
-      } else if (code === 'auth/network-request-failed') {
-        setAuthError(
-          'Sem conexão para abrir o login Google. Verifique sua internet e tente novamente.'
-        );
-      } else if (code === 'auth/web-storage-unsupported') {
-        setAuthError(
-          'O navegador bloqueou o armazenamento necessário para o login. Permita cookies e tente novamente.'
-        );
       } else {
-        setAuthError(
-          code
-            ? `Não foi possível conectar a conta Google (${code}). Tente novamente.`
-            : 'Não foi possível conectar a conta Google. Tente novamente.'
-        );
+        console.error('Google sign-in failed:', code || err);
+        if (code === 'auth/popup-blocked') {
+          setAuthError(
+            'O navegador bloqueou a janela de login. Permita pop-ups e tente novamente.'
+          );
+        } else if (code === 'auth/unauthorized-domain') {
+          const host =
+            typeof window !== 'undefined' ? window.location.hostname : '';
+          setAuthError(
+            host
+              ? `Este domínio (${host}) ainda não está autorizado no login Google do Firebase.`
+              : 'Este domínio ainda não está autorizado no login Google do Firebase.'
+          );
+        } else if (code === 'auth/operation-not-allowed') {
+          setAuthError(
+            'O login com Google não está ativado neste projeto Firebase.'
+          );
+        } else if (code === 'auth/network-request-failed') {
+          setAuthError(
+            'Sem conexão para abrir o login Google. Verifique sua internet e tente novamente.'
+          );
+        } else if (code === 'auth/web-storage-unsupported') {
+          setAuthError(
+            'O navegador bloqueou o armazenamento necessário para o login. Permita cookies e tente novamente.'
+          );
+        } else {
+          setAuthError(
+            code
+              ? `Não foi possível conectar a conta Google (${code}). Tente novamente.`
+              : 'Não foi possível conectar a conta Google. Tente novamente.'
+          );
+        }
       }
     } finally {
       setAuthLoading(false);
@@ -1789,13 +1919,110 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const syncNow = useCallback(async () => {
-    if (!cloudUser?.uid || !profileReady) return;
+    const uid = cloudUser?.uid;
+    if (!uid || !profileReady) return;
     if (syncDebounceRef.current) {
       clearTimeout(syncDebounceRef.current);
       syncDebounceRef.current = null;
     }
-    await pushChangedSections(true);
-  }, [cloudUser?.uid, profileReady, pushChangedSections]);
+    setSyncStatus('syncing');
+    setSyncError(null);
+    try {
+      const remoteMap = await fetchRemoteSyncSections(uid);
+      const updatesToApply: Partial<
+        Record<SyncSectionId, Record<string, unknown>>
+      > = {};
+      const sectionsToPush: SyncSectionId[] = [];
+      const nextRemoteSigs = {
+        ...(lastRemoteSigsRef.current ?? sectionSignaturesRef.current),
+      };
+
+      for (const sec of SYNC_SECTION_IDS) {
+        const remoteRec = remoteMap.get(sec);
+        const currentLocalSig = sectionSignaturesRef.current[sec];
+        const knownRemoteSig = lastRemoteSigsRef.current?.[sec];
+
+        if (!remoteRec) {
+          if (
+            hasMeaningfulLocalData(
+              sec,
+              sectionPayloadsRef.current[sec],
+              DEFAULT_SETTINGS
+            )
+          ) {
+            sectionsToPush.push(sec);
+          } else {
+            nextRemoteSigs[sec] = currentLocalSig;
+          }
+          continue;
+        }
+
+        knownRemoteSectionsRef.current.add(sec);
+        if (remoteRec.clientRev > clientRevRef.current) {
+          clientRevRef.current = remoteRec.clientRev;
+        }
+        const normalizedRemote = normalizeSectionPayload(
+          sec,
+          remoteRec.payload,
+          DEFAULT_SETTINGS
+        );
+        const remoteSig = stableStringify(normalizedRemote);
+
+        nextRemoteSigs[sec] = remoteSig;
+        const hasUnsyncedLocalEdit =
+          knownRemoteSig !== undefined && currentLocalSig !== knownRemoteSig;
+        if (hasUnsyncedLocalEdit) {
+          if (currentLocalSig !== remoteSig) {
+            sectionsToPush.push(sec);
+          }
+        } else if (remoteSig !== currentLocalSig) {
+          updatesToApply[sec] = normalizedRemote;
+        }
+      }
+
+      if (Object.keys(updatesToApply).length > 0) {
+        lastRemoteSigsRef.current = nextRemoteSigs;
+        applySectionPayloadsToLocal(updatesToApply);
+      } else if (lastRemoteSigsRef.current) {
+        lastRemoteSigsRef.current = nextRemoteSigs;
+      }
+
+      if (sectionsToPush.length > 0 && !isPushingRef.current) {
+        isPushingRef.current = true;
+        try {
+          clientRevRef.current += 1;
+          const nextRev = clientRevRef.current;
+          for (const sec of sectionsToPush) {
+            const payload = sectionPayloadsRef.current[sec];
+            const sig = sectionSignaturesRef.current[sec];
+            await writeRemoteSyncSection(
+              uid,
+              sec,
+              payload,
+              nextRev,
+              knownRemoteSectionsRef.current.has(sec)
+            );
+            knownRemoteSectionsRef.current.add(sec);
+            if (lastRemoteSigsRef.current) {
+              lastRemoteSigsRef.current[sec] = sig;
+            }
+          }
+        } finally {
+          isPushingRef.current = false;
+        }
+      }
+
+      setSyncStatus('synced');
+      setLastSyncedAt(Date.now());
+    } catch (err) {
+      handleSyncFailure(err);
+    }
+  }, [
+    cloudUser?.uid,
+    profileReady,
+    applySectionPayloadsToLocal,
+    handleSyncFailure,
+  ]);
 
   // Continuous total meeting stopwatch + active part stopwatch tick (never stops unless Pausar, Próximo, or Fim)
   useEffect(() => {
@@ -3520,6 +3747,28 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
           );
           if (existingArr) {
             linkedArrangementId = existingArr.id;
+            nextArrangements = prev.talkArrangements
+              .map((a) =>
+                a.id === existingArr.id
+                  ? enrichArrangementWithS99(
+                      {
+                        ...a,
+                        type: enriched.arrangementType ?? a.type,
+                        dateISO: enriched.dateISO,
+                        speakerName: enriched.speakerName,
+                        congregation: enriched.congregationCity,
+                        outlineNumber: enriched.outlineNumber,
+                        themeTitle: enriched.themeTitle,
+                        scheduleNote:
+                          enriched.talkNotes !== undefined
+                            ? enriched.talkNotes || undefined
+                            : a.scheduleNote,
+                      },
+                      s99Overrides
+                    )
+                  : a
+              )
+              .sort((a, b) => a.dateISO.localeCompare(b.dateISO));
           } else {
             const arrId = `arr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
             const newArr: TalkArrangement = enrichArrangementWithS99(
@@ -3565,11 +3814,13 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     (id: string, patch: Partial<SpeakerSpreadsheetRow>) => {
       const s99Overrides = loadStoredS99Overrides();
       setState((prev) => {
+        let originalTargetRow: SpeakerSpreadsheetRow | null = null;
         let updatedTargetRow: SpeakerSpreadsheetRow | null = null;
         let removedLinkedArrId: string | null = null;
 
         let nextRows = prev.speakerSpreadsheetRows.map((r) => {
           if (r.id !== id) return r;
+          originalTargetRow = r;
           const merged = enrichArrangementWithS99({ ...r, ...patch }, s99Overrides);
           if (merged.kind !== 'talk' && merged.linkedArrangementId) {
             removedLinkedArrId = merged.linkedArrangementId;
@@ -3588,6 +3839,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
 
         if (updatedTargetRow) {
           const target: SpeakerSpreadsheetRow = updatedTargetRow;
+          const original: SpeakerSpreadsheetRow = originalTargetRow ?? target;
           const isBlankLocalPlaceholder =
             target.kind === 'talk' &&
             target.arrangementType === 'outgoing' &&
@@ -3624,14 +3876,39 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
                 )
                 .sort((a, b) => a.dateISO.localeCompare(b.dateISO));
             } else {
-              const matchedExisting = nextArrangements.find((a) =>
-                isSameTalkInSpreadsheet(target, a)
+              const matchedExisting = nextArrangements.find(
+                (a) =>
+                  isSameTalkInSpreadsheet(original, a) ||
+                  isSameTalkInSpreadsheet(target, a)
               );
               const linkedId =
                 matchedExisting?.id ??
                 `arr-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
-              if (!matchedExisting) {
+              if (matchedExisting) {
+                nextArrangements = nextArrangements
+                  .map((a) =>
+                    a.id === matchedExisting.id
+                      ? enrichArrangementWithS99(
+                          {
+                            ...a,
+                            type: target.arrangementType ?? a.type,
+                            dateISO: target.dateISO,
+                            speakerName: target.speakerName,
+                            congregation: target.congregationCity,
+                            outlineNumber: target.outlineNumber,
+                            themeTitle: target.themeTitle,
+                            scheduleNote:
+                              patch.talkNotes !== undefined
+                                ? target.talkNotes || undefined
+                                : a.scheduleNote,
+                          },
+                          s99Overrides
+                        )
+                      : a
+                  )
+                  .sort((a, b) => a.dateISO.localeCompare(b.dateISO));
+              } else {
                 const createdArr: TalkArrangement = enrichArrangementWithS99(
                   {
                     id: linkedId,
@@ -3725,16 +4002,38 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
   const deleteSpreadsheetRow = useCallback((id: string) => {
     setState((prev) => {
       const targetRow = prev.speakerSpreadsheetRows.find((r) => r.id === id);
-      if (targetRow?.linkedArrangementId) {
+      if (!targetRow) return prev;
+
+      const remainingRows = prev.speakerSpreadsheetRows.filter(
+        (r) => r.id !== id
+      );
+
+      if (targetRow.linkedArrangementId) {
         const dismissedIds = loadDismissedSyncedArrangementIds();
         dismissedIds.add(targetRow.linkedArrangementId);
         saveDismissedSyncedArrangementIds(dismissedIds);
       }
+
+      const nextArrangements = prev.talkArrangements.filter((arr) => {
+        const belongedToTarget =
+          (targetRow.linkedArrangementId &&
+            arr.id === targetRow.linkedArrangementId) ||
+          (targetRow.kind === 'talk' &&
+            isSameTalkInSpreadsheet(targetRow, arr));
+        if (!belongedToTarget) return true;
+
+        const stillReferenced = remainingRows.some(
+          (r) =>
+            r.linkedArrangementId === arr.id ||
+            (r.kind === 'talk' && isSameTalkInSpreadsheet(r, arr))
+        );
+        return stillReferenced;
+      });
+
       return {
         ...prev,
-        speakerSpreadsheetRows: prev.speakerSpreadsheetRows.filter(
-          (r) => r.id !== id
-        ),
+        talkArrangements: nextArrangements,
+        speakerSpreadsheetRows: remainingRows,
       };
     });
   }, []);
@@ -3755,10 +4054,17 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
   const deleteSpreadsheetYear = useCallback((year: number) => {
     setState((prev) => {
       if (prev.spreadsheetYears.length <= 1) return prev;
+      const removedRows = prev.speakerSpreadsheetRows.filter(
+        (r) => r.year === year
+      );
+      const remainingRows = prev.speakerSpreadsheetRows.filter(
+        (r) => r.year !== year
+      );
+
       const dismissedIds = loadDismissedSyncedArrangementIds();
       let addedDismissed = false;
-      for (const row of prev.speakerSpreadsheetRows) {
-        if (row.year === year && row.linkedArrangementId) {
+      for (const row of removedRows) {
+        if (row.linkedArrangementId) {
           dismissedIds.add(row.linkedArrangementId);
           addedDismissed = true;
         }
@@ -3766,12 +4072,28 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
       if (addedDismissed) {
         saveDismissedSyncedArrangementIds(dismissedIds);
       }
+
+      const nextArrangements = prev.talkArrangements.filter((arr) => {
+        const belongedToRemoved = removedRows.some(
+          (row) =>
+            (row.linkedArrangementId && arr.id === row.linkedArrangementId) ||
+            (row.kind === 'talk' && isSameTalkInSpreadsheet(row, arr))
+        );
+        if (!belongedToRemoved) return true;
+
+        const stillReferenced = remainingRows.some(
+          (r) =>
+            r.linkedArrangementId === arr.id ||
+            (r.kind === 'talk' && isSameTalkInSpreadsheet(r, arr))
+        );
+        return stillReferenced;
+      });
+
       return {
         ...prev,
         spreadsheetYears: prev.spreadsheetYears.filter((y) => y !== year),
-        speakerSpreadsheetRows: prev.speakerSpreadsheetRows.filter(
-          (r) => r.year !== year
-        ),
+        talkArrangements: nextArrangements,
+        speakerSpreadsheetRows: remainingRows,
       };
     });
   }, []);
