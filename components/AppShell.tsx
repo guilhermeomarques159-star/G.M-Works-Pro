@@ -14,6 +14,11 @@ import {
   FolderUp,
   Loader2,
   Check,
+  Cloud,
+  CloudOff,
+  RefreshCw,
+  LogIn,
+  LogOut,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useMeeting } from './MeetingProvider';
@@ -32,6 +37,22 @@ import {
   LOGOTIPO_WIDTH,
 } from '@/src/assets/logotipo-data';
 
+function formatLastSyncLabel(timestamp: number | null, nowMs: number): string {
+  if (!timestamp) return '';
+  const dt = new Date(timestamp);
+  const hh = String(dt.getHours()).padStart(2, '0');
+  const mm = String(dt.getMinutes()).padStart(2, '0');
+  const ref = nowMs > 0 ? new Date(nowMs) : new Date();
+  const sameDay =
+    dt.getFullYear() === ref.getFullYear() &&
+    dt.getMonth() === ref.getMonth() &&
+    dt.getDate() === ref.getDate();
+  if (sameDay) return `Sincronizado às ${hh}:${mm}`;
+  const dd = String(dt.getDate()).padStart(2, '0');
+  const mo = String(dt.getMonth() + 1).padStart(2, '0');
+  return `Sincronizado em ${dd}/${mo} às ${hh}:${mm}`;
+}
+
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const {
     activeSidebarTab,
@@ -40,7 +61,18 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     timer,
     pastoreioVisits,
     nowMs,
+    cloudUser,
+    authReady,
+    authLoading,
+    authError,
+    syncStatus,
+    lastSyncedAt,
+    syncError,
+    connectGoogleAccount,
+    disconnectGoogleAccount,
+    syncNow,
   } = useMeeting();
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(true);
   const [showIOSGuide, setShowIOSGuide] = useState(false);
   const [backingUp, setBackingUp] = useState(false);
@@ -474,6 +506,165 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                     <span className="text-[#0E588C] dark:text-[#89A8FF]">G.M</span>
                   </button>
                 )}
+
+                {/* Mostrador de Sincronização entre dispositivos */}
+                <div
+                  role="region"
+                  aria-label="Sincronização entre dispositivos"
+                  className={`rounded-xl border p-3 space-y-2.5 transition-colors ${
+                    cloudUser
+                      ? syncStatus === 'error'
+                        ? 'bg-rose-500/[0.06] dark:bg-rose-500/[0.1] border-rose-500/25 dark:border-rose-500/35'
+                        : syncStatus === 'syncing'
+                          ? 'bg-[#2756CA]/[0.06] dark:bg-[#2756CA]/[0.14] border-[#2756CA]/25 dark:border-[#7AA2FF]/30'
+                          : 'bg-[#244437]/[0.07] dark:bg-[#244437]/25 border-[#244437]/20 dark:border-[#5EC498]/25'
+                      : 'bg-white dark:bg-[#1F1E25] border-[#18171C]/12 dark:border-white/[0.1]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 min-w-0">
+                    <div className="flex items-center gap-2 min-w-0">
+                      {!cloudUser ? (
+                        <CloudOff className="w-4 h-4 text-[#18171C]/55 dark:text-[#F4F4F6]/55 shrink-0" />
+                      ) : syncStatus === 'syncing' ? (
+                        <RefreshCw className="w-4 h-4 text-[#2756CA] dark:text-[#7AA2FF] animate-spin shrink-0" />
+                      ) : syncStatus === 'error' ? (
+                        <CloudOff className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                      ) : (
+                        <Cloud className="w-4 h-4 text-[#244437] dark:text-[#5EC498] shrink-0" />
+                      )}
+                      <span className="text-xs font-bold text-[#18171C] dark:text-[#F4F4F6] truncate">
+                        Sincronização
+                      </span>
+                    </div>
+                    <span
+                      className={`text-[11px] font-semibold shrink-0 whitespace-nowrap ${
+                        !cloudUser
+                          ? 'text-[#18171C]/55 dark:text-[#F4F4F6]/55'
+                          : syncStatus === 'syncing'
+                            ? 'text-[#2756CA] dark:text-[#7AA2FF]'
+                            : syncStatus === 'error'
+                              ? 'text-rose-600 dark:text-rose-400'
+                              : 'text-[#244437] dark:text-[#5EC498]'
+                      }`}
+                    >
+                      {!cloudUser
+                        ? 'Desconectado'
+                        : syncStatus === 'syncing'
+                          ? 'Sincronizando...'
+                          : syncStatus === 'error'
+                            ? 'Erro'
+                            : 'Ativa'}
+                    </span>
+                  </div>
+
+                  {!cloudUser ? (
+                    <>
+                      <p className="text-[11px] leading-snug text-[#18171C]/65 dark:text-[#F4F4F6]/65">
+                        Entre com a mesma conta Google em outros dispositivos para manter tudo sincronizado.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => void connectGoogleAccount()}
+                        disabled={authLoading || !authReady}
+                        className="w-full min-h-[44px] px-3 rounded-lg bg-[#2756CA] hover:bg-[#1E46AD] disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
+                      >
+                        {authLoading ? (
+                          <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                        ) : (
+                          <LogIn className="w-4 h-4 shrink-0" />
+                        )}
+                        <span>
+                          {authLoading
+                            ? 'Conectando...'
+                            : 'Entrar com Google'}
+                        </span>
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        {cloudUser.photoURL &&
+                        failedAvatarUrl !== cloudUser.photoURL ? (
+                          <Image
+                            src={cloudUser.photoURL}
+                            alt={cloudUser.displayName}
+                            width={30}
+                            height={30}
+                            unoptimized
+                            referrerPolicy="no-referrer"
+                            onError={() =>
+                              setFailedAvatarUrl(cloudUser.photoURL)
+                            }
+                            className="w-[30px] h-[30px] rounded-full object-cover shrink-0 border border-[#18171C]/10 dark:border-white/15"
+                          />
+                        ) : (
+                          <span
+                            aria-hidden="true"
+                            className="w-[30px] h-[30px] rounded-full bg-[#2756CA] text-white text-xs font-bold flex items-center justify-center shrink-0"
+                          >
+                            {(
+                              cloudUser.displayName ||
+                              cloudUser.email ||
+                              'G'
+                            )
+                              .charAt(0)
+                              .toUpperCase()}
+                          </span>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-semibold text-[#18171C] dark:text-[#F4F4F6] truncate">
+                            {cloudUser.displayName}
+                          </p>
+                          {cloudUser.email && (
+                            <p className="text-[11px] text-[#18171C]/60 dark:text-[#F4F4F6]/60 truncate">
+                              {cloudUser.email}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      {lastSyncedAt && syncStatus !== 'syncing' && (
+                        <p className="text-[11px] text-[#18171C]/60 dark:text-[#F4F4F6]/60 tabular-nums">
+                          {formatLastSyncLabel(lastSyncedAt, nowMs)}
+                        </p>
+                      )}
+
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => void syncNow()}
+                          disabled={syncStatus === 'syncing' || authLoading}
+                          className="min-h-[44px] px-2.5 rounded-lg bg-white dark:bg-[#1F1E25] hover:bg-[#2756CA]/10 dark:hover:bg-[#2756CA]/20 disabled:opacity-60 border border-[#18171C]/12 dark:border-white/[0.1] text-[#18171C] dark:text-[#F4F4F6] text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                        >
+                          <RefreshCw
+                            className={`w-3.5 h-3.5 text-[#2756CA] dark:text-[#7AA2FF] shrink-0 ${
+                              syncStatus === 'syncing' ? 'animate-spin' : ''
+                            }`}
+                          />
+                          <span className="truncate">Sincronizar</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void disconnectGoogleAccount()}
+                          disabled={authLoading}
+                          className="min-h-[44px] px-2.5 rounded-lg bg-white dark:bg-[#1F1E25] hover:bg-rose-500/10 dark:hover:bg-rose-500/20 disabled:opacity-60 border border-[#18171C]/12 dark:border-white/[0.1] text-[#18171C]/80 dark:text-[#F4F4F6]/80 hover:text-rose-700 dark:hover:text-rose-300 text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                        >
+                          <LogOut className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate">Sair</span>
+                        </button>
+                      </div>
+                    </>
+                  )}
+
+                  {(authError || syncError) && (
+                    <p
+                      role="alert"
+                      className="text-[11px] leading-snug font-medium text-rose-600 dark:text-rose-400 break-words"
+                    >
+                      {authError || syncError}
+                    </p>
+                  )}
+                </div>
 
                 <button
                   type="button"
