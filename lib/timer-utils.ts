@@ -270,3 +270,27 @@ export function getMidweekScheduleStatus(
   };
 }
 
+export function normalizeChairmanCompareName(raw?: string): string {
+  if (!raw) return '';
+  return raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(
+      /^\s*(?:presidente(?:\s+da\s+reuniao)?|irmao|ir\.?)\s*[:\-–|•·]*\s*/i,
+      ''
+    )
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+export function isMatchingChairmanName(
+  userName?: string,
+  meetingChairmanName?: string
+): boolean {
+  const normUser = normalizeChairmanCompareName(userName);
+  const normChairman = normalizeChairmanCompareName(meetingChairmanName);
+  if (!normUser || !normChairman) return false;
+  return normUser === normChairman;
+}
+

@@ -91,7 +91,11 @@ import {
   type SyncStateSlice,
   writeRemoteSyncSection,
 } from '@/lib/cloud-sync';
-import { getMidweekScheduleStatus } from '@/lib/timer-utils';
+import {
+  getMidweekScheduleStatus,
+  isMatchingChairmanName,
+} from '@/lib/timer-utils';
+import { formatCleanMeetingHeader } from '@/lib/hourglass-parser';
 import type { CloudSyncStatus, CloudUserInfo } from '@/lib/types';
 
 function enrichArrangementWithS99<
@@ -2348,17 +2352,38 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
         }
         let nextState = applyTimerCatchup(baseState, now);
 
+        const midweekDataForAutoStart = nextState.meetings.midweek;
+        const resolvedChairmanForAutoStart = formatCleanMeetingHeader(
+          midweekDataForAutoStart.dateLabel,
+          midweekDataForAutoStart.chairmanName,
+          midweekDataForAutoStart.weekText
+        ).chairmanName;
+        const isUserChairmanForAutoStart = isMatchingChairmanName(
+          nextState.settings.chairmanUserName,
+          resolvedChairmanForAutoStart
+        );
+
         if (
           hydratedRef.current &&
-          nextState.settings.autoStartMeetingOnSchedule !== false &&
+          nextState.settings.autoStartWhenUserIsChairman !== false &&
+          isUserChairmanForAutoStart &&
           (nextState.timer.selectedMeeting ?? 'midweek') === 'midweek' &&
           nextState.timer.phase === 'idle'
         ) {
-          const midweekData = nextState.meetings.midweek;
+          const midweekData = midweekDataForAutoStart;
           const filtered = nextState.settings.autoTimeChairmanParts
             ? midweekData.parts
             : midweekData.parts.filter((p) => !p.isChairmanPart);
           const firstTimed = filtered.findIndex((p) => !p.isInfoOnly);
+          const firstNonOpeningTimed = filtered.findIndex(
+            (p) => !p.isInfoOnly && p.section !== 'abertura'
+          );
+          const initialPartIdx =
+            firstNonOpeningTimed >= 0
+              ? firstNonOpeningTimed
+              : firstTimed >= 0
+                ? firstTimed
+                : 0;
           const hasTimed = !midweekData.noTimedParts && firstTimed >= 0;
 
           if (hasTimed) {
@@ -2378,7 +2403,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
                 timer: {
                   ...nextState.timer,
                   selectedMeeting: 'midweek',
-                  activePartIndex: firstTimed >= 0 ? firstTimed : 0,
+                  activePartIndex: initialPartIdx,
                   phase: 'meeting_started',
                   meetingElapsedSeconds: 0,
                   lastMeetingTickAt: now,
@@ -2563,6 +2588,15 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
         ? allParts
         : allParts.filter((p) => !p.isChairmanPart);
       const firstTimed = filtered.findIndex((p) => !p.isInfoOnly);
+      const firstNonOpeningTimed = filtered.findIndex(
+        (p) => !p.isInfoOnly && p.section !== 'abertura'
+      );
+      const initialPartIdx =
+        firstNonOpeningTimed >= 0
+          ? firstNonOpeningTimed
+          : firstTimed >= 0
+            ? firstTimed
+            : 0;
       const scheduleStatus =
         mType === 'midweek'
           ? getMidweekScheduleStatus(
@@ -2583,7 +2617,7 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
           : prev.lastAutoStartedScheduleKey,
         timer: {
           ...prev.timer,
-          activePartIndex: firstTimed >= 0 ? firstTimed : 0,
+          activePartIndex: initialPartIdx,
           phase: 'meeting_started',
           meetingElapsedSeconds: 0,
           lastMeetingTickAt: now,
@@ -2855,6 +2889,8 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
       if (targetIdx < 0 || filtered[targetIdx]?.isInfoOnly) return prev;
 
       const isCurrentlyActive = prev.timer.activePartIndex === targetIdx;
+      // Bloqueia iniciar partes fora da sequência (sempre de cima para baixo)
+      if (!isCurrentlyActive) return prev;
       const isCurrentlyRunning =
         isCurrentlyActive && prev.timer.phase === 'part_running';
 
@@ -2954,31 +2990,8 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
   );
 
   const selectPartById = useCallback((partId: string) => {
-    expiredChimedPartRef.current = null;
-    const now = Date.now();
-    setState((prev) => {
-      const mType = prev.timer.selectedMeeting;
-      if (!mType) return prev;
-      const allParts = prev.meetings[mType].parts;
-      const filtered = prev.settings.autoTimeChairmanParts
-        ? allParts
-        : allParts.filter((p) => !p.isChairmanPart);
-      const targetIdx = filtered.findIndex((p) => p.id === partId);
-      if (targetIdx < 0 || filtered[targetIdx]?.isInfoOnly) return prev;
-
-      return {
-        ...prev,
-        timer: {
-          ...prev.timer,
-          activePartIndex: targetIdx,
-          phase: prev.timer.phase,
-          lastPartTickAt:
-            prev.timer.phase === 'part_running'
-              ? prev.timer.lastPartTickAt ?? now
-              : prev.timer.lastPartTickAt,
-        },
-      };
-    });
+    // Mantém a sequência estrita de cima para baixo; impede pular para partes fora de ordem
+    void partId;
   }, []);
 
   const updatePart = useCallback(
@@ -4691,7 +4704,6 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
 
   const preStartSecondsRemaining = useMemo(() => {
     if (!hydrated || nowMs <= 0) return null;
-    if (state.settings.autoStartMeetingOnSchedule === false) return null;
     if ((state.timer.selectedMeeting ?? 'midweek') !== 'midweek') return null;
     if (state.timer.phase !== 'idle') return null;
     const midweekData = state.meetings.midweek;
@@ -4702,6 +4714,23 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
         (state.settings.autoTimeChairmanParts || !p.isChairmanPart)
     );
     if (!hasTimed) return null;
+
+    const resolvedChairman = formatCleanMeetingHeader(
+      midweekData.dateLabel,
+      midweekData.chairmanName,
+      midweekData.weekText
+    ).chairmanName;
+    const isUserChairman = isMatchingChairmanName(
+      state.settings.chairmanUserName,
+      resolvedChairman
+    );
+    const shouldAutoStart =
+      state.settings.autoStartWhenUserIsChairman !== false && isUserChairman;
+    const shouldBlinkWhenNotChairman =
+      state.settings.autoStartMeetingOnSchedule !== false;
+
+    if (!shouldAutoStart && !shouldBlinkWhenNotChairman) return null;
+
     const scheduleStatus = getMidweekScheduleStatus(
       nowMs,
       state.settings.midweekDay,
@@ -4719,6 +4748,8 @@ export function MeetingProvider({ children }: { children: React.ReactNode }) {
     state.timer.phase,
     state.meetings.midweek,
     state.settings.autoStartMeetingOnSchedule,
+    state.settings.autoStartWhenUserIsChairman,
+    state.settings.chairmanUserName,
     state.settings.autoTimeChairmanParts,
     state.settings.midweekDay,
     state.settings.midweekStartTime,

@@ -110,10 +110,10 @@ export default function SettingsView() {
               <div className="flex items-start justify-between gap-3 sm:gap-4">
                 <div className="min-w-0 flex-1">
                   <h2 className="text-base font-semibold text-[#18171C] dark:text-[#F4F4F6] leading-snug">
-                    Início Automático do Cronômetro
+                    Piscar quando não for o Presidente
                   </h2>
                   <p className="text-xs sm:text-sm text-[#18171C]/65 dark:text-[#F4F4F6]/65 mt-1 leading-relaxed">
-                    Inicia automaticamente a duração total da reunião no dia e horário definidos nas configurações. Faltando 1 minuto, o relógio no topo pisca em verde suave; aos 10 segundos, pisca em amarelo suave até começar.
+                    Quando ativado, mesmo que você não seja o presidente da reunião, o relógio no topo pisca faltando 1 minuto (verde suave) e aos 10 segundos (amarelo suave), sem iniciar o cronômetro sozinho.
                   </p>
                 </div>
 
@@ -164,16 +164,55 @@ export default function SettingsView() {
 
           {/* Janela 2: Dia e Horário das Reuniões (registrados no PDF final) */}
           <section className="rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none p-4 sm:p-5 space-y-4 min-w-0">
-            <div>
-              <h2 className="text-base font-semibold text-[#18171C] dark:text-[#F4F4F6] leading-snug">
-                Dia e Horário da Reunião
-              </h2>
-              <p className="text-xs sm:text-sm text-[#18171C]/65 dark:text-[#F4F4F6]/65 mt-1 leading-relaxed">
-                Defina o dia e horário da reunião para exibição no relatório e formulário final em PDF.
-              </p>
+            <div className="flex items-start justify-between gap-3 sm:gap-4">
+              <div className="min-w-0 flex-1">
+                <h2 className="text-base font-semibold text-[#18171C] dark:text-[#F4F4F6] leading-snug">
+                  Dia e Horário da Reunião
+                </h2>
+                <p className="text-xs sm:text-sm text-[#18171C]/65 dark:text-[#F4F4F6]/65 mt-1 leading-relaxed">
+                  Quando ativado e o seu nome combinar com o presidente na tela do cronômetro, o cronômetro inicia sozinho no dia e horário definidos.
+                </p>
+              </div>
+
+              <label
+                aria-label="Ativar início automático quando o nome combinar com o presidente"
+                className="inline-flex items-center justify-end cursor-pointer shrink-0 min-h-[44px] min-w-[48px]"
+              >
+                <input
+                  type="checkbox"
+                  checked={settings.autoStartWhenUserIsChairman !== false}
+                  onChange={(e) =>
+                    updateSettings({
+                      autoStartWhenUserIsChairman: e.target.checked,
+                    })
+                  }
+                  className="sr-only peer"
+                />
+                <span className="block w-11 h-6 bg-zinc-300 dark:bg-zinc-700 rounded-full peer peer-checked:bg-[#2756CA] relative transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-5 after:h-5 after:bg-white after:rounded-full after:transition-all peer-checked:after:translate-x-5" />
+              </label>
             </div>
 
             <div className="space-y-3.5">
+              {/* Nome do usuário para comparação com o presidente da reunião */}
+              <div className="space-y-1.5 min-w-0">
+                <label
+                  htmlFor="chairman-user-name"
+                  className="block text-xs font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80"
+                >
+                  Seu Nome (Presidente)
+                </label>
+                <input
+                  id="chairman-user-name"
+                  type="text"
+                  value={settings.chairmanUserName ?? ''}
+                  onChange={(e) =>
+                    updateSettings({ chairmanUserName: e.target.value })
+                  }
+                  placeholder="Ex: Guilherme Marques"
+                  className="block w-full min-w-0 max-w-full box-border h-[44px] px-3 rounded-xl bg-[#F4F4F6]/70 dark:bg-[#111015]/70 border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
+                />
+              </div>
+
               {/* Meio de Semana */}
               <div className="p-3.5 rounded-xl bg-[#F4F4F6]/70 dark:bg-[#111015]/70 border border-[#18171C]/8 dark:border-white/[0.06] space-y-3 min-w-0 overflow-hidden">
                 <p className="text-xs font-semibold uppercase tracking-wider text-[#2756CA] dark:text-[#7AA2FF]">

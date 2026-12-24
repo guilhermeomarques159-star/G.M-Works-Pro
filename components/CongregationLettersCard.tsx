@@ -1145,10 +1145,10 @@ export default function CongregationLettersCard({
 
       {/* Exibido abaixo do PDF e do texto escrito manualmente sempre que houver PDF ou texto */}
       {showClosingSummary && (
-        <div className="rounded-2xl bg-[#F4F4F6] dark:bg-[#131217] border border-[#18171C]/10 dark:border-white/[0.08] p-3.5 sm:p-4 space-y-2.5">
-          <div className="flex items-center gap-2">
-            <Music className="w-4 h-4 shrink-0 text-[#2756CA] dark:text-[#7AA2FF]" />
-            <p className="font-display text-sm sm:text-base font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80 break-words">
+        <div className="rounded-2xl bg-[#F4F4F6] dark:bg-[#131217] border border-[#18171C]/10 dark:border-white/[0.08] p-3.5 sm:p-4 space-y-2.5 text-center">
+          <div className="flex items-center justify-center gap-2">
+            <Music className="w-5 h-5 shrink-0 text-[#2756CA] dark:text-[#7AA2FF]" />
+            <p className="font-display text-base sm:text-lg font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80 break-words">
               <span className="text-[#18171C]/55 dark:text-[#F4F4F6]/55">
                 Cântico Final:{' '}
               </span>
@@ -1158,8 +1158,8 @@ export default function CongregationLettersCard({
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
-            <p className="font-display text-sm sm:text-base font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80 break-words">
+          <div className="flex items-center justify-center gap-2">
+            <p className="font-display text-base sm:text-lg font-medium text-[#18171C]/80 dark:text-[#F4F4F6]/80 break-words">
               <span className="text-[#18171C]/55 dark:text-[#F4F4F6]/55">
                 Oração Final:{' '}
               </span>

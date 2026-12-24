@@ -24,6 +24,8 @@ export const DEFAULT_SETTINGS: TimerSettings = {
   warningThresholdSeconds: 10,
   autoTimeChairmanParts: false,
   autoStartMeetingOnSchedule: true,
+  autoStartWhenUserIsChairman: true,
+  chairmanUserName: '',
   midweekDay: 'Quinta-feira',
   midweekStartTime: '19:30',
   weekendDay: 'Domingo',

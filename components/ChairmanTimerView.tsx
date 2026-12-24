@@ -130,7 +130,6 @@ interface SwipeablePartRowProps {
   onOpenSwipe: (id: string) => void;
   onCloseSwipe: () => void;
   onEdit: (part: MeetingPart) => void;
-  onSelect: (part: MeetingPart) => void;
 }
 
 const SWIPE_ACTION_WIDTH = 92;
@@ -144,7 +143,6 @@ function SwipeablePartRow({
   onOpenSwipe,
   onCloseSwipe,
   onEdit,
-  onSelect,
 }: SwipeablePartRowProps) {
   const [dragOffset, setDragOffset] = useState<number | null>(null);
   const startPointRef = React.useRef<{
@@ -244,8 +242,6 @@ function SwipeablePartRow({
       }
     } else if (isSwipedOpen) {
       onCloseSwipe();
-    } else {
-      onSelect(part);
     }
 
     startPointRef.current = null;
@@ -388,7 +384,6 @@ export default function ChairmanTimerView() {
     nextPartAndStart,
     endWholeMeeting,
     resetMeetingTimers,
-    selectPartById,
     updatePart,
     addPart,
     removePart,
@@ -837,7 +832,7 @@ export default function ChairmanTimerView() {
             }
 
             return (
-              <div className="space-y-1.5">
+              <div className="space-y-1.5 text-center">
                 {parsed.headerText &&
                   (parsed.datePart ? (
                     <p className="font-display text-lg sm:text-2xl font-bold tracking-tight leading-snug break-words">
@@ -867,15 +862,15 @@ export default function ChairmanTimerView() {
                   </p>
                 )}
                 {openingSongPart && (
-                  <div className="flex items-center gap-2 pt-0.5">
-                    <Music className="w-4 h-4 shrink-0 text-white" />
-                    <p className="font-display text-sm sm:text-[15px] font-semibold text-[#18171C]/85 dark:text-[#F4F4F6]/85 leading-snug break-words">
+                  <div className="flex items-center justify-center gap-2 pt-0.5">
+                    <Music className="w-5 h-5 shrink-0 text-white" />
+                    <p className="font-display text-base sm:text-lg font-semibold text-[#18171C]/85 dark:text-[#F4F4F6]/85 leading-snug break-words">
                       {openingSongPart.title}
                     </p>
                   </div>
                 )}
                 {currentMeeting.openingPrayerAssignee && (
-                  <p className="font-display text-sm sm:text-base font-medium text-[#18171C]/75 dark:text-[#F4F4F6]/75 break-words">
+                  <p className="font-display text-base sm:text-lg font-medium text-[#18171C]/75 dark:text-[#F4F4F6]/75 break-words">
                     <span className="text-[#18171C]/55 dark:text-[#F4F4F6]/55">
                       Oração Inicial:{' '}
                     </span>
@@ -930,10 +925,10 @@ export default function ChairmanTimerView() {
                     return (
                       <div
                         key={part.id}
-                        className="px-3.5 sm:px-4 py-2.5 sm:py-3 bg-[#F4F4F6]/65 dark:bg-white/[0.025] flex items-center gap-2.5 sm:gap-3"
+                        className="px-3.5 sm:px-4 py-2.5 sm:py-3 bg-[#F4F4F6]/65 dark:bg-white/[0.025] flex items-center justify-center gap-2.5 sm:gap-3 text-center"
                       >
-                        <Music className="w-4 h-4 shrink-0 text-white" />
-                        <p className="font-display text-sm sm:text-[15px] font-semibold text-[#18171C]/85 dark:text-[#F4F4F6]/85 leading-snug break-words">
+                        <Music className="w-5 h-5 shrink-0 text-white" />
+                        <p className="font-display text-base sm:text-lg font-semibold text-[#18171C]/85 dark:text-[#F4F4F6]/85 leading-snug break-words">
                           {part.title}
                         </p>
                       </div>
@@ -1064,7 +1059,6 @@ export default function ChairmanTimerView() {
                       onOpenSwipe={(id) => setSwipedPartId(id)}
                       onCloseSwipe={() => setSwipedPartId(null)}
                       onEdit={startEditingPart}
-                      onSelect={(selected) => selectPartById(selected.id)}
                     />
                   );
                 })}
@@ -1101,8 +1095,8 @@ export default function ChairmanTimerView() {
 
         {!meetings[activeMeetingType].noTimedParts &&
           meetings[activeMeetingType].closingPrayerAssignee && (
-            <div className="px-3.5 py-3 rounded-xl bg-[#F4F4F6] dark:bg-[#131217] border border-[#18171C]/10 dark:border-white/[0.07]">
-              <p className="font-display text-sm sm:text-base font-medium text-[#18171C]/75 dark:text-[#F4F4F6]/75 break-words">
+            <div className="px-3.5 py-3 rounded-xl bg-[#F4F4F6] dark:bg-[#131217] border border-[#18171C]/10 dark:border-white/[0.07] text-center">
+              <p className="font-display text-base sm:text-lg font-medium text-[#18171C]/75 dark:text-[#F4F4F6]/75 break-words">
                 <span className="text-[#18171C]/55 dark:text-[#F4F4F6]/55">
                   Oração Final:{' '}
                 </span>
