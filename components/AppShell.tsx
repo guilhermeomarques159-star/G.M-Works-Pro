@@ -582,45 +582,45 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                     </>
                   ) : (
                     <>
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        {cloudUser.photoURL &&
-                        failedAvatarUrl !== cloudUser.photoURL ? (
-                          <Image
-                            src={cloudUser.photoURL}
-                            alt={cloudUser.displayName}
-                            width={30}
-                            height={30}
-                            unoptimized
-                            referrerPolicy="no-referrer"
-                            onError={() =>
-                              setFailedAvatarUrl(cloudUser.photoURL)
-                            }
-                            className="w-[30px] h-[30px] rounded-full object-cover shrink-0 border border-[#18171C]/10 dark:border-white/15"
-                          />
-                        ) : (
-                          <span
-                            aria-hidden="true"
-                            className="w-[30px] h-[30px] rounded-full bg-[#2756CA] text-white text-xs font-bold flex items-center justify-center shrink-0"
-                          >
-                            {(
-                              cloudUser.displayName ||
-                              cloudUser.email ||
-                              'G'
-                            )
-                              .charAt(0)
-                              .toUpperCase()}
-                          </span>
-                        )}
-                        <div className="min-w-0 flex-1">
-                          <p className="text-xs font-semibold text-[#18171C] dark:text-[#F4F4F6] truncate">
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          {cloudUser.photoURL &&
+                          failedAvatarUrl !== cloudUser.photoURL ? (
+                            <Image
+                              src={cloudUser.photoURL}
+                              alt={cloudUser.displayName}
+                              width={30}
+                              height={30}
+                              unoptimized
+                              referrerPolicy="no-referrer"
+                              onError={() =>
+                                setFailedAvatarUrl(cloudUser.photoURL)
+                              }
+                              className="w-[30px] h-[30px] rounded-full object-cover shrink-0 border border-[#18171C]/10 dark:border-white/15"
+                            />
+                          ) : (
+                            <span
+                              aria-hidden="true"
+                              className="w-[30px] h-[30px] rounded-full bg-[#2756CA] text-white text-xs font-bold flex items-center justify-center shrink-0"
+                            >
+                              {(
+                                cloudUser.displayName ||
+                                cloudUser.email ||
+                                'G'
+                              )
+                                .charAt(0)
+                                .toUpperCase()}
+                            </span>
+                          )}
+                          <p className="text-xs font-semibold text-[#18171C] dark:text-[#F4F4F6] truncate min-w-0 flex-1">
                             {cloudUser.displayName}
                           </p>
-                          {cloudUser.email && (
-                            <p className="text-[11px] text-[#18171C]/60 dark:text-[#F4F4F6]/60 truncate">
-                              {cloudUser.email}
-                            </p>
-                          )}
                         </div>
+                        {cloudUser.email && (
+                          <p className="text-[11px] text-[#18171C]/60 dark:text-[#F4F4F6]/60 truncate">
+                            {cloudUser.email}
+                          </p>
+                        )}
                       </div>
 
                       {lastSyncedAt && syncStatus !== 'syncing' && (
