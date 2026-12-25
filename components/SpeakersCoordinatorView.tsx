@@ -11,8 +11,6 @@ import {
   X,
   Home,
   Clock,
-  FileArchive,
-  Download,
   Save,
   RotateCcw,
   BookOpen,
@@ -318,10 +316,7 @@ export default function SpeakersCoordinatorView() {
   const [pickedMediaBySourceId, setPickedMediaBySourceId] = useState<
     Record<string, StoredPlaylistFile>
   >({});
-  const [playlistFolderFeedback, setPlaylistFolderFeedback] = useState<{
-    kind: 'success' | 'warning' | 'error';
-    message: string;
-  } | null>(null);
+  const [mediaFileError, setMediaFileError] = useState<string | null>(null);
   const [sharePlaylistFeedback, setSharePlaylistFeedback] = useState<
     string | null
   >(null);
@@ -524,7 +519,7 @@ export default function SpeakersCoordinatorView() {
   const resolvedPlaylistFile = resolvedPlaylistMatch.file;
 
   const handleClickMediaButton = (item: WeeklySpeakerEntry) => {
-    setPlaylistFolderFeedback(null);
+    setMediaFileError(null);
     setSharePlaylistFeedback(null);
 
     const currentlyHasMedia = avMediaOverrides[item.id] ?? item.hasMedia;
@@ -596,10 +591,9 @@ export default function SpeakersCoordinatorView() {
     if (!file) return;
 
     if (!isJwlPlaylistFile(file.name)) {
-      setPlaylistFolderFeedback({
-        kind: 'warning',
-        message: `O arquivo "${file.name}" não é .jwlplaylist. Selecione um arquivo .jwlplaylist.`,
-      });
+      setMediaFileError(
+        `O arquivo "${file.name}" não é .jwlplaylist. Selecione um arquivo .jwlplaylist.`
+      );
       return;
     }
 
@@ -631,10 +625,7 @@ export default function SpeakersCoordinatorView() {
       nextFiles
     );
 
-    setPlaylistFolderFeedback({
-      kind: 'success',
-      message: `Arquivo "${file.name}" anexado. Clique em "Enviar no WhatsApp" para enviar junto com o texto.`,
-    });
+    setMediaFileError(null);
   };
 
   const handleOpenAVPreviewForItem = async (
@@ -654,7 +645,7 @@ export default function SpeakersCoordinatorView() {
       pickedMediaBySourceId[item.id]?.relativePath ?? null
     );
     setSharePlaylistFeedback(null);
-    setPlaylistFolderFeedback(null);
+    setMediaFileError(null);
 
     if (
       (avMediaOverrides[item.id] ?? item.hasMedia) &&
@@ -863,39 +854,41 @@ export default function SpeakersCoordinatorView() {
   if (speakersSubTab === 'agenda') {
     const renderAVPreviewWindow = (item: WeeklySpeakerEntry) => (
       <div className="p-4 rounded-xl bg-[#F4F4F6] dark:bg-[#111015] border border-[#2756CA]/35 dark:border-[#7AA2FF]/30 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#18171C]/10 dark:border-white/[0.08]">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
-            <label
-              htmlFor={`av-preview-editor-${item.id}`}
-              className="font-display text-sm sm:text-base font-bold text-[#18171C] dark:text-[#F4F4F6] cursor-pointer"
-            >
-              Pré-visualização do Texto
-            </label>
-            {justSavedAVText ? (
-              <span className="text-[11px] font-semibold text-[#244437] dark:text-[#5EC498]">
-                · Salvo
+        <div className="flex flex-wrap lg:flex-nowrap items-start justify-between gap-2 pb-2 border-b border-[#18171C]/10 dark:border-white/[0.08]">
+          <div className="flex flex-col gap-0.5 min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+              <label
+                htmlFor={`av-preview-editor-${item.id}`}
+                className="font-display text-sm sm:text-base font-bold text-[#18171C] dark:text-[#F4F4F6] cursor-pointer"
+              >
+                Mensagem para a Equipe de Áudio e Vídeo
+              </label>
+              {justSavedAVText ? (
+                <span className="text-[11px] font-semibold text-[#244437] dark:text-[#5EC498]">
+                  · Salvo
+                </span>
+              ) : hasUnsavedAVChanges ? (
+                <span className="text-[11px] font-semibold text-[#765528] dark:text-[#E2B475]">
+                  · Alterações não salvas
+                </span>
+              ) : currentSavedCustomText !== null ? (
+                <span className="text-[11px] font-medium text-[#2756CA] dark:text-[#7AA2FF]">
+                  · Texto personalizado salvo
+                </span>
+              ) : null}
+            </div>
+            {mediaFileError ? (
+              <span className="text-[11px] sm:text-xs font-medium text-amber-700 dark:text-amber-300 truncate">
+                {mediaFileError}
               </span>
-            ) : hasUnsavedAVChanges ? (
-              <span className="text-[11px] font-semibold text-[#765528] dark:text-[#E2B475]">
-                · Alterações não salvas
-              </span>
-            ) : currentSavedCustomText !== null ? (
-              <span className="text-[11px] font-medium text-[#2756CA] dark:text-[#7AA2FF]">
-                · Texto personalizado salvo
-              </span>
-            ) : null}
-            {pickedMediaBySourceId[activeAVFields.sourceId] ? (
-              <span className="text-[11px] font-medium text-[#18171C]/60 dark:text-[#F4F4F6]/60 truncate">
-                · Arquivo: {pickedMediaBySourceId[activeAVFields.sourceId].name}
-              </span>
-            ) : playlistFolderName ? (
-              <span className="text-[11px] font-medium text-[#18171C]/60 dark:text-[#F4F4F6]/60 truncate">
-                · Pasta: {playlistFolderName}
+            ) : resolvedPlaylistFile ? (
+              <span className="text-[11px] sm:text-xs font-medium text-[#244437] dark:text-[#5EC498] truncate">
+                {resolvedPlaylistFile.name}
               </span>
             ) : null}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+          <div className="flex flex-wrap sm:flex-nowrap items-center justify-end gap-1.5 shrink-0 ml-auto">
             <button
               type="button"
               onClick={() => handleClickMediaButton(item)}
@@ -962,7 +955,7 @@ export default function SpeakersCoordinatorView() {
                 setAvSongSearch('');
                 setAvPreviewArrangementId(null);
               }}
-              aria-label="Fechar pré-visualização do texto"
+              aria-label="Fechar mensagem para a Equipe de Áudio e Vídeo"
               className="min-h-[44px] min-w-[44px] rounded-lg flex items-center justify-center text-[#18171C]/60 dark:text-[#F4F4F6]/60 hover:bg-black/5 dark:hover:bg-white/[0.06]"
             >
               <X className="w-4 h-4" />
@@ -1077,30 +1070,6 @@ export default function SpeakersCoordinatorView() {
           </div>
         )}
 
-        {playlistFolderFeedback && (
-          <div
-            className={`rounded-xl px-3.5 py-2.5 text-xs flex items-start justify-between gap-3 ${
-              playlistFolderFeedback.kind === 'success'
-                ? 'bg-[#244437]/10 dark:bg-[#244437]/30 text-[#1E3B2F] dark:text-[#86E0B7] border border-[#244437]/20 dark:border-[#5EC498]/25'
-                : playlistFolderFeedback.kind === 'warning'
-                  ? 'bg-amber-500/10 text-amber-800 dark:text-amber-300 border border-amber-500/20'
-                  : 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/20'
-            }`}
-          >
-            <p className="font-semibold min-w-0">
-              {playlistFolderFeedback.message}
-            </p>
-            <button
-              type="button"
-              onClick={() => setPlaylistFolderFeedback(null)}
-              aria-label="Fechar aviso"
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        )}
-
         <textarea
           id={`av-preview-editor-${item.id}`}
           rows={14}
@@ -1115,69 +1084,6 @@ export default function SpeakersCoordinatorView() {
           aria-label="Texto editável para Áudio e Vídeo"
           className="w-full p-4 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 focus:outline-none focus:ring-2 focus:ring-[#2756CA]/40 text-base font-sans leading-relaxed text-[#18171C] dark:text-[#F4F4F6] resize-y"
         />
-
-        {activeAVFields.hasMedia &&
-          (resolvedPlaylistFile || playlistFiles.length > 0) && (
-          <div className="p-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] space-y-2">
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="inline-flex items-center gap-1.5 font-semibold text-[#244437] dark:text-[#5EC498] min-w-0">
-                <FileArchive className="w-4 h-4 shrink-0" />
-                <span className="truncate">
-                  {resolvedPlaylistFile
-                    ? resolvedPlaylistFile.name
-                    : 'Selecionar arquivo .jwlplaylist'}
-                </span>
-              </span>
-              {resolvedPlaylistFile && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleDownloadPlaylistFile(resolvedPlaylistFile)
-                  }
-                  className="min-h-[44px] px-3 rounded-lg bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/10 dark:border-white/10 text-[#18171C] dark:text-[#F4F4F6] font-medium inline-flex items-center gap-1.5 shrink-0"
-                >
-                  <Download className="w-3.5 h-3.5 text-[#2756CA] dark:text-[#7AA2FF]" />
-                  <span>Baixar</span>
-                </button>
-              )}
-            </div>
-
-            {playlistFiles.length > 1 && (
-              <div className="space-y-1">
-                <label
-                  htmlFor={`av-playlist-file-select-${item.id}`}
-                  className="block text-[11px] font-medium text-[#18171C]/65 dark:text-[#F4F4F6]/65"
-                >
-                  Arquivo da pasta ({playlistFolderName})
-                </label>
-                <select
-                  id={`av-playlist-file-select-${item.id}`}
-                  value={resolvedPlaylistFile?.relativePath ?? ''}
-                  onChange={(e) => {
-                    const nextPath = e.target.value;
-                    setSelectedPlaylistPath(nextPath);
-                    const picked = playlistFiles.find(
-                      (pf) => pf.relativePath === nextPath
-                    );
-                    if (picked) {
-                      setPickedMediaBySourceId((prev) => ({
-                        ...prev,
-                        [activeAVFields.sourceId]: picked,
-                      }));
-                    }
-                  }}
-                  className="w-full min-w-0 h-[44px] px-3 rounded-lg bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
-                >
-                  {playlistFiles.map((pf) => (
-                    <option key={pf.relativePath} value={pf.relativePath}>
-                      {pf.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-          </div>
-        )}
 
         {sharePlaylistFeedback && (
           <p className="text-xs font-medium text-[#244437] dark:text-[#5EC498] bg-[#244437]/10 dark:bg-[#244437]/25 border border-[#244437]/20 dark:border-[#5EC498]/25 rounded-xl px-3 py-2">
