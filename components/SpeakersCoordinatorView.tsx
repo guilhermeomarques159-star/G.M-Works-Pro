@@ -9,10 +9,8 @@ import {
   Music,
   Send,
   X,
-  Loader2,
   Home,
   Clock,
-  FolderOpen,
   FileArchive,
   Download,
   Save,
@@ -23,7 +21,7 @@ import {
 import { isSameTalkInSpreadsheet, useMeeting } from './MeetingProvider';
 import SpeakersSpreadsheetView from './SpeakersSpreadsheetView';
 import { OutlinesListPanel, SongsListPanel } from './OutlinesAndSongsViews';
-import CatalogLookupInput, { searchCatalogEntries } from './CatalogLookupInput';
+import { searchCatalogEntries } from './CatalogLookupInput';
 import { TalkArrangement } from '@/lib/types';
 import {
   getWeekBoundsMondayToSunday,
@@ -43,10 +41,9 @@ import {
 } from '@/lib/s99-talk-themes';
 import { getMergedSongsCatalog } from '@/lib/songs-catalog';
 import {
-  convertFileListToPlaylists,
   findBestMatchingPlaylist,
+  isJwlPlaylistFile,
   loadSavedPlaylistFolder,
-  pickPlaylistDirectoryWithNativeApi,
   savePlaylistFolderFiles,
   searchSavedPlaylistFolderOnDemand,
   StoredPlaylistFile,
@@ -82,15 +79,6 @@ function formatLongDateBRWithWeekday(dateISO: string): string {
   return `${day}/${month}/${year} (${capitalizedWeekday})`;
 }
 
-function getGreetingByHour(baseMs?: number): string {
-  const now = baseMs && baseMs > 0 ? new Date(baseMs) : new Date();
-  const hour = now.getHours();
-  if (hour < 12) return 'Bom dia';
-  if (hour < 18) return 'Boa tarde';
-  return 'Boa noite';
-}
-
-
 function getDefaultWeekendISODate(baseMs?: number): string {
   const now = baseMs && baseMs > 0 ? new Date(baseMs) : new Date();
   const day = now.getDay();
@@ -104,6 +92,47 @@ function getDefaultWeekendISODate(baseMs?: number): string {
   const m = String(sunday.getMonth() + 1).padStart(2, '0');
   const d = String(sunday.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
+}
+
+function applyMediaYesToAVText(text: string): string {
+  const mediaLineRegex = /^(📁 \*Mídia\/Imagens \(JW Library\):\* ).*$/m;
+  let updated = mediaLineRegex.test(text)
+    ? text.replace(mediaLineRegex, '$1Sim')
+    : text;
+
+  if (!updated.includes('⚠️ *Lembrete para o Áudio e Vídeo*')) {
+    const reminderBlock =
+      '\n\n⚠️ *Lembrete para o Áudio e Vídeo*\n- Verifique com o orador o momento em que as imagens ou vídeo devem aparecer na tv e por quanto tempo.';
+    const closingSepIdx = updated.lastIndexOf('\n_____');
+    if (closingSepIdx !== -1) {
+      updated =
+        updated.slice(0, closingSepIdx) +
+        reminderBlock +
+        updated.slice(closingSepIdx);
+    } else {
+      updated = `${updated}${reminderBlock}`;
+    }
+  }
+
+  return updated;
+}
+
+function applyMediaNoToAVText(text: string): string {
+  const mediaLineRegex = /^(📁 \*Mídia\/Imagens \(JW Library\):\* ).*$/m;
+  let updated = mediaLineRegex.test(text)
+    ? text.replace(mediaLineRegex, '$1Não')
+    : text;
+
+  updated = updated.replace(
+    /\n*⚠️ \*Lembrete para o Áudio e Vídeo\*\n- Verifique com o orador o momento em que as imagens ou vídeo devem aparecer na tv e por quanto tempo\.?/g,
+    ''
+  );
+  updated = updated.replace(
+    /\n*⚠️ \*Lembrete para o Áudio e Vídeo\*\n[^\n]*/g,
+    ''
+  );
+
+  return updated;
 }
 
 interface WeeklySpeakerEntry {
@@ -276,14 +305,19 @@ export default function SpeakersCoordinatorView() {
     }
   };
 
-  // ---------------- PASTA .JWLPLAYLIST PARA ÁUDIO E VÍDEO ----------------
-  const dirInputRef = useRef<HTMLInputElement | null>(null);
+  // ---------------- MÍDIAS (.JWLPLAYLIST) PARA ÁUDIO E VÍDEO ----------------
+  const mediaFileInputRef = useRef<HTMLInputElement | null>(null);
   const [playlistFolderName, setPlaylistFolderName] = useState<string>('');
   const [playlistFiles, setPlaylistFiles] = useState<StoredPlaylistFile[]>([]);
   const [selectedPlaylistPath, setSelectedPlaylistPath] = useState<string | null>(
     null
   );
-  const [selectingPlaylistFolder, setSelectingPlaylistFolder] = useState(false);
+  const [avMediaOverrides, setAvMediaOverrides] = useState<
+    Record<string, boolean>
+  >({});
+  const [pickedMediaBySourceId, setPickedMediaBySourceId] = useState<
+    Record<string, StoredPlaylistFile>
+  >({});
   const [playlistFolderFeedback, setPlaylistFolderFeedback] = useState<{
     kind: 'success' | 'warning' | 'error';
     message: string;
@@ -319,22 +353,6 @@ export default function SpeakersCoordinatorView() {
       d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
     return `Segunda ${fmt(currentWeek.monday)} a Domingo ${fmt(currentWeek.sunday)}`;
   }, [currentWeek]);
-
-  const [editingSongId, setEditingSongId] = useState<string | null>(null);
-  const [inlineSongValue, setInlineSongValue] = useState('');
-
-  const saveInlineSong = (arrangementId: string) => {
-    updateTalkArrangement(arrangementId, {
-      openingSong: inlineSongValue.trim() || undefined,
-    });
-    if (arrangementId in savedCustomAVTexts) {
-      const next = { ...savedCustomAVTexts };
-      delete next[arrangementId];
-      persistCustomAVTexts(next);
-    }
-    setAvDraftEdit((prev) => (prev?.sourceId === arrangementId ? null : prev));
-    setEditingSongId(null);
-  };
 
   const currentWeekSpeakers = useMemo<WeeklySpeakerEntry[]>(() => {
     const arrById = new Map(talkArrangements.map((item) => [item.id, item]));
@@ -443,7 +461,7 @@ export default function SpeakersCoordinatorView() {
         speakerLabel: `${matched.speakerName} (${originLabel})`,
         themeLabel: themeParts,
         openingSong: matched.openingSong ?? '',
-        hasMedia: matched.hasMedia,
+        hasMedia: avMediaOverrides[matched.id] ?? matched.hasMedia,
       };
     }
 
@@ -457,7 +475,7 @@ export default function SpeakersCoordinatorView() {
       speakerLabel: '',
       themeLabel: '',
       openingSong: '',
-      hasMedia: false,
+      hasMedia: Boolean(avMediaOverrides.manual),
     };
   }, [
     avPreviewArrangementId,
@@ -468,10 +486,18 @@ export default function SpeakersCoordinatorView() {
     defaultWeekendISO,
     settings.weekendStartTime,
     savedAVMeetingTime,
+    avMediaOverrides,
   ]);
 
   const resolvedPlaylistMatch = useMemo(() => {
-    if (!activeAVFields.hasMedia || playlistFiles.length === 0) {
+    if (!activeAVFields.hasMedia) {
+      return { file: null as StoredPlaylistFile | null, confident: false };
+    }
+    const pickedForSource = pickedMediaBySourceId[activeAVFields.sourceId];
+    if (pickedForSource) {
+      return { file: pickedForSource, confident: true };
+    }
+    if (playlistFiles.length === 0) {
       return { file: null as StoredPlaylistFile | null, confident: false };
     }
     if (selectedPlaylistPath) {
@@ -488,81 +514,127 @@ export default function SpeakersCoordinatorView() {
       themeLabel: activeAVFields.themeLabel,
     });
     return { file: auto.match, confident: auto.confident };
-  }, [activeAVFields, playlistFiles, selectedPlaylistPath]);
+  }, [
+    activeAVFields,
+    pickedMediaBySourceId,
+    playlistFiles,
+    selectedPlaylistPath,
+  ]);
 
   const resolvedPlaylistFile = resolvedPlaylistMatch.file;
 
-  const applyScannedPlaylistFolder = (
-    folderName: string,
-    files: StoredPlaylistFile[],
-    fromMediaButton = false
-  ) => {
-    setPlaylistFolderName(folderName);
-    setPlaylistFiles(files);
+  const handleClickMediaButton = (item: WeeklySpeakerEntry) => {
+    setPlaylistFolderFeedback(null);
+    setSharePlaylistFeedback(null);
 
-    if (files.length === 0) {
+    const currentlyHasMedia = avMediaOverrides[item.id] ?? item.hasMedia;
+    const existingDraft =
+      avDraftEdit && avDraftEdit.sourceId === item.id ? avDraftEdit.text : null;
+    const existingSaved = savedCustomAVTexts[item.id] ?? null;
+
+    if (currentlyHasMedia) {
+      if (item.isFromArrangement) {
+        updateTalkArrangement(item.id, { hasMedia: false });
+      }
+      setAvMediaOverrides((prev) => ({
+        ...prev,
+        [item.id]: false,
+      }));
+      setPickedMediaBySourceId((prev) => {
+        if (!(item.id in prev)) return prev;
+        const next = { ...prev };
+        delete next[item.id];
+        return next;
+      });
       setSelectedPlaylistPath(null);
+
+      if (existingDraft !== null) {
+        setAvDraftEdit({
+          sourceId: item.id,
+          text: applyMediaNoToAVText(existingDraft),
+        });
+        setJustSavedAVText(false);
+      } else if (existingSaved !== null) {
+        persistCustomAVTexts({
+          ...savedCustomAVTexts,
+          [item.id]: applyMediaNoToAVText(existingSaved),
+        });
+      }
+      return;
+    }
+
+    if (item.isFromArrangement) {
+      updateTalkArrangement(item.id, { hasMedia: true });
+    }
+    setAvMediaOverrides((prev) => ({
+      ...prev,
+      [item.id]: true,
+    }));
+
+    if (existingDraft !== null) {
+      setAvDraftEdit({
+        sourceId: item.id,
+        text: applyMediaYesToAVText(existingDraft),
+      });
+      setJustSavedAVText(false);
+    } else if (existingSaved !== null) {
+      persistCustomAVTexts({
+        ...savedCustomAVTexts,
+        [item.id]: applyMediaYesToAVText(existingSaved),
+      });
+    }
+
+    // Abre o seletor nativo de arquivos (Arquivos no iOS / Documentos no Android) sincronamente
+    mediaFileInputRef.current?.click();
+  };
+
+  const handlePickMediaFile = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    if (!isJwlPlaylistFile(file.name)) {
       setPlaylistFolderFeedback({
         kind: 'warning',
-        message: `Pasta "${folderName}" selecionada, mas nenhum arquivo .jwlplaylist foi encontrado nela.`,
+        message: `O arquivo "${file.name}" não é .jwlplaylist. Selecione um arquivo .jwlplaylist.`,
       });
       return;
     }
 
-    const best = findBestMatchingPlaylist(files, {
-      dateISO: activeAVFields.dateISO,
-      speakerLabel: activeAVFields.speakerLabel,
-      themeLabel: activeAVFields.themeLabel,
-    });
+    const stored: StoredPlaylistFile = {
+      name: file.name,
+      relativePath: file.name,
+      lastModified: file.lastModified,
+      size: file.size,
+      file,
+    };
 
-    setSelectedPlaylistPath(best.match ? best.match.relativePath : null);
+    const sourceId = activeAVFields.sourceId;
+    setPickedMediaBySourceId((prev) => ({
+      ...prev,
+      [sourceId]: stored,
+    }));
+
+    const nextFiles = [
+      stored,
+      ...playlistFiles.filter((f) => f.relativePath !== stored.relativePath),
+    ];
+    setPlaylistFiles(nextFiles);
+    setSelectedPlaylistPath(stored.relativePath);
+    if (!playlistFolderName) {
+      setPlaylistFolderName('Mídias selecionadas');
+    }
+    await savePlaylistFolderFiles(
+      playlistFolderName || 'Mídias selecionadas',
+      nextFiles
+    );
 
     setPlaylistFolderFeedback({
       kind: 'success',
-      message:
-        fromMediaButton && best.match
-          ? `Arquivo .jwlplaylist carregado da pasta "${folderName}": ${best.match.name}`
-          : files.length === 1
-            ? `Pasta "${folderName}" selecionada · Arquivo carregado automaticamente: ${files[0].name}`
-            : `Pasta "${folderName}" carregada com ${files.length} arquivos .jwlplaylist.`,
+      message: `Arquivo "${file.name}" anexado. Clique em "Enviar no WhatsApp" para enviar junto com o texto.`,
     });
-  };
-
-  const handleChoosePlaylistFolder = async () => {
-    setSelectingPlaylistFolder(true);
-    setPlaylistFolderFeedback(null);
-    try {
-      const result = await pickPlaylistDirectoryWithNativeApi();
-      if (result.status === 'cancelled') {
-        return;
-      }
-      if (result.status === 'picked') {
-        applyScannedPlaylistFolder(
-          result.folderName,
-          result.files,
-          activeAVFields.hasMedia
-        );
-        return;
-      }
-      // Fallback para navegador/iframe que não permite showDirectoryPicker
-      dirInputRef.current?.click();
-    } finally {
-      setSelectingPlaylistFolder(false);
-    }
-  };
-
-  const handleFallbackDirectoryPick = async (
-    e: React.ChangeEvent<HTMLInputElement>
-  ) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) {
-      e.target.value = '';
-      return;
-    }
-    const { folderName, files: playlists } = convertFileListToPlaylists(files);
-    e.target.value = '';
-    await savePlaylistFolderFiles(folderName, playlists);
-    applyScannedPlaylistFolder(folderName, playlists, activeAVFields.hasMedia);
   };
 
   const handleOpenAVPreviewForItem = async (
@@ -578,11 +650,17 @@ export default function SpeakersCoordinatorView() {
     setAvSongSearch('');
     setAvDraftEdit(null);
     setJustSavedAVText(false);
-    setSelectedPlaylistPath(null);
+    setSelectedPlaylistPath(
+      pickedMediaBySourceId[item.id]?.relativePath ?? null
+    );
     setSharePlaylistFeedback(null);
     setPlaylistFolderFeedback(null);
 
-    if (item.hasMedia && playlistFiles.length === 0) {
+    if (
+      (avMediaOverrides[item.id] ?? item.hasMedia) &&
+      !pickedMediaBySourceId[item.id] &&
+      playlistFiles.length === 0
+    ) {
       const found = await searchSavedPlaylistFolderOnDemand();
       if (found && found.files.length > 0) {
         setPlaylistFolderName(found.folderName);
@@ -609,7 +687,6 @@ export default function SpeakersCoordinatorView() {
   };
 
   const avFormattedMessage = useMemo(() => {
-    const greeting = getGreetingByHour(nowMs);
     const dateDisplay = activeAVFields.dateISO
       ? formatLongDateBRWithWeekday(activeAVFields.dateISO)
       : 'A definir';
@@ -622,15 +699,14 @@ export default function SpeakersCoordinatorView() {
     const lines = [
       '*EQUIPE DE ÁUDIO E VÍDEO*',
       '',
-      `${greeting}, meus irmãos!`,
+      'Boa noite, meus irmãos!',
       '',
       '✅ Segue algumas informações do discurso público desse fim de semana',
-      '',
-      `*Orador:* ${speakerDisplay}`,
-      `*Tema:* ${themeDisplay}`,
       `📆 ${dateDisplay}`,
       `🕘 ${timeDisplay}`,
       '_____',
+      `👤 *Orador:* ${speakerDisplay}`,
+      `📖 *Tema:* ${themeDisplay}`,
       `🎶 *Cântico:* ${songDisplay}`,
       '',
       '⚠️ *Lembrete para o Presidente*',
@@ -653,7 +729,7 @@ export default function SpeakersCoordinatorView() {
     );
 
     return lines.join('\n');
-  }, [activeAVFields, nowMs]);
+  }, [activeAVFields]);
 
   const currentSavedCustomText =
     savedCustomAVTexts[activeAVFields.sourceId] ?? null;
@@ -713,32 +789,43 @@ export default function SpeakersCoordinatorView() {
 
     if (!resolvedPlaylistFile) {
       setSharePlaylistFeedback(
-        'Selecione a pasta com o arquivo .jwlplaylist em "Escolher Pasta" para enviar o texto junto com o arquivo.'
+        'Selecione o arquivo .jwlplaylist no botão "Mídias" para enviar o texto junto com o arquivo.'
       );
       return;
     }
+
+    const shareFile = resolvedPlaylistFile.file.type
+      ? resolvedPlaylistFile.file
+      : new File([resolvedPlaylistFile.file], resolvedPlaylistFile.name, {
+          type: 'application/octet-stream',
+          lastModified: resolvedPlaylistFile.lastModified,
+        });
 
     const nav = navigator as Navigator & {
       canShare?: (data?: ShareData) => boolean;
     };
 
-    if (
-      typeof nav.share === 'function' &&
-      (!nav.canShare || nav.canShare({ files: [resolvedPlaylistFile.file] }))
-    ) {
-      try {
-        await nav.share({
-          title: 'Equipe de Áudio e Vídeo',
-          text: displayedAVText,
-          files: [resolvedPlaylistFile.file],
-        });
-        setSharePlaylistFeedback(
-          `Texto e arquivo "${resolvedPlaylistFile.name}" enviados para compartilhamento no WhatsApp.`
-        );
-        return;
-      } catch (err) {
-        if (err instanceof Error && err.name === 'AbortError') {
+    if (typeof nav.share === 'function') {
+      const sharePayload: ShareData = {
+        text: displayedAVText,
+        files: [shareFile],
+      };
+      const canShareFiles =
+        !nav.canShare ||
+        nav.canShare(sharePayload) ||
+        nav.canShare({ files: [shareFile] });
+
+      if (canShareFiles) {
+        try {
+          await nav.share(sharePayload);
+          setSharePlaylistFeedback(
+            `Texto e arquivo "${resolvedPlaylistFile.name}" enviados para compartilhamento no WhatsApp.`
+          );
           return;
+        } catch (err) {
+          if (err instanceof Error && err.name === 'AbortError') {
+            return;
+          }
         }
       }
     }
@@ -797,31 +884,34 @@ export default function SpeakersCoordinatorView() {
                 · Texto personalizado salvo
               </span>
             ) : null}
-            {playlistFolderName && (
+            {pickedMediaBySourceId[activeAVFields.sourceId] ? (
+              <span className="text-[11px] font-medium text-[#18171C]/60 dark:text-[#F4F4F6]/60 truncate">
+                · Arquivo: {pickedMediaBySourceId[activeAVFields.sourceId].name}
+              </span>
+            ) : playlistFolderName ? (
               <span className="text-[11px] font-medium text-[#18171C]/60 dark:text-[#F4F4F6]/60 truncate">
                 · Pasta: {playlistFolderName}
               </span>
-            )}
+            ) : null}
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 shrink-0">
             <button
               type="button"
-              onClick={handleChoosePlaylistFolder}
-              disabled={selectingPlaylistFolder}
-              className="min-h-[44px] px-3 rounded-lg bg-[#2756CA] hover:bg-[#1E46AD] disabled:opacity-70 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+              onClick={() => handleClickMediaButton(item)}
+              aria-label={
+                activeAVFields.hasMedia
+                  ? 'Desativar mídia e remover lembrete do texto'
+                  : 'Ativar mídia e selecionar arquivo .jwlplaylist'
+              }
+              className={`min-h-[44px] px-3 rounded-lg text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                activeAVFields.hasMedia
+                  ? 'bg-rose-600 hover:bg-rose-700'
+                  : 'bg-[#2756CA] hover:bg-[#1E46AD]'
+              }`}
             >
-              {selectingPlaylistFolder ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                  <span>Abrindo...</span>
-                </>
-              ) : (
-                <>
-                  <FolderOpen className="w-3.5 h-3.5 shrink-0" />
-                  <span>Escolher Pasta</span>
-                </>
-              )}
+              <ImageIcon className="w-3.5 h-3.5 shrink-0" />
+              <span>{activeAVFields.hasMedia ? 'Sem Mídias' : 'Mídias'}</span>
             </button>
 
             <button
@@ -1026,7 +1116,8 @@ export default function SpeakersCoordinatorView() {
           className="w-full p-4 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/15 dark:border-white/10 focus:outline-none focus:ring-2 focus:ring-[#2756CA]/40 text-base font-sans leading-relaxed text-[#18171C] dark:text-[#F4F4F6] resize-y"
         />
 
-        {item.hasMedia && playlistFiles.length > 0 && (
+        {activeAVFields.hasMedia &&
+          (resolvedPlaylistFile || playlistFiles.length > 0) && (
           <div className="p-3 rounded-xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] space-y-2">
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="inline-flex items-center gap-1.5 font-semibold text-[#244437] dark:text-[#5EC498] min-w-0">
@@ -1062,7 +1153,19 @@ export default function SpeakersCoordinatorView() {
                 <select
                   id={`av-playlist-file-select-${item.id}`}
                   value={resolvedPlaylistFile?.relativePath ?? ''}
-                  onChange={(e) => setSelectedPlaylistPath(e.target.value)}
+                  onChange={(e) => {
+                    const nextPath = e.target.value;
+                    setSelectedPlaylistPath(nextPath);
+                    const picked = playlistFiles.find(
+                      (pf) => pf.relativePath === nextPath
+                    );
+                    if (picked) {
+                      setPickedMediaBySourceId((prev) => ({
+                        ...prev,
+                        [activeAVFields.sourceId]: picked,
+                      }));
+                    }
+                  }}
                   className="w-full min-w-0 h-[44px] px-3 rounded-lg bg-[#F4F4F6] dark:bg-[#111015] border border-[#18171C]/15 dark:border-white/10 text-base text-[#18171C] dark:text-[#F4F4F6]"
                 >
                   {playlistFiles.map((pf) => (
@@ -1083,7 +1186,7 @@ export default function SpeakersCoordinatorView() {
         )}
 
         <div className="flex">
-          {item.hasMedia ? (
+          {activeAVFields.hasMedia ? (
             <button
               type="button"
               onClick={handleSendTextAndPlaylist}
@@ -1191,66 +1294,7 @@ export default function SpeakersCoordinatorView() {
 
                 <div className="inline-flex items-center gap-1 flex-wrap">
                   <Music className="w-3.5 h-3.5 shrink-0" />
-                  {item.isFromArrangement ? (
-                    editingSongId === item.id ? (
-                      <div className="inline-flex items-center gap-1 flex-wrap">
-                        <span>Cântico:</span>
-                        <CatalogLookupInput
-                          value={inlineSongValue}
-                          onChange={(nextVal) => setInlineSongValue(nextVal)}
-                          onSelectEntry={(num, title) =>
-                            setInlineSongValue(`${num} — ${title}`)
-                          }
-                          catalog={songsCatalog}
-                          kindLabel="Cânticos"
-                          autoFocus
-                          ariaLabel="Definir cântico manualmente"
-                          placeholder="Ex: 118 ou tema"
-                          onEscape={() => setEditingSongId(null)}
-                          onCustomEnter={() => saveInlineSong(item.id)}
-                          className="w-44 sm:w-56 h-[44px] px-2.5 rounded-lg bg-[#F4F4F6] dark:bg-[#111015] border border-[#2756CA]/40 text-base text-[#18171C] dark:text-[#F4F4F6]"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => saveInlineSong(item.id)}
-                          aria-label="Salvar cântico"
-                          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-[#244437] dark:text-[#5EC498] hover:bg-black/5 dark:hover:bg-white/10"
-                        >
-                          <Check className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setEditingSongId(null)}
-                          aria-label="Cancelar edição do cântico"
-                          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-[#18171C]/50 dark:text-[#F4F4F6]/50 hover:bg-black/5 dark:hover:bg-white/10"
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
-                      </div>
-                    ) : (
-                      <span
-                        role="button"
-                        tabIndex={0}
-                        onClick={() => {
-                          setEditingSongId(item.id);
-                          setInlineSongValue(item.openingSong ?? '');
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            setEditingSongId(item.id);
-                            setInlineSongValue(item.openingSong ?? '');
-                          }
-                        }}
-                        title="Clique para definir ou editar o cântico manualmente"
-                        className="min-h-[44px] inline-flex items-center cursor-pointer hover:text-[#2756CA] dark:hover:text-[#7AA2FF] transition-colors"
-                      >
-                        Cântico: {item.openingSong || 'A definir'}
-                      </span>
-                    )
-                  ) : (
-                    <span>Cântico: {item.openingSong || 'A definir'}</span>
-                  )}
+                  <span>Cântico: {item.openingSong || 'A definir'}</span>
                 </div>
 
                 <span className="text-[#18171C]/35 dark:text-[#F4F4F6]/35">
@@ -1259,7 +1303,10 @@ export default function SpeakersCoordinatorView() {
                 <span className="inline-flex items-center gap-1">
                   <ImageIcon className="w-3.5 h-3.5 shrink-0" />
                   <span>
-                    Imagens JW Library: {item.hasMedia ? 'Sim' : 'Não'}
+                    Imagens JW Library:{' '}
+                    {(avMediaOverrides[item.id] ?? item.hasMedia)
+                      ? 'Sim'
+                      : 'Não'}
                   </span>
                 </span>
               </div>
@@ -1283,15 +1330,11 @@ export default function SpeakersCoordinatorView() {
     return (
       <div className="space-y-5 min-w-0">
         <input
-          ref={dirInputRef}
+          ref={mediaFileInputRef}
           type="file"
-          multiple
-          onChange={handleFallbackDirectoryPick}
+          onChange={handlePickMediaFile}
+          aria-label="Selecionar arquivo de mídia .jwlplaylist"
           className="sr-only"
-          {...({
-            webkitdirectory: '',
-            directory: '',
-          } as React.InputHTMLAttributes<HTMLInputElement>)}
         />
 
         <section className="rounded-2xl bg-white dark:bg-[#18171C] border border-[#18171C]/10 dark:border-white/[0.08] shadow-xs dark:shadow-none overflow-hidden">
